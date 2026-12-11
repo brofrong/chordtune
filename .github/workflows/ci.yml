@@ -27,5 +27,7 @@ jobs:
       - run: bun lint
         continue-on-error: true
       - run: bun fmt --check
+      - run: bunx next typegen # PageProps/LayoutProps globals live in generated .next/types
+        working-directory: apps/web
       - run: bun check -b
       - run: bun run test
