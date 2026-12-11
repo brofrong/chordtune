@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: canary # bun lint is only in canary for now
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      # TODO: broken on main — canary `bun lint` flags valid `await expect(...).resolves` as "await of non-Promise" (false positive)
+      - run: bun lint
+        continue-on-error: true
+      - run: bun fmt --check
+      - run: bunx next typegen # PageProps/LayoutProps globals live in generated .next/types
+        working-directory: apps/web
+      - run: bun check -b
+      - run: bun run test
