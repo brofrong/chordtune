@@ -21,7 +21,7 @@ jobs:
           bun-version: canary # bun lint is only in canary for now
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 24.24.0
       - run: bun install --frozen-lockfile
       # TODO: broken on main — canary `bun lint` flags valid `await expect(...).resolves` as "await of non-Promise" (false positive)
       - run: bun lint
