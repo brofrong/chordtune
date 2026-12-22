@@ -24,7 +24,7 @@
     "@capacitor/haptics": "^8.0.2",
     "@capacitor/ios": "8.7.1",
     "@capacitor/network": "^8.0.1",
-    "@capawesome/capacitor-passkeys": "0.1.3",
+    "@capawesome/capacitor-passkeys": "9.0.0",
     "@capgo/capacitor-updater": "^8.54.7",
     "@chordtune/audio": "workspace:*",
     "@chordtune/chord-sheet": "workspace:*",

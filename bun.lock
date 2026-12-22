@@ -50,7 +50,7 @@
         "@capacitor/haptics": "^8.0.2",
         "@capacitor/ios": "8.7.1",
         "@capacitor/network": "^8.0.1",
-        "@capawesome/capacitor-passkeys": "0.1.3",
+        "@capawesome/capacitor-passkeys": "9.0.0",
         "@capgo/capacitor-updater": "^8.54.7",
         "@chordtune/audio": "workspace:*",
         "@chordtune/chord-sheet": "workspace:*",
@@ -218,7 +218,7 @@
 
     "@capacitor/network": ["@capacitor/network@8.0.1", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-9xK/FHFmzKGanB6BdoSZOzXk8vF0OFVQSQ4PAsIrzAzLuXHryO317qy8dcHVpgxYeuZq2noI0My9z1DvVDi/9w=="],
 
-    "@capawesome/capacitor-passkeys": ["@capawesome/capacitor-passkeys@0.1.3", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-90YF3oFv5UjH9P8wuLnEiU8AAaw1m8gz6+rZw7Dl+9kmoWB/5VzwEHZV0HDFXzEemCWJrtR1mOBz8eRVC2ZLqQ=="],
+    "@capawesome/capacitor-passkeys": ["@capawesome/capacitor-passkeys@9.0.0", "", { "peerDependencies": { "@capacitor/core": ">=9.0.0" } }, "sha512-43PDHBMfSMF81nNaeY9xAp/cqrvMOhRg2Y9bxgf1jH6YnmD7r4S4dGeOUECu7H4q3VqqXfGk6aCYVqqKxHSbCg=="],
 
     "@capgo/capacitor-updater": ["@capgo/capacitor-updater@8.54.7", "", { "peerDependencies": { "@capacitor/core": "^8.0.0" } }, "sha512-qQOKIlZCStXTef/cKbbAptXGXckFALQjZi1sHBURRMdxNKSSRPeXsmclelqcYlmcpIIieW41HoOqMg5wwtnhew=="],
 
