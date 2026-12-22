@@ -8,7 +8,7 @@
     "build": "next build",
     "build:cap": "BUILD_TARGET=capacitor next build",
     "start": "next start --port 3000",
-    "check-types": "next typegen && tsc --noEmit",
+    "check-types": "next typegen && bun check --no-script",
     "cap:sync": "bun run build:cap && cap sync",
     "cap:ios": "cap open ios",
     "cap:android": "cap open android",

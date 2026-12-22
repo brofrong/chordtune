@@ -145,7 +145,7 @@ export function VisualEditor({
         <p className="text-muted-foreground text-sm">{t("emptyVisual")}</p>
       )}
       {doc.sections.map((section, sectionIndex) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: sections are positional
+        // Index as key: sections are positional
         <section key={sectionIndex} className="flex flex-col gap-2">
           <div className="flex items-center gap-1">
             <Input
@@ -669,7 +669,7 @@ function SectionTempo({
   };
 
   return (
-    // biome-ignore lint/a11y/noLabelWithoutControl: Input already carries its own aria-label
+    // Input already carries its own aria-label
     <label className="flex items-center gap-1 text-muted-foreground text-xs">
       <Input
         type="number"

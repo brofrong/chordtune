@@ -23,7 +23,7 @@ export function RhythmStrip({
       {symbols.map((symbol, index) => (
         <span
           // Steps have no identity besides their position.
-          // biome-ignore lint/suspicious/noArrayIndexKey: position is the identity
+          // Index as key: position is the identity
           key={index}
           className={cn(
             "min-w-[1ch] text-center text-muted-foreground",

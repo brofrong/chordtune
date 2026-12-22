@@ -67,7 +67,7 @@ export function useTunerReading(
   const [tuned, setTuned] = useState<ReadonlySet<number>>(() => new Set());
   const viewRef = useRef(EMPTY_VIEW);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new tuning starts a fresh session
+  // A new tuning starts a fresh session
   useEffect(() => {
     setTuned(new Set());
   }, [tuning]);

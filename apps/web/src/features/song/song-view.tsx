@@ -296,7 +296,7 @@ export function SongView({
 
       <div className="flex flex-col gap-5">
         {view.sections.map((section, sectionIndex) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: sections are positional
+          // Index as key: sections are positional
           <section key={sectionIndex} className="flex flex-col gap-1">
             {section.label !== null && (
               <div className="flex items-center gap-2">
@@ -326,7 +326,7 @@ export function SongView({
                 active?.section === sectionIndex && active.line === lineIndex;
               if (line.type === "tab") {
                 return (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+                  // Index as key: lines are positional
                   <div key={lineIndex} className="flex flex-col gap-1">
                     {capo !== authorCapo && (
                       <p className="text-muted-foreground text-xs">
@@ -340,7 +340,7 @@ export function SongView({
               if (line.type === "alphatex") {
                 const lost = countUnreachable(line.block);
                 return (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+                  // Index as key: lines are positional
                   <div key={lineIndex} className="flex flex-col gap-1">
                     {lost > 0 && (
                       <p className="rounded-md bg-destructive/10 px-2 py-1 text-destructive text-xs">
@@ -357,7 +357,7 @@ export function SongView({
               }
               return (
                 <LineView
-                  // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+                  // Index as key: lines are positional
                   key={lineIndex}
                   items={line.items}
                   activeItem={here ? active.item : null}

@@ -112,7 +112,7 @@ function AuthForm({
 
   // Lets the browser suggest a passkey from the email field's autofill dropdown. Resolves only
   // if the user actually picks one there; runs once per sheet open, not on every render.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per sheet open
+  // Runs once per sheet open
   useEffect(() => {
     if (
       isCapacitor ||

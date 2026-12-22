@@ -327,7 +327,7 @@ function StrumGrid({ rhythm, activeStep, onStep }: GridProps) {
   return (
     <div className="flex gap-1">
       {rhythm.steps.map((step, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: steps are positional
+        // Index as key: steps are positional
         <div key={index} className="flex flex-col items-center gap-1">
           <button
             type="button"
@@ -368,7 +368,7 @@ function PickGrid({ rhythm, activeStep, onStep }: GridProps) {
             const on = step?.strings?.includes(ref) ?? false;
             return (
               <button
-                // biome-ignore lint/suspicious/noArrayIndexKey: steps are positional
+                // Index as key: steps are positional
                 key={index}
                 type="button"
                 aria-pressed={on}
@@ -386,7 +386,7 @@ function PickGrid({ rhythm, activeStep, onStep }: GridProps) {
       <div className="flex items-center gap-1">
         <span className="w-6" />
         {rhythm.steps.map((step, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: steps are positional
+          // Index as key: steps are positional
           <span key={index} className="flex w-7 justify-center">
             <AccentDot
               active={Boolean(step?.accent)}

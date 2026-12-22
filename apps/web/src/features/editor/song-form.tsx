@@ -92,7 +92,7 @@ export function SongForm() {
     refetchOnMount: "always",
   });
   const loaded = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: fill the form once per source
+  // Fill the form once per source
   useEffect(() => {
     if (loaded.current) {
       return;

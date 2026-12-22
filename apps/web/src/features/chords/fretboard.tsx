@@ -44,7 +44,7 @@ export function Fretboard({
       <span />
       {strings.map((open, string) => (
         <button
-          // biome-ignore lint/suspicious/noArrayIndexKey: strings are positional
+          // Index as key: strings are positional
           key={string}
           type="button"
           aria-label={t("openString", { note: noteName(open) })}
@@ -68,7 +68,7 @@ export function Fretboard({
             const pressed = frets[string] === fret;
             return (
               <button
-                // biome-ignore lint/suspicious/noArrayIndexKey: strings are positional
+                // Index as key: strings are positional
                 key={string}
                 type="button"
                 aria-label={t("fret", { note: noteName(open), fret })}
@@ -93,7 +93,7 @@ export function Fretboard({
       <span />
       {strings.map((open, string) => (
         <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: strings are positional
+          // Index as key: strings are positional
           key={string}
           className="pt-1 text-center text-muted-foreground text-xs"
         >

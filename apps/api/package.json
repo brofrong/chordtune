@@ -9,7 +9,8 @@
   "scripts": {
     "dev": "bun --env-file=../../.env --watch src/index.ts",
     "start": "bun src/index.ts",
-    "check-types": "tsc --noEmit",
+    "build:bin": "cd ../.. && bun compile --no-script ./apps/api/src/main.ts ./apps/web/.next/standalone/apps/web/server.js './apps/web/.next/standalone/apps/web/.next/server/**/*.js' --trim --production --keep-names --asset apps/api/drizzle --asset ./apps/web/.next/standalone/apps/web/.next --asset ./apps/web/.next/standalone/apps/web/public --outfile apps/api/dist/chordtune",
+    "check-types": "bun check --no-script",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",

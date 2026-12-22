@@ -490,7 +490,7 @@ function Rhythm({
       <line x1={x} x2={x} y1={top} y2={bottom} />
       {Array.from({ length: flags }, (_, i) => (
         <line
-          // biome-ignore lint/suspicious/noArrayIndexKey: flags are positional
+          // Index as key: flags are positional
           key={i}
           x1={x}
           x2={x + 5}
@@ -542,7 +542,7 @@ function Beams({
     <g className="stroke-muted-foreground">
       {Array.from({ length: count }, (_, i) => (
         <line
-          // biome-ignore lint/suspicious/noArrayIndexKey: beams are positional
+          // Index as key: beams are positional
           key={i}
           x1={first.x}
           x2={last.x}
