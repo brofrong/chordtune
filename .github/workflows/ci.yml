@@ -18,16 +18,46 @@ jobs:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: canary # bun lint is only in canary for now
+          bun-version: 1.5.0
       - uses: actions/setup-node@v7
         with:
           node-version: 24.24.0
       - run: bun install --frozen-lockfile
-      # TODO: broken on main — canary `bun lint` flags valid `await expect(...).resolves` as "await of non-Promise" (false positive)
       - run: bun lint
-        continue-on-error: true
       - run: bun fmt --check
       - run: bunx next typegen # PageProps/LayoutProps globals live in generated .next/types
         working-directory: apps/web
       - run: bun check -b
       - run: bun run test
+
+  # The executable is trimmed, so only running it shows that nothing it needs was removed.
+  docker:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 30
+      meilisearch:
+        image: getmeili/meilisearch:v1.60
+        env:
+          MEILI_MASTER_KEY: chordtune-ci-master-key
+          MEILI_NO_ANALYTICS: "true"
+        ports: ["7700:7700"]
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --build-arg PUBLIC_URL=https://chordtune.example.com -t chordtune .
+      - run: |
+          docker run -d --name app --network host \
+            -e DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres \
+            -e BETTER_AUTH_URL=http://localhost:3000 -e WEB_ORIGINS=http://localhost:3000 \
+            -e MEILI_URL=http://localhost:7700 -e MEILI_KEY=chordtune-ci-master-key \
+            -e REVIEW_EMAIL=review@example.com -e REVIEW_CODE=123456 chordtune
+      - run: scripts/smoke.sh http://localhost:3000
+        env:
+          MOBILE_BUNDLE: "1"
+      - run: docker exec app /chordtune reindex
+      - run: docker logs app
+        if: always()

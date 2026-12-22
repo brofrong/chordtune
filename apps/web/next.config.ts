@@ -31,6 +31,10 @@ const nextConfig: NextConfig = {
   // has no per-song routes and uses `/song?id=` instead, and no server to answer route handlers.
   pageExtensions:
     buildTarget === "web" ? ["web.tsx", "web.ts", "tsx", "ts"] : ["tsx", "ts"],
+  // Nothing uses next/image, so the server does without its optimizer and sharp.
+  images: { unoptimized: true },
+  // The server runs from inside an executable, where files can't be written; pages stay in memory.
+  experimental: { isrFlushToDisk: false },
   transpilePackages: ["@chordtune/audio", "@chordtune/chord-sheet"],
   env: {
     NEXT_PUBLIC_BUILD_TARGET: buildTarget,
@@ -54,13 +58,15 @@ const nextConfig: NextConfig = {
         output: "export",
         // Capacitor serves files as-is, so `/ru/` must resolve to `ru/index.html`.
         trailingSlash: true,
-        images: { unoptimized: true },
       }
     : {
         // The Docker image runs the standalone server; tracing from the repository root picks up
         // the workspace packages.
         output: "standalone",
         outputFileTracingRoot: join(import.meta.dirname, "../.."),
+        outputFileTracingExcludes: {
+          "*": ["../../node_modules/.bun/{@img,sharp}*/**"],
+        },
         // The browser talks to its own origin and Next forwards API calls to the API next to it.
         rewrites: async () => [
           {

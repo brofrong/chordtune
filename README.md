@@ -54,8 +54,9 @@ comment there — a free personal Apple team cannot sign this capability at all)
 ## Checks
 
 ```sh
-bun run lint
-bun run check-types
+bun lint
+bun fmt --check
+bun check -b                  # needs `bunx next typegen` in apps/web once
 bun run test
 ```
 
@@ -77,6 +78,9 @@ One image runs both the API and the web app; only port 3000 is exposed and Next 
 `/trpc` and `/api/auth` to the API inside the container. Put it behind a reverse proxy that sets
 `X-Forwarded-For`, so auth rate limiting sees client addresses.
 
+The image holds a single executable, compiled ahead of time with `bun compile --trim`
+(`build:bin` in `apps/api`), and no Bun, Node, `node_modules` or shell.
+
 ```sh
 docker build --build-arg PUBLIC_URL=https://your.domain -t chordtune .
 docker run -p 3000:3000 \
@@ -97,8 +101,8 @@ With `PUBLIC_URL` the image also carries the mobile bundle of its commit at
 ```sh
 cp .env.example .env          # domain, image version, passwords
 docker compose up -d
-docker compose exec app sh -c 'cd /app/apps/api && bun src/scripts/reindex.ts'   # rebuild search from Postgres
-docker compose exec app sh -c 'cd /app/apps/api && bun src/scripts/link-artists.ts'   # once: photos and descriptions for existing artists
+docker compose exec app /chordtune reindex      # rebuild search from Postgres
+docker compose exec app /chordtune link-artists # once: photos and descriptions for existing artists
 ```
 
 ## Release

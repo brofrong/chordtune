@@ -346,7 +346,7 @@ export function ZenMode({
     }
     return () => observer.disconnect();
   }, []);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `mode` and `layout` change the rows' measured positions
+  // `mode` and `layout` change the rows' measured positions
   useLayoutEffect(() => {
     const height = viewport.current?.clientHeight ?? 0;
     const element = (key?: string) => (key ? rows.current.get(key) : undefined);
@@ -562,7 +562,7 @@ export function ZenMode({
           style={{ transform: `translateY(${offset + nudge}px)` }}
         >
           {doc.sections.map((section, sectionIndex) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: sections are positional
+            // Index as key: sections are positional
             <Fragment key={sectionIndex}>
               {section.label !== null && (
                 <p
@@ -584,7 +584,7 @@ export function ZenMode({
                 );
                 const isCurrent = emphasis === "current";
                 return (
-                  // biome-ignore lint/a11y/noStaticElementInteractions: a row holds chord buttons, so it cannot be a <button>
+                  // A row holds chord buttons, so it cannot be a <button>
                   <div
                     key={key}
                     ref={(element) => {

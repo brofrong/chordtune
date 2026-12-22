@@ -58,7 +58,7 @@ export function ChordDiagram({
       />
       {Array.from({ length: layout.rows }, (_, i) => (
         <line
-          // biome-ignore lint/suspicious/noArrayIndexKey: frets are positional
+          // Index as key: frets are positional
           key={i}
           x1={x(0)}
           x2={x(strings - 1)}
@@ -70,7 +70,7 @@ export function ChordDiagram({
       ))}
       {Array.from({ length: strings }, (_, string) => (
         <line
-          // biome-ignore lint/suspicious/noArrayIndexKey: strings are positional
+          // Index as key: strings are positional
           key={string}
           x1={x(string)}
           x2={x(string)}

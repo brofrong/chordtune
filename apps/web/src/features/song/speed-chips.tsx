@@ -28,7 +28,7 @@ export function SpeedChips({
       className={cn("flex gap-1", className)}
     >
       {SPEEDS.map((value) => (
-        // biome-ignore lint/a11y/useSemanticElements: a styled toggle reads better as a button than <input type="radio">
+        // A styled toggle reads better as a button than <input type="radio">
         <button
           key={value}
           type="button"

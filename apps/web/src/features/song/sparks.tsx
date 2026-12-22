@@ -16,7 +16,7 @@ export function Sparks({ className }: { className?: string }) {
         const distance = 20 + (i % 3) * 6;
         return (
           <motion.span
-            // biome-ignore lint/suspicious/noArrayIndexKey: fixed set of dots
+            // Index as key: fixed set of dots
             key={i}
             className={`absolute size-1.5 rounded-full ${className ?? "bg-like"}`}
             style={{ left: -3, top: -3, opacity: i % 3 === 0 ? 0.7 : 1 }}

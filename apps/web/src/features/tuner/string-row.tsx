@@ -45,7 +45,7 @@ export function StringRow({
           const isTuned = tuned.has(index);
           return (
             <motion.button
-              // biome-ignore lint/suspicious/noArrayIndexKey: strings are positional and can repeat a note
+              // Index as key: strings are positional and can repeat a note
               key={index}
               type="button"
               whileTap={{ scale: 0.92 }}

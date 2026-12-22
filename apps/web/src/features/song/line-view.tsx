@@ -90,7 +90,7 @@ export function LineView({
         );
         return (
           <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: segments have no identity besides order
+            // Index as key: segments have no identity besides order
             key={index}
             className="inline-flex flex-col"
           >
@@ -103,7 +103,7 @@ export function LineView({
                       return [];
                     }
                     const dot = (
-                      // biome-ignore lint/correctness/useJsxKeyInIterable: the button/span branches below carry the key
+                      // The button/span branches below carry the key
                       <span
                         className={cn(
                           "block size-1.5 rounded-full bg-chord/45 transition-all",
