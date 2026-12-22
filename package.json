@@ -13,17 +13,17 @@
     "db:down": "docker compose down"
   },
   "devDependencies": {
-    "fflate": "^0.8.3",
-    "turbo": "^2.11.4",
+    "fflate": "^0.8.4",
+    "turbo": "^2.11.17",
     "typescript": "~6.0.3"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=24.24.0"
   },
   "devEngines": {
     "packageManager": {
       "name": "bun",
-      "version": "1.4.2"
+      "version": "1.4.5"
     }
   },
   "workspaces": [

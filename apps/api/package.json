@@ -20,26 +20,26 @@
     "db:seed": "bun --env-file=../../.env src/scripts/seed.ts"
   },
   "dependencies": {
-    "@better-auth/drizzle-adapter": "^1.7.6",
-    "@better-auth/passkey": "1.7.6",
+    "@better-auth/drizzle-adapter": "^1.7.30",
+    "@better-auth/passkey": "1.7.30",
     "@chordtune/chord-sheet": "workspace:*",
     "@hono/trpc-server": "^0.4.2",
-    "@trpc/server": "^11.19.0",
-    "better-auth": "^1.7.6",
-    "drizzle-orm": "1.0.0-rc.4",
-    "hono": "^4.13.9",
-    "meilisearch": "^0.62.0",
-    "nodemailer": "^10.0.15",
-    "postgres": "^3.4.9",
-    "superjson": "^2.2.6",
-    "zod": "^4.6.5"
+    "@trpc/server": "^11.36.15",
+    "better-auth": "^1.7.30",
+    "drizzle-orm": "1.0.0-rc.5-ab785fc",
+    "hono": "^4.13.27",
+    "meilisearch": "^0.64.1",
+    "nodemailer": "^10.6.7",
+    "postgres": "^3.4.11",
+    "superjson": "^2.2.7",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@chordtune/tsconfig": "workspace:*",
-    "@electric-sql/pglite": "^0.5.8",
-    "@types/bun": "^1.4.2",
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/bun": "^1.4.5",
     "@types/nodemailer": "^8.0.2",
-    "drizzle-kit": "1.0.0-rc.4",
+    "drizzle-kit": "1.0.0-rc.5-ab785fc",
     "typescript": "~6.0.3"
   }
 }
