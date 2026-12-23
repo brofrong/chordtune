@@ -13,6 +13,9 @@ const LENGTH_COST = [0, 2.2, 0.5, 1.1, 0, 2, 1.8, 2.5, 1];
 const MIN_SECTION_BARS = 2;
 /** A chord goes before a syllable sung up to this part of a bar earlier. */
 const CHORD_REACH = 0.07;
+/** A phrase begun this shortly before a line is sung into it: "И две | тысячи лет". */
+const PICKUP_BARS = 1.1;
+const PICKUP_CHARS = 14;
 
 export type SheetInput = {
   grid: Grid;
@@ -154,6 +157,93 @@ function lineCost(
   return cost + Math.max(0, tail - 1) * 0.6;
 }
 
+/** Moves what is sung in `bars[index]` from syllable `at` on to the bar `start`, before its chord. */
+function moveTo(
+  bars: readonly BarText[],
+  start: number,
+  index: number,
+  at: number,
+) {
+  const head = bars[index]?.sung.splice(at) ?? [];
+  bars[start]?.sung.unshift(
+    ...head.map((syllable) => ({ ...syllable, bar: start, pickup: true })),
+  );
+}
+
+/**
+ * A word sung over the edge of two lines goes to the second one whole, before the chord of its
+ * first bar: otherwise it would be cut by the end of a line or even by the name of a section.
+ */
+function keepWord(bars: readonly BarText[], start: number) {
+  for (let index = start - 1; index >= 0; index--) {
+    const first = bars[start]?.sung[0];
+    if (!first || first.word) {
+      return;
+    }
+    const sung = bars[index]?.sung ?? [];
+    if (sung.length === 0) {
+      return;
+    }
+    // A word longer than the bar began in an even earlier one.
+    const word = sung.findLastIndex((syllable) => syllable.word);
+    moveTo(bars, start, index, Math.max(0, word));
+  }
+}
+
+/** So does the short start of a phrase; a longer one is a line of its own. */
+function keepPhrase(bars: readonly BarText[], start: number) {
+  const first = bars[start]?.sung[0];
+  if (!first || first.phrase) {
+    return;
+  }
+  let chars = 0;
+  for (let index = start - 1; index >= 0; index--) {
+    const sung = bars[index]?.sung ?? [];
+    const phrase = sung.findLastIndex((syllable) => syllable.phrase);
+    const head = sung.slice(Math.max(0, phrase));
+    chars += head.reduce(
+      (sum, { text, word }) => sum + text.length + (word ? 1 : 0),
+      0,
+    );
+    // The space before the first word does not count.
+    if (chars - 1 > PICKUP_CHARS || index < start - Math.ceil(PICKUP_BARS)) {
+      return;
+    }
+    if (phrase >= 0) {
+      if (start - (sung[phrase]?.at ?? 0) <= PICKUP_BARS) {
+        for (let from = start - 1; from >= index; from--) {
+          moveTo(bars, start, from, from === index ? phrase : 0);
+        }
+      }
+      return;
+    }
+  }
+}
+
+/** Lines without the bars left alone and wordless by a pickup: those end the line before. */
+function joinEmptied(
+  bars: readonly BarText[],
+  starts: readonly number[],
+  to: number,
+): number[] {
+  const joined: number[] = [];
+  starts.forEach((start, i) => {
+    const end = starts[i + 1] ?? to;
+    const bar = bars[start];
+    const emptied = bar && bar.chars > 0 && bar.sung.length === 0;
+    const previous = joined.at(-1);
+    if (
+      !emptied ||
+      end - start > 1 ||
+      previous === undefined ||
+      end - previous > MAX_LINE_BARS
+    ) {
+      joined.push(start);
+    }
+  });
+  return joined;
+}
+
 /** One line of the song: `|${Am}Дождь за |окном ${G}стих|`. */
 function writeLine(
   bars: readonly BarText[],
@@ -226,8 +316,16 @@ export function writeSheet({
   sections,
 }: SheetInput): Section[] {
   const bars = textOfBars(grid.bars.length, sung);
-  return sectionSpans(grid, sections).map(({ label, from, to }) => {
-    const starts = lineBreaks(bars, chords, from, to);
+  const spans = sectionSpans(grid, sections).map((span) => ({
+    ...span,
+    starts: lineBreaks(bars, chords, span.from, span.to),
+  }));
+  for (const start of spans.flatMap(({ starts }) => starts)) {
+    keepWord(bars, start);
+    keepPhrase(bars, start);
+  }
+  return spans.map(({ label, to, starts: broken }) => {
+    const starts = joinEmptied(bars, broken, to);
     return {
       label,
       rhythm: null,

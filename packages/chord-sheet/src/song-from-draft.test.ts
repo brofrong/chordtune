@@ -191,6 +191,82 @@ describe("the text", () => {
     expect(content).toBe("|${Am}доро${G}га|");
   });
 
+  test("a word over the start of a section goes to it whole, before the chord", () => {
+    const { content } = songFromDraft(
+      draft({
+        bars: 8,
+        chords: [
+          [0, 16, "Am"],
+          [16, 32, "F"],
+        ],
+        sections: [
+          [0, 16, "Куплет"],
+          [16, 32, "Припев"],
+        ],
+        lyrics: [
+          [
+            [0, 2, "Твоя"],
+            [4, 2, "большая"],
+            [12, 2, "группа"],
+            [14, 4, "крови"],
+            [20, 2, "на"],
+          ],
+        ],
+      }),
+    );
+    expect(content).toContain("группа|\n");
+    expect(content).toContain("[Припев]\n|кро${F}ви |на");
+  });
+
+  /** A phrase whose start is sung before the second section, the rest in it. */
+  const overTheEdge = (head: [number, number, string][]) =>
+    songFromDraft(
+      draft({
+        bars: 8,
+        chords: [
+          [0, 16, "Dm"],
+          [16, 32, "Am"],
+        ],
+        sections: [
+          [0, 16, "Припев"],
+          [16, 32, "Куплет"],
+        ],
+        lyrics: [
+          [
+            [0, 2, "Солнце"],
+            [2, 2, "светит"],
+          ],
+          [...head, [16, 2, "тысячи"], [20, 2, "лет"]],
+        ],
+      }),
+    ).content;
+
+  test("a short start of a phrase goes over the start of a section with it", () => {
+    const content = overTheEdge([
+      [13, 1, "И"],
+      [14, 2, "две"],
+    ]);
+    expect(content).toContain("[Куплет]\n|И две ${Am}ты");
+    // The bar it was sung in stays, so bars still match the recording.
+    expect(content.split("[Куплет]")[0]).not.toContain("две");
+    expect(content.match(/\|(?=[^\n])/g)).toHaveLength(8);
+  });
+
+  test("a longer start of a phrase stays on its line", () => {
+    expect(
+      overTheEdge([
+        [8, 2, "Перестали"],
+        [13, 2, "и леса"],
+      ]),
+    ).toMatch(/леса.*\|\n\[Куплет\]\n\|\$\{Am\}ты/);
+    expect(
+      overTheEdge([
+        [12, 2, "Удивительные"],
+        [14, 2, "сорок"],
+      ]),
+    ).toMatch(/сорок.*\|\n\[Куплет\]\n\|\$\{Am\}ты/);
+  });
+
   test("a chord is held over a bar with words and repeated in a bar without", () => {
     const { content } = songFromDraft(
       draft({
