@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 
-import { SongForm } from "@/features/editor/song-form";
+import { SongEditor } from "@/features/editor/song-editor";
 import { resolveLocale } from "@/i18n/params";
 
 export async function generateMetadata({
@@ -19,7 +19,7 @@ export default async function NewSongPage({
   await resolveLocale(params);
   return (
     <Suspense>
-      <SongForm />
+      <SongEditor />
     </Suspense>
   );
 }

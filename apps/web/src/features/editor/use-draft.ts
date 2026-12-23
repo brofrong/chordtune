@@ -26,6 +26,8 @@ export type Draft = {
   rhythms: Rhythm[];
   /** The Deezer artist picked in the editor, if any; kept so a sign-in redirect does not lose it. */
   deezerPick: DeezerPick | null;
+  /** When it was left, to tell it from a newer one in the editor's own store. */
+  savedAt?: number;
 };
 
 const DRAFT_KEY = "chordtune.draft.new";
@@ -62,7 +64,10 @@ function deezerPick(value: unknown): DeezerPick | null {
   return null;
 }
 
-/** The unsaved «new song» form; anything malformed falls back to empty fields. */
+/**
+ * A song left for the editor to pick up; anything malformed falls back to empty fields. The editor
+ * itself keeps drafts in `draft-store`.
+ */
 export function loadDraft(): Draft | null {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
@@ -83,15 +88,16 @@ export function loadDraft(): Draft | null {
       content: text(data.content),
       rhythms: Array.isArray(data.rhythms) ? data.rhythms.filter(isRhythm) : [],
       deezerPick: deezerPick(data.deezerPick),
+      ...(typeof data.savedAt === "number" && { savedAt: data.savedAt }),
     };
   } catch {
     return null;
   }
 }
 
-export function saveDraft(draft: Draft) {
+export function saveDraft(draft: Draft, savedAt = Date.now()) {
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, savedAt }));
   } catch {
     // storage can be unavailable in private mode
   }

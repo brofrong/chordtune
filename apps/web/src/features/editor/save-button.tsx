@@ -25,7 +25,7 @@ export function SaveButton({
       whileTap={{ scale: 0.95 }}
       disabled={state !== "idle"}
       onClick={onClick}
-      className="flex h-12 items-center justify-center overflow-hidden rounded-full bg-primary px-5 font-semibold text-primary-foreground text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring md:h-11 md:px-6"
+      className="flex h-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary px-4 font-semibold text-primary-foreground text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring md:h-11 md:px-6"
     >
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span

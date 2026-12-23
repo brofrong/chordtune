@@ -2,7 +2,6 @@
 
 import type { CapoHint } from "@chordtune/audio";
 import { SONG_TUNING_IDS, songTuning } from "@chordtune/chord-sheet";
-import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -23,67 +22,15 @@ import {
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { DEFAULT_BPM } from "@/features/rhythm/playback";
-import { ArtistCover } from "@/features/songs/song-card";
 
 import { ArtistField, type DeezerPick } from "./artist-field";
+import type { SongFields } from "./editor-state";
 import { SongTitleField } from "./song-title-field";
-import type { Draft } from "./use-draft";
-
-export type SongFields = Omit<Draft, "content" | "deezerPick">;
 
 export const MIN_TEMPO = 30;
 export const MAX_TEMPO = 300;
 export const MAX_NOTES = 5_000;
 const CAPO_FRETS = Array.from({ length: 13 }, (_, fret) => fret);
-
-/** The song's details folded into one line; tap to open the sheet with the fields. */
-export function SongMetaCard({
-  fields,
-  onOpen,
-}: {
-  fields: SongFields;
-  onOpen: () => void;
-}) {
-  const t = useTranslations("editor");
-  const tTuner = useTranslations("tuner");
-  const empty = !fields.title.trim() && !fields.artist.trim();
-  const details = [
-    fields.artist.trim(),
-    fields.tuning !== "standard"
-      ? tTuner(`tunings.guitar.${fields.tuning}`)
-      : null,
-    fields.capo ? `Capo ${fields.capo}` : null,
-    fields.tempo ? `${fields.tempo} BPM` : null,
-    fields.key.trim() || null,
-  ].filter(Boolean);
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="flex w-full items-center gap-3 rounded-2xl border border-border bg-surface p-3 pr-4 text-left outline-none transition-colors hover:bg-surface-2 focus-visible:ring-3 focus-visible:ring-ring"
-    >
-      {empty ? (
-        <span className="flex size-12 shrink-0 items-center justify-center rounded-[14px] border border-input border-dashed text-lg text-muted-foreground">
-          ?
-        </span>
-      ) : (
-        <ArtistCover
-          artist={fields.artist || fields.title}
-          className="size-12 rounded-[14px]"
-        />
-      )}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-semibold text-lg leading-tight tracking-tight">
-          {fields.title.trim() || t("metaPlaceholder")}
-        </span>
-        <span className="block truncate text-muted-foreground text-sm">
-          {details.length > 0 ? details.join(" · ") : t("metaHint")}
-        </span>
-      </span>
-      <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
-    </button>
-  );
-}
 
 export function SongMetaSheet({
   open,
@@ -98,6 +45,7 @@ export function SongMetaSheet({
   artistId,
   onArtistMatch,
   onDeezerPick,
+  children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -111,6 +59,8 @@ export function SongMetaSheet({
   artistId: string | null;
   onArtistMatch: (id: string | null) => void;
   onDeezerPick: (pick: DeezerPick | null) => void;
+  /** The rhythms of the song. */
+  children: React.ReactNode;
 }) {
   const t = useTranslations("editor");
   const tTuner = useTranslations("tuner");
@@ -258,6 +208,7 @@ export function SongMetaSheet({
               </div>
             </div>
           )}
+          {children}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="song-notes">{t("notes")}</Label>
             <Textarea
