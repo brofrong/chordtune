@@ -31,7 +31,7 @@ export function ViewSwitch({
   return (
     <nav
       aria-label={t("viewLabel")}
-      className="mx-(--pad) mb-4 flex shrink-0 gap-1 rounded-[13px] bg-[#1d2524] p-1 short:mb-2.5 low:mx-0 low:mb-0 low:flex-1"
+      className="mx-(--pad) mb-4 flex shrink-0 gap-1 rounded-[13px] bg-[#1d2524] p-1 short:mb-2.5 wide:absolute wide:top-1/2 wide:right-(--pad) wide:z-10 wide:m-0 wide:w-[26rem] wide:-translate-y-1/2 low:mx-0 low:mb-0 low:flex-1"
     >
       {views.map((id) => {
         const Icon = ICONS[id];

@@ -15,7 +15,8 @@ import { type Cell, type ScorePosition, stepLabels } from "./breakdown";
 import { Cue } from "./cue";
 import { nearbyLines } from "./zen-view";
 
-const LINES = 3;
+/** More than fits: the rest is faded out at the bottom of the screen. */
+const LINES = 12;
 
 /** A pattern with its count, the sounding step filled. */
 const RhythmBox = memo(function RhythmBox({
@@ -78,7 +79,7 @@ const RhythmBox = memo(function RhythmBox({
   );
 });
 
-/** Playing the accompaniment: the sounding chord and the next one, the pattern, three lines. */
+/** Playing the accompaniment: the sounding chord and the next one, the pattern, the words. */
 export const ChordsView = memo(function ChordsView({
   doc,
   position,
@@ -107,10 +108,10 @@ export const ChordsView = memo(function ChordsView({
   const item = source.kind === "chord" ? source.item : null;
 
   return (
-    <div>
-      <div className="mb-4 grid min-h-[72px] grid-cols-2 gap-2 @min-[501px]:gap-6 short:mb-2 low:grid-cols-2">
-        <Cue cell={current} harmony />
-        <Cue cell={change} next harmony section={elsewhere(change)} />
+    <div className="@container mx-auto flex min-h-full max-w-[1200px] flex-col">
+      <div className="mb-4 grid min-h-[72px] shrink-0 grid-cols-2 gap-2 @min-[501px]:gap-6 short:mb-2 low:grid-cols-2">
+        <Cue cell={current} />
+        <Cue cell={change} next section={elsewhere(change)} />
       </div>
       {current.rhythm && (
         <RhythmBox
@@ -119,12 +120,12 @@ export const ChordsView = memo(function ChordsView({
           tempo={tempo}
         />
       )}
-      <div className="flex min-h-[150px] flex-col justify-center gap-3 py-4 low:min-h-0 low:py-2">
+      <div className="flex min-h-[150px] flex-[1_1_0] flex-col gap-3 overflow-hidden py-5 [mask-image:linear-gradient(black_calc(100%-3rem),transparent)] wide:gap-5 low:min-h-20 low:py-2">
         {lines.map((entry, index) => (
           <div
             key={`${entry.section}:${entry.line}:${index}`}
             className={cn(
-              "flex items-end gap-3 border-transparent border-l-[3px] pl-3 text-[clamp(1rem,4.6cqw,1.5rem)] tracking-[-0.02em]",
+              "flex shrink-0 items-end gap-3 border-transparent border-l-[3px] pl-3 text-[clamp(1rem,4.6cqw,1.5rem)] tracking-[-0.02em]",
               index === 0
                 ? "border-chord font-semibold"
                 : index === 1

@@ -111,7 +111,7 @@ const Rows = memo(function Rows({
               }
             }}
             className={cn(
-              "pointer-events-auto origin-left cursor-pointer rounded-xl py-2 text-xl outline-none transition-[opacity,transform] duration-500 focus-visible:ring-2 focus-visible:ring-chord/60 md:origin-center",
+              "pointer-events-auto origin-left cursor-pointer rounded-xl py-2 text-xl wide:text-2xl outline-none transition-[opacity,transform] duration-500 focus-visible:ring-2 focus-visible:ring-chord/60 md:origin-center",
               EMPHASIS[emphasis],
               isCurrent && line.type === "line" && "scale-[1.04]",
             )}

@@ -17,7 +17,15 @@ import {
   stepLabels,
   writtenTime,
 } from "./breakdown";
-import { layoutBar } from "./breakdown-view";
+import {
+  barWidth,
+  layoutRows,
+  layoutSlot,
+  slotWords,
+  upcomingRows,
+} from "./breakdown-rows";
+import { pageRows } from "./breakdown-view";
+import { chordWords } from "./chord-words";
 import { notesBetween } from "./use-zen-clock";
 
 const doc = (source: string) => parse(source).doc;
@@ -197,9 +205,13 @@ describe("tabs", () => {
   });
 
   test("columns are as wide as their notes last", () => {
-    const { columns, minWidth, labels } = layoutBar(
-      score(tab("0.6.2 1.6 :8 2.6 3.6")).bars[0]!,
-    );
+    const bar = score(tab("0.6.2 1.6 :8 2.6 3.6")).bars[0]!;
+    const { columns, labels } = layoutSlot({
+      bar,
+      from: bar.start,
+      to: bar.end,
+      share: 1,
+    });
     expect(columns.map((column) => column.width)).toEqual([
       "50%",
       "25%",
@@ -214,7 +226,7 @@ describe("tabs", () => {
       "50%",
     ]);
     expect(labels[0]?.left).toBe("6.25%");
-    expect(minWidth).toBe(248);
+    expect(barWidth(bar, 31)).toBe(248);
   });
 });
 
@@ -257,18 +269,15 @@ describe("picking → strumming → tab", () => {
 describe("repeating a part", () => {
   const song = score("[Интро] @A\n|${Am}|${C}|\n\n[Куплет] @A\n|${G}|");
 
-  test("next, bars and steps go round; without the repeat they go on", () => {
+  test("next and bars go round; without the repeat they go on", () => {
     const loop = scoreAt(song, 7.5, true);
     expect(loop.next?.start).toBe(0);
     expect(loop.change?.start).toBe(0);
     expect(loop.nextBar?.start).toBe(0);
-    expect(loop.nextStep?.start).toBe(0);
     const on = scoreAt(song, 7.5, false);
     expect(on.next?.start).toBe(8);
     expect(on.nextBar?.start).toBe(8);
-    expect(on.nextStep?.start).toBe(8);
     expect(scoreAt(song, 0, true).previousBar?.start).toBe(4);
-    expect(scoreAt(song, 0, true).previousStep?.start).toBe(7.5);
     expect(scoreAt(song, 0, false).previousBar).toBeUndefined();
   });
 
@@ -314,5 +323,97 @@ describe("stepLabels", () => {
     expect(steps("4/4", 16)).toBe("1||&||2||&||3||&||4||&|");
     expect(steps("4/4", 12)).toBe("1|&|a|2|&|a|3|&|a|4|&|a");
     expect(steps("6/8", 6)).toBe("1|2|3|4|5|6");
+  });
+});
+
+describe("the page of rows", () => {
+  const eighths = ":8 0.6 1.6 2.6 3.6 0.6 1.6 2.6 3.6";
+  const four = `[Интро]\n${tab(Array(4).fill(eighths).join(" | "))}`;
+  const song = score(`${four}\n\n[Куплет] @B\n\${C}раз \${G}два\n\n${four}`);
+  const starts = (width: number) =>
+    layoutRows(song, width).map((row) => row.slots.map(({ from }) => from));
+  const upcoming = (time: number, size: number, loop = false) => {
+    const { rows, handoff } = upcomingRows(
+      song,
+      layoutRows(song, 358),
+      scoreAt(song, time, loop),
+      size,
+      loop,
+    );
+    return {
+      rows: rows.map((row) => row.start),
+      handoff: handoff && handoff.map((bar) => bar.start),
+    };
+  };
+
+  test("as many bars on a row as the width takes, strumming on none", () => {
+    expect(starts(358)).toEqual([[0], [4], [8], [12], [24], [28], [32], [36]]);
+    expect(starts(800)).toEqual([
+      [0, 4],
+      [8, 12],
+      [24, 28],
+      [32, 36],
+    ]);
+    expect(starts(1500)).toEqual([
+      [0, 4, 8, 12],
+      [24, 28, 32, 36],
+    ]);
+  });
+
+  test("a bar too dense for the width goes on over even rows, nothing lost", () => {
+    const dense: Rhythm = { ...pick, steps: [...pick.steps, ...pick.steps] };
+    const long = score("[К] @A\n${Am}раз два три четыре", [dense]);
+    const rows = layoutRows(long, 330);
+    expect(rows.map((row) => row.start)).toEqual([0, 2]);
+    const cells = rows.flatMap(({ slots }) =>
+      slots.flatMap((slot) => layoutSlot(slot).columns.map((c) => c.cell)),
+    );
+    expect(cells).toEqual(long.bars[0]!.cells);
+    const words = rows.flatMap(({ slots }) => slots.flatMap(slotWords));
+    expect(words.map(({ text }) => text)).toEqual(["раз два", "три четыре"]);
+  });
+
+  test("the played row is first; the page stops where strumming starts", () => {
+    expect(upcoming(0, 3)).toEqual({ rows: [0, 4, 8], handoff: null });
+    expect(upcoming(5, 3)).toEqual({ rows: [4, 8, 12], handoff: null });
+    expect(upcoming(9, 3)).toEqual({ rows: [8, 12], handoff: [16, 20] });
+    expect(upcoming(36, 3)).toEqual({ rows: [36], handoff: [] });
+  });
+
+  test("a repeated part goes round", () => {
+    expect(upcoming(9, 3, true)).toEqual({ rows: [8, 12, 0], handoff: null });
+  });
+});
+
+describe("rows on a page", () => {
+  test("three on a phone, two on the smallest one, never none", () => {
+    expect(pageRows(358, 510, true).size).toBe(3);
+    expect(pageRows(288, 280, true).size).toBe(2);
+    expect(pageRows(780, 230, true).size).toBe(1);
+    expect(pageRows(358, 40, true).size).toBe(1);
+  });
+
+  test("they use the whole height", () => {
+    const { size, top, count, words, gap } = pageRows(1376, 590, true);
+    const used = size * (top + count + words + 5 * gap) + (size - 1) * 8;
+    expect(used).toBeLessThanOrEqual(590);
+    expect(used).toBeGreaterThan(560);
+  });
+});
+
+describe("words over chords", () => {
+  const words = (source: string) => [...chordWords(doc(source)).values()];
+
+  test("run on through the line break, with a hyphen in a cut word", () => {
+    expect(
+      words("[К]\n${Am}Зачем крич${G}ать, когда\nО чём мы говори${Dm}м."),
+    ).toEqual([["Зачем крич-"], ["ать, когда О чём мы говори-"], ["м."]]);
+  });
+
+  test("a pickup belongs to the first chord, held bars have their own words", () => {
+    expect(words("[К]\nИ ${Am}раз|два|${C}три")).toEqual([
+      ["И раз", "два"],
+      ["три"],
+    ]);
   });
 });

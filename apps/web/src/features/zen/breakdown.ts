@@ -22,6 +22,8 @@ import {
   type SongSound,
 } from "@/features/rhythm/playback";
 
+import { chordWords, wordsKey } from "./chord-words";
+
 export type PlayerView = "breakdown" | "chords" | "text";
 /** `midi` is the pitch heard (tuning and capo applied); `null` for dead and unreachable notes. */
 export type PositionNote = TabNote & { midi: number | null };
@@ -33,6 +35,8 @@ export type Cell = {
   bar: number;
   source: TimelineEvent;
   chord: string | null;
+  /** On the first column of a chord and of each bar it is held: what is sung over it. */
+  words?: string;
   shape: GuitarFrets | null;
   rhythm: Rhythm | null;
   /** The pattern step this column belongs to, or the beat's index in its bar. */
@@ -88,6 +92,7 @@ export function prepareScore(
   const events = timeline(doc, rhythms);
   const spans = eventSeconds(events, rhythms, bpm);
   const options = scheduleOptions(bpm, sound);
+  const words = chordWords(doc);
   const bars: Measure[] = [];
   const parts: Part[] = [];
   const audio: ScheduledNote[] = [];
@@ -177,6 +182,7 @@ export function prepareScore(
       start,
     );
     const picking = rhythm.kind === "pick";
+    const sung = words.get(wordsKey(source.section, source.line, source.item));
     // A chord can start between pattern steps, or be held over several bars.
     let cursor = 0;
     for (let n = source.bar; n < source.start + source.length - EPS; n++) {
@@ -191,6 +197,7 @@ export function prepareScore(
         bar = addBar(at, rhythm.time);
       }
       bar.end = Math.min(end, start + (n + 1 - source.start) * barSec);
+      const opening = bar.cells.length;
       const base = {
         bar: bars.length - 1,
         source,
@@ -222,6 +229,8 @@ export function prepareScore(
         }
         bar.cells.push({ ...base, start: step.time, step: step.index, notes });
       }
+      const first = bar.cells[opening];
+      if (first) first.words = sung?.[n - source.bar] ?? "";
     }
   });
 
@@ -283,7 +292,6 @@ export function positionAt(
   const current = score.cells[cell];
   const bar = score.bars[current.bar];
   const { part } = bar;
-  const last = score.bars[part.first + part.count - 1];
   const following = (list: Cell[]): Cell | undefined => {
     const next = list[upperBound(list, current.start)];
     if (!loop || (next && next.bar < part.first + part.count)) {
@@ -299,8 +307,6 @@ export function positionAt(
           ((current.bar - part.first + step + part.count) % part.count)
         : current.bar + step
     ];
-  const previousStep = score.cells[cell - 1];
-  const nextStep = score.cells[cell + 1];
   return {
     current,
     bar,
@@ -311,14 +317,6 @@ export function positionAt(
     next: following(score.cues),
     /** The next bar or chord change. */
     change: following(score.changes),
-    previousStep:
-      loop && current === score.bars[part.first].cells[0]
-        ? last.cells.at(-1)
-        : previousStep,
-    nextStep:
-      loop && current === last.cells.at(-1)
-        ? score.bars[part.first].cells[0]
-        : nextStep,
     previousBar: adjacentBar(-1),
     nextBar: adjacentBar(1),
   };

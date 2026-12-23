@@ -10,43 +10,24 @@ const SIZES = {
   md: { gap: 15, row: 18, dot: 5.5, font: 10, left: 21 },
 } as const;
 const TOP = 12;
-const CUE_FONT = 14;
 
 /** A chord box: strings, five frets, the nut or the first fret's number, `×`/`o`, dots, barre. */
 export function ChordDiagram({
   frets,
   size = "md",
-  highlighted,
-  melody,
   className,
 }: {
   frets: readonly (number | null)[];
   size?: keyof typeof SIZES;
-  /**
-   * String numbers (1 = high E) to point at: they turn bright, the rest of the shape is dimmed,
-   * and every string gets its number below.
-   */
-  highlighted?: number[];
-  /** Only the known positions: other strings are left blank instead of marked `×`. */
-  melody?: boolean;
   className?: string;
 }) {
-  const { gap, row, dot, font, ...sizes } = SIZES[size];
+  const { gap, row, dot, font, left } = SIZES[size];
   const layout = diagramLayout(frets);
-  // A cue is drawn small, so its numbers are larger, and a fret label takes room only if shown.
-  const label = highlighted ? CUE_FONT : font;
-  const left = !highlighted
-    ? sizes.left
-    : layout.base === 1
-      ? dot + 2
-      : CUE_FONT * 1.2 + dot + 3;
   const strings = frets.length;
   const x = (string: number) => left + string * gap;
   const y = (line: number) => TOP + line * row;
   const width = x(strings - 1) + 6;
-  const lit = (string: number) =>
-    highlighted?.includes(strings - string) ?? false;
-  const height = y(layout.rows) + (highlighted ? CUE_FONT + 4 : 4);
+  const height = y(layout.rows) + 4;
 
   return (
     <svg
@@ -59,9 +40,9 @@ export function ChordDiagram({
       {layout.base > 1 && (
         <text
           x={left - dot - 2}
-          y={y(0.5) + label / 3}
+          y={y(0.5) + font / 3}
           textAnchor="end"
-          fontSize={label}
+          fontSize={font}
           className="fill-muted-foreground"
         >
           {layout.base}
@@ -96,9 +77,7 @@ export function ChordDiagram({
           y1={y(0)}
           y2={y(layout.rows)}
           stroke="currentColor"
-          strokeOpacity={lit(string) ? 1 : 0.6}
-          strokeWidth={lit(string) ? 2 : 1}
-          className={lit(string) ? "stroke-chord" : undefined}
+          strokeOpacity={0.6}
         />
       ))}
       {layout.open.map((string) => (
@@ -106,27 +85,24 @@ export function ChordDiagram({
           key={`o${string}`}
           cx={x(string)}
           cy={TOP - dot - 1}
-          r={dot * (lit(string) ? 0.85 : 0.6)}
-          strokeWidth={lit(string) ? 2 : 1}
-          className={lit(string) ? "stroke-chord" : undefined}
+          r={dot * 0.6}
           fill="none"
           stroke="currentColor"
         />
       ))}
-      {!melody &&
-        layout.muted.map((string) => (
-          <text
-            key={`x${string}`}
-            x={x(string)}
-            y={TOP - 3}
-            textAnchor="middle"
-            fontSize={font}
-            className="fill-muted-foreground"
-          >
-            ×
-          </text>
-        ))}
-      {!highlighted && layout.barre && (
+      {layout.muted.map((string) => (
+        <text
+          key={`x${string}`}
+          x={x(string)}
+          y={TOP - 3}
+          textAnchor="middle"
+          fontSize={font}
+          className="fill-muted-foreground"
+        >
+          ×
+        </text>
+      ))}
+      {layout.barre && (
         <rect
           x={x(layout.barre.from) - dot}
           y={y(layout.barre.fret - 0.5) - dot}
@@ -136,43 +112,15 @@ export function ChordDiagram({
           className="fill-chord"
         />
       )}
-      {highlighted
-        ? frets.map((fret, index) => {
-            if (!fret) return null;
-            const active = lit(index);
-            return (
-              <circle
-                key={index}
-                cx={x(index)}
-                cy={y(fret - layout.base + 0.5)}
-                r={active ? dot : dot * 0.75}
-                className={active ? "fill-chord" : "fill-muted-foreground"}
-              />
-            );
-          })
-        : layout.dots.map(({ string, fret }) => (
-            <circle
-              key={`d${string}`}
-              cx={x(string)}
-              cy={y(fret - 0.5)}
-              r={dot}
-              className="fill-chord"
-            />
-          ))}
-      {highlighted &&
-        frets.map((_, string) => (
-          <text
-            // Index as key: strings are positional
-            key={string}
-            x={x(string)}
-            y={height - 3}
-            textAnchor="middle"
-            fontSize={label}
-            className={lit(string) ? "fill-chord" : "fill-muted-foreground"}
-          >
-            {strings - string}
-          </text>
-        ))}
+      {layout.dots.map(({ string, fret }) => (
+        <circle
+          key={`d${string}`}
+          cx={x(string)}
+          cy={y(fret - 0.5)}
+          r={dot}
+          className="fill-chord"
+        />
+      ))}
     </svg>
   );
 }

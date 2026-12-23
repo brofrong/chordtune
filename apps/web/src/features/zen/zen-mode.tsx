@@ -280,14 +280,14 @@ export function ZenMode({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="dark zen-player fixed inset-0 z-[60] flex flex-col bg-background text-foreground outline-none md:bg-[#080d0c]"
+      className="dark zen-player fixed inset-0 z-[60] flex flex-col bg-background text-foreground outline-none"
     >
       <div
         inert={phase === "done"}
-        className="@container mx-auto flex min-h-0 w-full max-w-[820px] flex-1 flex-col overflow-hidden bg-background md:my-auto md:max-h-[820px] md:rounded-[22px] low:rounded-none"
+        className="@container flex min-h-0 w-full flex-1 flex-col overflow-hidden"
       >
-        <div className="shrink-0 low:mb-2 low:flex low:items-center low:gap-4 low:px-(--pad) low:pt-[calc(0.5rem+env(safe-area-inset-top))]">
-          <header className="relative isolate flex min-h-32 items-center gap-3 px-(--pad) pt-[env(safe-area-inset-top)] pb-3 @max-[500px]:min-h-24 short:min-h-16 short:pb-1.5 low:min-h-0 low:min-w-0 low:flex-1 low:p-0">
+        <div className="relative shrink-0 wide:mb-4 low:mb-2 low:flex low:items-center low:gap-4 low:px-(--pad) low:pt-[calc(0.5rem+env(safe-area-inset-top))]">
+          <header className="relative isolate flex min-h-32 items-center gap-3 px-(--pad) pt-[env(safe-area-inset-top)] pb-3 @max-[500px]:min-h-24 short:min-h-16 short:pb-1.5 wide:min-h-24 wide:pt-3 wide:pr-[29rem] low:min-h-0 low:min-w-0 low:flex-1 low:p-0">
             <div
               aria-hidden
               className="absolute inset-0 -z-10 bg-[#142437] bg-[url(/zen/dusk.svg)] bg-center bg-cover bg-no-repeat @max-[500px]:bg-[length:500px_auto] @max-[500px]:bg-[position:left_bottom] after:absolute after:inset-0 after:bg-[linear-gradient(0deg,#111716,transparent_30%),linear-gradient(90deg,#0d1719cc,transparent_80%)] low:hidden"
@@ -350,7 +350,9 @@ export function ZenMode({
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-(--pad)">
             {display === "breakdown" ? (
               <BreakdownView
+                score={score}
                 position={position}
+                repeat={repeat}
                 title={sectionName}
                 barLabel={t("bar", { bar: number, total: bar.part.count })}
                 pattern={`${current.rhythm?.name || t("tab")} · ${tempo}`}
@@ -362,7 +364,6 @@ export function ZenMode({
                       })
                     : null
                 }
-                paused={paused}
                 partName={partName}
                 onSeek={seek}
               />

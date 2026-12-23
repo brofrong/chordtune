@@ -59,9 +59,8 @@ const words = (html: string) =>
 function breakdown(
   source: string,
   time: number,
-  { locale = "ru", paused = true, repeat = false, capo = 0 } = {} as {
+  { locale = "ru", repeat = false, capo = 0 } = {} as {
     locale?: "ru" | "en";
-    paused?: boolean;
     repeat?: boolean;
     capo?: number;
   },
@@ -70,12 +69,13 @@ function breakdown(
   const score = prepareScore(view, [pick, strum], 60, songSound({ capo }));
   return render(
     <BreakdownView
+      score={score}
       position={scoreAt(score, time, repeat)}
+      repeat={repeat}
       title="Интро"
       barLabel="1/2"
       pattern="Перебор"
       warning={null}
-      paused={paused}
       partName={(section) => view.sections[section]?.label ?? `#${section}`}
       onSeek={() => {}}
     />,
@@ -86,64 +86,52 @@ function breakdown(
 const INTRO = "[Интро] @A\n|${Am}|${C}|\n\n[Куплет] @B\n${G}la";
 
 describe("BreakdownView", () => {
-  test("on «2» of the check bar: string 2 fret 1 now, string 3 fret 2 next", () => {
-    const text = words(breakdown(INTRO, 1));
-    expect(text).toContain("Сейчас 2-я струна 1-й лад · До");
-    expect(text).toContain("Дальше 3-я струна 2-й лад · Ля");
-    expect(text).toContain("Аккорд Am Следующий такт C");
-  });
-
-  test("on «3» the open first string sounds", () => {
-    expect(words(breakdown(INTRO, 2))).toContain(
-      "Сейчас 1-я струна Открытая · Ми",
-    );
-    expect(words(breakdown(INTRO, 2, { locale: "en" }))).toContain(
-      "Now String 1 Open · E",
-    );
-  });
-
   test("every column is a named button and one is current", () => {
     const html = breakdown(INTRO, 1);
     expect(html).toContain('aria-label="1, 5-я струна Открытая"');
     expect(html.match(/aria-current="step"/g)).toHaveLength(1);
-    expect(html).toContain('aria-label="Следующая нота"');
-    expect(breakdown(INTRO, 1, { paused: false })).not.toContain(
-      'aria-label="Следующая нота"',
+    expect(html).toMatch(/aria-label="3, 2-я струна 1-й лад" aria-current/);
+    expect(breakdown(INTRO, 1, { locale: "en" })).toContain(
+      'aria-label="1, String 5 Open"',
     );
   });
 
-  test("at the edge of the part, next is the strummed chord and its section", () => {
-    const text = words(breakdown(INTRO, 7.5));
-    expect(text).toContain("Дальше G Куплет");
-    expect(text).toContain("Следующий такт Куплет · G");
-    // Repeating the part goes back to its first bass instead.
-    expect(words(breakdown(INTRO, 7.5, { repeat: true }))).toContain(
-      "Дальше 5-я струна Открытая · Ля",
-    );
+  test("the next bars fill the page instead of a now/next pair", () => {
+    const html = breakdown(INTRO, 1);
+    const text = words(html);
+    expect(html.match(/<button/g)?.length).toBeGreaterThanOrEqual(16);
+    expect(text).not.toContain("Сейчас");
+    expect(text).toContain("Am");
+    expect(text).toContain("C");
   });
 
-  test("together, hold, rest, muted and the end of the song", () => {
-    const source = tab("(0.6 2.5) -.6 r x.3");
-    const at = (time: number) => words(breakdown(source, time));
-    expect(at(0)).toContain("Сейчас Вместе 6/0 · 5/2");
-    expect(at(1)).toContain("Сейчас Держать");
-    expect(at(2)).toContain("Сейчас Пауза");
-    expect(at(2)).toContain("Дальше 3-я струна Глушение");
-    expect(at(3)).toContain("×");
-    expect(at(3)).toContain("Финал");
-    expect(at(3)).not.toContain("Дальше");
+  test("before strumming, its section, chords and words are announced", () => {
+    expect(words(breakdown(INTRO, 7.5))).toContain("Дальше · Куплет G la");
+    // Repeating the part goes back to its beginning instead.
+    const again = words(breakdown(INTRO, 7.5, { repeat: true }));
+    expect(again).not.toContain("Куплет");
+    expect(again).toContain("Am");
   });
 
-  test("a melody names no chord, and shows a high position by its fret", () => {
-    const text = words(breakdown(tab("12.2 14.2 12.1 r"), 0));
-    expect(text).not.toContain("Аккорд");
-    expect(text).toContain("Сейчас 2-я струна 12-й лад · Си 12");
+  test("picked words are under their notes", () => {
+    const text = words(breakdown("[Куплет] @A\n${Am}Зачем крич${C}ать", 0));
+    expect(text).toContain("Зачем крич-");
+    expect(text).toContain("ать");
+  });
+
+  test("hold, rest, muted and the end of the song", () => {
+    const html = breakdown(tab("(0.6 2.5) -.6 r x.3"), 0);
+    expect(html).toContain("6-я струна Открытая, 5-я струна 2-й лад");
+    expect(html).toContain("Держать");
+    expect(html).toContain('aria-label="3, Пауза"');
+    expect(html).toContain("3-я струна Глушение");
+    expect(words(html)).toContain("Финал");
   });
 
   test("an unreachable note says so instead of a fret", () => {
-    const text = words(breakdown(tab("0.6 5.1 7.1 8.1"), 0, { capo: 5 }));
-    expect(text).toContain("Сейчас Не сыграть");
-    expect(text).toContain("?");
+    const html = breakdown(tab("0.6 5.1 7.1 8.1"), 0, { capo: 5 });
+    expect(html).toContain("Не сыграть");
+    expect(words(html)).toContain("?");
   });
 });
 
@@ -162,7 +150,7 @@ describe("ChordsView", () => {
       />,
     );
 
-  test("the chord now and next, the pattern's step, three lines of words", () => {
+  test("the chord now and next, the pattern's step, the words", () => {
     const html = at(10);
     const text = words(html);
     expect(text).toContain("Сейчас G");
@@ -248,7 +236,7 @@ describe("ZenMode opens on", () => {
     const text = words(html);
     expect(text).toContain("Север · Am · 4/4");
     expect(text).toContain("Интро Такт 1 из 2 Перебор · 69 BPM");
-    expect(text).toContain("Сейчас 5-я струна Открытая · Ля");
+    expect(html).toMatch(/aria-label="1, 5-я струна Открытая" aria-current/);
   });
 
   test("the whole text, as before, when it has only strumming", () => {
@@ -271,7 +259,4 @@ describe("ZenMode opens on", () => {
 
 test("both languages have the same player strings", () => {
   expect(Object.keys(en.zen).sort()).toEqual(Object.keys(ru.zen).sort());
-  for (const { zen } of [en, ru]) {
-    expect(zen.pitches.split(" ")).toHaveLength(12);
-  }
 });

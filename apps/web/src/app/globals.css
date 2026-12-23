@@ -6,6 +6,8 @@
 /* The player: small phones, then phones on their side. */
 @custom-variant short (@media (max-height: 700px));
 @custom-variant low (@media (max-height: 480px) and (min-width: 560px));
+/* The player on a tablet or a computer: the header has room for the view switch. */
+@custom-variant wide (@media (min-width: 900px) and (min-height: 481px));
 
 @theme inline {
   --font-heading: var(--font-geist-sans);
