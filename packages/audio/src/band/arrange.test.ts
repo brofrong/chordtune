@@ -108,4 +108,19 @@ describe("arrange", () => {
     expect(rigOf({}, "deleted")).toBeNull();
     expect(rigOf({}, null)).toBeNull();
   });
+
+  test("moves guitars and keys aside when everything is in the middle", () => {
+    const parts = [
+      part({ id: "a" }),
+      part({ id: "b" }),
+      part({ id: "keys", instrument: "piano", program: 0, source: "c4" }),
+      part({ id: "bass", instrument: "bass", strings: [28, 33, 38, 43] }),
+    ];
+    const pans = (list: SongPart[]) =>
+      arrange(song("", list)).tracks.map(({ pan }) => pan);
+    expect(pans(parts)).toEqual([-0.45, 0.45, 0.3, 0]);
+    expect(pans([...parts, part({ id: "c", pan: 0.1 })])).toEqual([
+      0, 0, 0, 0, 0.1,
+    ]);
+  });
 });

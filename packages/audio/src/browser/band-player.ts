@@ -136,7 +136,8 @@ const IDLE: BandState = {
   tracks: [],
 };
 
-export function createBandPlayer(): BandPlayer {
+/** `openAudio` gives the context to play in; the page's own by default. */
+export function createBandPlayer(openAudio = getAudioContext): BandPlayer {
   let state = IDLE;
   const listeners = new Set<() => void>();
   let loaded: Loaded | null = null;
@@ -641,7 +642,7 @@ export function createBandPlayer(): BandPlayer {
 
     async play(fromBar) {
       // First of all, while the tap still counts as one.
-      const audio = getAudioContext();
+      const audio = openAudio();
       const mine = ++request;
       const ready = await audio;
       await loading;

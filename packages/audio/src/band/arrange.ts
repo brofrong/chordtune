@@ -73,6 +73,7 @@ function arrangeTracks(song: BandSong): Arrangement {
   const strummed = chordNotes(events, song, clock);
   const barStarts = song.recording?.barStarts ?? [];
 
+  const pans = spread(song.parts);
   const rock = song.parts.some((part) => defaultPreset(part) !== null);
 
   return {
@@ -115,7 +116,7 @@ function arrangeTracks(song: BandSong): Arrangement {
           name: part.name,
           sound,
           volume: part.volume,
-          pan: part.pan,
+          pan: pans.get(part.id) ?? part.pan,
           preset,
           level: part.instrument === "drums" ? 1 : chordLevel(notes),
           muted: false,
@@ -124,6 +125,30 @@ function arrangeTracks(song: BandSong): Arrangement {
       }),
     ],
   };
+}
+
+/**
+ * A transcription leaves everything in the middle, where parts cover each other. Bass, drums and
+ * the voice stay there; guitars and the rest step aside. A pan somebody chose is kept.
+ */
+function spread(parts: BandSong["parts"]): Map<string, number> {
+  const pans = new Map<string, number>();
+  if (parts.length < 3 || parts.some(({ pan }) => pan !== 0)) {
+    return pans;
+  }
+  const guitars = parts.filter(({ instrument }) => instrument === "guitar");
+  const others = parts.filter(
+    ({ instrument }) => instrument === "piano" || instrument === "other",
+  );
+  for (const [group, first, width] of [
+    [guitars, -1, guitars.length > 1 ? 0.45 : 0.2],
+    [others, 1, 0.3],
+  ] as const) {
+    group.forEach(({ id }, i) =>
+      pans.set(id, (i % 2 ? -first : first) * width),
+    );
+  }
+  return pans;
 }
 
 const FULL_BAND = 6;
