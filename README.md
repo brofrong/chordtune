@@ -58,9 +58,10 @@ comment there — a free personal Apple team cannot sign this capability at all)
 - MIDI and Guitar Pro (3 to 8) are read in the browser, nothing is uploaded. Guitar Pro needs
   [alphaTab](https://alphatab.net) (MPL-2.0, used unmodified), about 320 KB gzipped, loaded only when
   such a file is picked.
-- YouTube links and recordings go through the API to the transcriber (`apps/transcriber`). Set
-  `TRANSCRIBER_URL` and, unless it is on the same machine, `TRANSCRIBER_TOKEN`; without them the page
-  takes only MIDI and Guitar Pro. A user may have two transcriptions at a time and twenty a day.
+- YouTube links and recordings go through the API to the transcriber (`apps/transcriber`, see
+  [below](#transcriber-on-its-own-server)). Set `TRANSCRIBER_URL` and, unless it is on the same
+  machine, `TRANSCRIBER_TOKEN`; without them the page takes only MIDI and Guitar Pro. A user may have
+  two transcriptions at a time and twenty a day.
 - Uploads are up to 200 MB: a reverse proxy in front of the app has to let them through.
 
 The song is public. The recording and its stems are served only to the one who brought them.
@@ -118,6 +119,40 @@ docker compose up -d
 docker compose exec app /chordtune reindex      # rebuild search from Postgres
 docker compose exec app /chordtune link-artists # once: photos and descriptions for existing artists
 ```
+
+### Transcriber on its own server
+
+Turning recordings into songs needs a GPU (or patience), so [`apps/transcriber`](apps/transcriber)
+usually runs on another machine. On that machine, with the NVIDIA driver and
+nvidia-container-toolkit (leave out `--gpus all` and add `--build-arg DEVICE=cpu` without a GPU):
+
+```sh
+git clone https://github.com/brofrong/chordtune && cd chordtune
+docker build -t transcriber apps/transcriber
+docker run -d --name transcriber --restart unless-stopped --gpus all \
+  -p 10.0.0.2:4100:4100 -v transcriber:/data \
+  -e TRANSCRIBER_TOKEN="$(openssl rand -hex 24 | tee transcriber-token)" transcriber
+curl http://10.0.0.2:4100/health   # {"ok":true}
+```
+
+Then put the address and the token from `transcriber-token` into `deploy/.env` and run
+`docker compose up -d` there:
+
+```sh
+TRANSCRIBER_URL=http://10.0.0.2:4100
+TRANSCRIBER_TOKEN=…
+```
+
+- `10.0.0.2` stands for an address only the app's server can reach (WireGuard, Tailscale, a private
+  network): over plain HTTP the token and the recordings travel in the open. On a public address put
+  HTTPS in front of it, with bodies of 200 MB allowed.
+- On the same machine `127.0.0.1` does not work: inside the app's container it is the container.
+  Use the address of the Docker bridge, usually `172.17.0.1`, in both places.
+- The first job downloads about 4 GB of models into the volume. Every finished song keeps its
+  recording and stems there, about 20 MB, until its owner removes it from the import page: nothing
+  is deleted by age, so watch the disk.
+- When it is away the site works on: links wait for it for half an hour, uploads are refused.
+- The image was built and run without a GPU only; CUDA is untested so far.
 
 ## Release
 
