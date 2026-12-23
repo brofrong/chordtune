@@ -11,6 +11,7 @@ import { songHref } from "@/features/song/links";
 import { Link } from "@/i18n/navigation";
 import { useTRPC } from "@/lib/trpc";
 
+import { shelfClass } from "./shelves";
 import { ArtistCover } from "./song-card";
 
 const SHOWN = 12;
@@ -40,21 +41,25 @@ export function RecentSongs() {
   return (
     <section className="flex flex-col gap-3">
       <SectionTitle>{t("recent")}</SectionTitle>
-      <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:-mx-8 md:gap-4 md:px-8">
+      <ul className={`${shelfClass} gap-2`}>
         {items.map((item) => (
-          <li key={item.id}>
+          <li key={item.id} className="shrink-0">
             <Link
               href={songHref(item)}
-              className="flex w-24 flex-col rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.98]"
+              className="flex h-16 max-w-60 items-center gap-3 rounded-2xl bg-surface pr-4 pl-2 outline-none transition-colors hover:bg-surface-2 focus-visible:ring-3 focus-visible:ring-ring active:scale-[0.98]"
             >
               <ArtistCover
                 artist={item.artist}
                 picture={item.artistPictureSmallUrl}
-                className="mb-2 size-24 rounded-2xl text-xl"
+                className="size-12 shrink-0 rounded-xl text-sm"
               />
-              <span className="truncate font-medium text-sm">{item.title}</span>
-              <span className="truncate text-muted-foreground text-xs">
-                {item.artist}
+              <span className="min-w-0">
+                <span className="block truncate font-medium text-sm">
+                  {item.title}
+                </span>
+                <span className="block truncate text-muted-foreground text-xs leading-5">
+                  {item.artist}
+                </span>
               </span>
             </Link>
           </li>

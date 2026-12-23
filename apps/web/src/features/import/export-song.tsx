@@ -9,7 +9,14 @@ import { DEFAULT_BPM, songSound } from "@/features/rhythm/playback";
 import type { ArrangementView } from "@/lib/trpc";
 
 /** The song as files for other programs: MIDI, and the text it can be read back from. */
-export function ExportSong({ arrangement }: { arrangement: ArrangementView }) {
+export function ExportSong({
+  arrangement,
+  children,
+}: {
+  arrangement: ArrangementView;
+  /** One more way out of the app, after the files. */
+  children?: React.ReactNode;
+}) {
   const t = useTranslations("import");
   const { artist, song, tempo, tuning } = arrangement;
   const name = `${artist.name} - ${song.title}`;
@@ -44,6 +51,7 @@ export function ExportSong({ arrangement }: { arrangement: ArrangementView }) {
         label={t("asText")}
         onClick={() => save(`${name}.txt`, text(), "text/plain;charset=utf-8")}
       />
+      {children}
     </div>
   );
 }

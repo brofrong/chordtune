@@ -1,3 +1,5 @@
+import { UserRound } from "lucide-react";
+
 import { initials } from "@/features/songs/cover";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +31,7 @@ export function Avatar({
         className,
       )}
     >
-      {initials(name) || "?"}
+      {initials(name) || <UserRound className="size-1/2" />}
     </span>
   );
 }

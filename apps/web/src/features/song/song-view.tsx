@@ -140,7 +140,12 @@ export function SongView({
       : song;
   }, [simple, doc, arrangement, authorCapo, sound.tuning.strings]);
   const { rhythms } = written;
-  const capo = settings.capo ?? written.capo;
+  // A bass and keys play without a capo: over their part stand the chords that sound.
+  const noCapo = arrangement.parts.some(
+    ({ id, instrument }) =>
+      id === settings.part && (instrument === "bass" || instrument === "piano"),
+  );
+  const capo = noCapo ? 0 : (settings.capo ?? written.capo);
   const { transpose } = settings;
   const view = useMemo(
     () =>
@@ -547,6 +552,7 @@ export function SongView({
               className={cn("relative", !preview && "md:pl-14 print:pl-0")}
             >
               <SheetView
+                player={player}
                 sheet={sheet}
                 score={score ?? strum}
                 tabs={shown === "tabs"}
@@ -648,11 +654,11 @@ export function SongView({
                     }
               }
               capo={
-                preview ? null : (
+                preview || noCapo ? null : (
                   <CapoPicker
                     value={capo}
                     authorCapo={written.capo}
-                    followsAuthor={settings.capo === null}
+                    simple={simple}
                     hints={() =>
                       capoHints(written.doc, sound.tuning.strings, written.capo)
                     }
@@ -662,7 +668,9 @@ export function SongView({
                 )
               }
               transpose={transpose}
-              onTranspose={(next) => change({ transpose: next })}
+              onTranspose={
+                preview ? null : (next) => change({ transpose: next })
+              }
               shapes={reading.shapes}
               onShapes={reading.setShapes}
               textStep={reading.textStep}

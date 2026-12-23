@@ -153,7 +153,7 @@ export function LabScreen() {
         <Select value={id} onValueChange={(next) => next && go({ song: next })}>
           <SelectTrigger
             aria-label={t("song")}
-            className="min-w-0 max-w-64 flex-1 border-0 bg-transparent px-2 font-semibold text-base tracking-tight md:flex-none md:text-lg low:max-w-44"
+            className="min-w-0 max-w-64 border-0 bg-transparent px-2 font-semibold text-base tracking-tight md:text-lg low:max-w-44"
           >
             <SelectValue>{titles[id] ?? "…"}</SelectValue>
           </SelectTrigger>

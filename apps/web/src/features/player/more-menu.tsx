@@ -49,10 +49,11 @@ export function MoreMenu({
   sources: SoundSource[];
   /** `null` when the song has nothing to simplify. */
   simple: { on: boolean; onChange: (on: boolean) => void } | null;
-  /** The capo picker; none in the editor, where the author sets it. */
+  /** The capo picker; none for a bass and in the editor, where the author sets it. */
   capo: React.ReactNode;
   transpose: number;
-  onTranspose: (semitones: number) => void;
+  /** None in the editor. */
+  onTranspose: ((semitones: number) => void) | null;
   shapes: boolean;
   onShapes: (shown: boolean) => void;
   textStep: { value: number; min: number; max: number };
@@ -83,7 +84,7 @@ export function MoreMenu({
         />
       )}
       {capo && <Setting label={t("capo")}>{capo}</Setting>}
-      {capo && (
+      {onTranspose && (
         <Setting label={t("transpose")}>
           <Stepper
             value={
@@ -109,11 +110,14 @@ export function MoreMenu({
           className="my-1 w-full"
         />
       )}
-      <Toggle
-        label={t("loop")}
-        checked={loop !== null}
-        onChange={loopSection}
-      />
+      {/* A named part is repeated by a tap on its name. */}
+      {sheet.blocks.every(({ label }) => label === null) && (
+        <Toggle
+          label={t("loop")}
+          checked={loop !== null}
+          onChange={loopSection}
+        />
+      )}
       <Toggle
         label={t("metronome")}
         checked={metronome}
@@ -161,7 +165,7 @@ export function SongMenu({
           disabled={!online || pending}
           onClick={() => void actions.toggleLike()}
           className={me.liked ? "text-like" : undefined}
-          note={formatCount(stats.likes)}
+          note={stats.likes > 0 ? formatCount(stats.likes) : t("like")}
         >
           <Heart fill={me.liked ? "currentColor" : "none"} />
         </Action>
@@ -186,7 +190,7 @@ export function SongMenu({
         <Action
           label={t("played")}
           onClick={() => void actions.addPlayed()}
-          note={formatCount(me.played)}
+          note={me.played > 0 ? formatCount(me.played) : t("played")}
         >
           <Guitar />
         </Action>
@@ -227,7 +231,19 @@ export function SongInfo({
     <div className="flex flex-col">
       <Rule />
       {/* The app's web view has nowhere to download to. */}
-      {!isCapacitor && <ExportSong arrangement={arrangement} />}
+      {!isCapacitor && (
+        <ExportSong arrangement={arrangement}>
+          <button
+            type="button"
+            aria-label={tPlayer("print")}
+            title={tPlayer("print")}
+            onClick={() => window.print()}
+            className={cn(quiet, "text-muted-foreground")}
+          >
+            <Printer className="size-4" />
+          </button>
+        </ExportSong>
+      )}
       <div className="flex items-center gap-1 px-1 pt-1 text-muted-foreground text-xs">
         <span className="min-w-0 flex-1 truncate px-2">
           {basics.length > 0 && (
@@ -250,25 +266,14 @@ export function SongInfo({
             {tPlayer("viewCount", { count: views })}
           </span>
         </span>
-        {!isCapacitor && (
-          <button
-            type="button"
-            aria-label={tPlayer("print")}
-            title={tPlayer("print")}
-            onClick={() => window.print()}
-            className={quiet}
-          >
-            <Printer className="size-4" />
-          </button>
-        )}
         {isAuthor && (
           <Link
             href={{ pathname: "/songs/new", query: { edit: arrangement.id } }}
-            aria-label={t("edit")}
             title={t("edit")}
-            className={quiet}
+            className="flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-foreground text-sm outline-none transition-colors hover:bg-surface-2 focus-visible:ring-3 focus-visible:ring-ring"
           >
             <Pencil className="size-4" />
+            {t("fix")}
           </Link>
         )}
       </div>

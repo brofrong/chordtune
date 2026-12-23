@@ -39,7 +39,7 @@
     "tuneUp": "Подтяни",
     "tuneDown": "Ослабь",
     "allTuned": "Все струны настроены",
-    "next": "Дальше {number}-я струна, {note}",
+    "next": "Дальше: {number}-я струна, {note}",
     "string": "{number}-я струна",
     "unlock": "Слушать все струны",
     "heard": "слышу {note}",
@@ -127,7 +127,7 @@
     "write": "Написать",
     "writeHint": "Текст и аккорды над строками",
     "paste": "Вставить из заметки",
-    "pasteHint": "Obsidian или аккорды над текстом — форма заполнится сама",
+    "pasteHint": "Obsidian или аккорды над текстом",
     "pasteTitle": "Вставить заметку",
     "pastePlaceholder": "Вставь сюда заметку с аккордами",
     "pasteFromClipboard": "Из буфера",
@@ -234,7 +234,7 @@
   "song": {
     "tuning": "Строй: {name}",
     "capo": "Каподастр: {fret} лад",
-    "bpm": "{bpm} BPM",
+    "bpm": "{bpm} уд/мин",
     "by": "Разбор: {name}",
     "anonymous": "Аноним",
     "notFound": "Песня не найдена",
@@ -246,16 +246,18 @@
     "played": "Сыграл",
     "back": "Назад",
     "edit": "Редактировать",
+    "fix": "Поправить",
     "copyLink": "Скопировать ссылку",
     "linkCopied": "Ссылка скопирована",
     "speed": "Скорость",
     "offlineBanner": "Офлайн — показана сохранённая копия",
     "noNetwork": "Нет сети, а эта песня не сохранена",
     "capoNone": "Без каподастра",
+    "capoOff": "Нет",
     "capoFret": "{fret}-й лад",
     "capoAuthor": "у автора",
-    "capoAsAuthor": "Как у автора",
     "noBarre": "без баррэ",
+    "capoEasy": "удобно",
     "asciiTabCapo": "{fret, plural, =0 {Таб для игры без каподастра} other {Таб для каподастра на {fret}-м ладу}}"
   },
   "artist": {
@@ -776,6 +778,7 @@
       "stems": "Дорожки"
     },
     "loop": "Повторять раздел",
+    "loopPart": "Повторять: {name}",
     "metronome": "Метроном",
     "countIn": "Отсчёт",
     "shapes": "Схемы аккордов",
@@ -888,11 +891,11 @@
     "ready": "Успеваешь. Играй в песне.",
     "moves": {
       "stay": "держи",
-      "slide": "скользи на {fret} лад",
-      "move": "{string} струна, {fret} лад",
-      "land": "{string} струна, {fret} лад",
+      "slide": "скользи на {fret}-й лад",
+      "move": "{string}-я струна, {fret}-й лад",
+      "land": "{string}-я струна, {fret}-й лад",
       "lift": "сними",
-      "barre": "баррэ на {fret} ладу"
+      "barre": "баррэ на {fret}-м ладу"
     }
   },
   "processor": {

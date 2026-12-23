@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 
 import type { SongPlayer } from "./engine";
 import type { Ink, Score } from "./ink";
+import { SectionName } from "./section-name";
 import type { Row, Sheet } from "./sheet";
 import { spotFinder } from "./sheet";
 import { Staff, StrokeArrow } from "./staff";
@@ -119,13 +120,15 @@ export function NeckView({
       <div className="flex items-end justify-between gap-4 low:flex-col low:items-start">
         <div className="min-w-0">
           <p className="truncate text-muted-foreground text-sm md:text-base">
-            {section?.label}
+            {section && <SectionName player={player} block={section} />}
           </p>
           <p className="truncate font-semibold text-[clamp(3.5rem,min(20vw,13dvh),7.5rem)] text-chord leading-none tracking-[-0.05em]">
             {now && chordKey(now.chord) ? (
               now.chord
             ) : (
-              <span className="text-muted-foreground/40">–</span>
+              <span className="text-muted-foreground/40">
+                {now?.chord ?? "\u00a0"}
+              </span>
             )}
           </p>
         </div>

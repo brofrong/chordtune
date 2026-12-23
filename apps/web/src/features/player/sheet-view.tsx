@@ -7,7 +7,9 @@ import { memo } from "react";
 import { TabView } from "@/features/song/tab-view";
 import { cn } from "@/lib/utils";
 
+import type { SongPlayer } from "./engine";
 import { barInk, type Ink, type Score } from "./ink";
+import { SectionName } from "./section-name";
 import type { Block, Cell, Piece, Row, Sheet } from "./sheet";
 import { Staff, staffWidth } from "./staff";
 
@@ -30,11 +32,13 @@ function overhang({ chord, text }: Piece): string | undefined {
  * React, so nothing here renders while the song plays.
  */
 export const SheetView = memo(function SheetView({
+  player,
   sheet,
   score,
   tabs,
   covered,
 }: {
+  player: SongPlayer;
   sheet: Sheet;
   /** What is drawn under the words. */
   score: Score | null;
@@ -51,6 +55,7 @@ export const SheetView = memo(function SheetView({
       {sheet.blocks.map((block) => (
         <SectionView
           key={block.section}
+          player={player}
           block={block}
           score={tabs ? score : null}
           tabs={tabs}
@@ -62,11 +67,13 @@ export const SheetView = memo(function SheetView({
 });
 
 function SectionView({
+  player,
   block,
   score,
   tabs,
   covered,
 }: {
+  player: SongPlayer;
   block: Block;
   score: Score | null;
   tabs: boolean;
@@ -81,7 +88,7 @@ function SectionView({
             !tabs && block.rows[0]?.kind === "bars" && "mb-[1.1em]",
           )}
         >
-          {block.label}
+          <SectionName player={player} block={block} />
         </h2>
       )}
       <div

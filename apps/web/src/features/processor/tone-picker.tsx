@@ -5,7 +5,7 @@ import { type PresetGroup, type Rig, type RigPreset } from "@chordtune/audio";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ClipboardPaste, Search, Trash2, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -42,10 +42,16 @@ export function TonePicker({
   song: SongTones | null;
 }) {
   const t = useTranslations("processor");
+  const popup = useRef<HTMLDivElement>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange} modal={false}>
       <Dialog.Portal>
         <Dialog.Popup
+          ref={popup}
+          // On a phone the keyboard would cover the list before anybody has seen it.
+          initialFocus={() =>
+            window.matchMedia("(hover: none)").matches ? popup.current : true
+          }
           className={cn(
             "fixed z-50 flex flex-col bg-popover text-popover-foreground shadow-2xl outline-none transition duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0",
             "inset-x-0 bottom-0 h-[72dvh] rounded-t-[1.75rem] border-border border-t data-ending-style:translate-y-10 data-starting-style:translate-y-10",

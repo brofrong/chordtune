@@ -14,11 +14,11 @@ import { cn } from "@/lib/utils";
 
 const FRETS = Array.from({ length: 13 }, (_, fret) => fret);
 
-/** «Каподастр: 3 лад ▾» — the listener's capo, with ★ on easy frets and «как у автора». */
+/** «3-й лад ▾»: the listener's capo, with a word on the easy frets and on the author's one. */
 export function CapoPicker({
   value,
   authorCapo,
-  followsAuthor,
+  simple,
   hints,
   onChange,
   className,
@@ -26,8 +26,8 @@ export function CapoPicker({
 }: {
   value: number;
   authorCapo: number;
-  /** The listener has no capo choice of their own: the song follows the author's capo. */
-  followsAuthor: boolean;
+  /** The song is made easier: its capo was picked for that, not by the author. */
+  simple: boolean;
   /** Computed when the list opens: it runs the voicing search for every fret. */
   hints: () => CapoHint[];
   onChange: (capo: number | null) => void;
@@ -37,7 +37,7 @@ export function CapoPicker({
   layerClassName?: string;
 }) {
   const t = useTranslations("song");
-  const label = value === 0 ? t("capoNone") : t("capo", { fret: value });
+  const label = value === 0 ? t("capoOff") : t("capoFret", { fret: value });
   return (
     <Popover>
       <PopoverTrigger
@@ -58,7 +58,7 @@ export function CapoPicker({
         <CapoList
           value={value}
           authorCapo={authorCapo}
-          followsAuthor={followsAuthor}
+          simple={simple}
           hints={hints}
           onChange={onChange}
         />
@@ -70,13 +70,13 @@ export function CapoPicker({
 function CapoList({
   value,
   authorCapo,
-  followsAuthor,
+  simple,
   hints,
   onChange,
 }: {
   value: number;
   authorCapo: number;
-  followsAuthor: boolean;
+  simple: boolean;
   hints: () => CapoHint[];
   onChange: (capo: number | null) => void;
 }) {
@@ -88,36 +88,24 @@ function CapoList({
   );
   return (
     <>
-      <button
-        type="button"
-        aria-pressed={followsAuthor}
-        onClick={() => onChange(null)}
-        className="flex min-h-9 items-center gap-2 rounded-xl px-2 text-left text-muted-foreground text-sm hover:bg-surface-2"
-      >
-        <span className="w-4">
-          {followsAuthor && <Check aria-hidden className="size-3.5" />}
-        </span>
-        <span className="flex-1">{t("capoAsAuthor")}</span>
-      </button>
       {FRETS.map((fret) => {
         const hint = byFret.get(fret);
         return (
           <button
             key={fret}
             type="button"
-            aria-pressed={!followsAuthor && fret === value}
-            onClick={() => onChange(fret)}
+            aria-pressed={fret === value}
+            // The author's fret is no choice of one's own: a new version of the song may move it.
+            onClick={() => onChange(fret === authorCapo ? null : fret)}
             className="flex min-h-9 items-center gap-2 rounded-xl px-2 text-left text-sm hover:bg-surface-2"
           >
             <span className="w-4">
-              {!followsAuthor && fret === value && (
-                <Check aria-hidden className="size-3.5" />
-              )}
+              {fret === value && <Check aria-hidden className="size-3.5" />}
             </span>
             <span className="flex-1">
               {fret === 0 ? t("capoNone") : t("capoFret", { fret })}
             </span>
-            {fret === authorCapo && (
+            {fret === authorCapo && !simple && (
               <span className="text-muted-foreground text-xs">
                 {t("capoAuthor")}
               </span>
@@ -127,7 +115,9 @@ function CapoList({
                 {t("noBarre")}
               </span>
             )}
-            {hint?.star && <span className="text-chord">★</span>}
+            {(hint?.star || (simple && fret === authorCapo)) && (
+              <span className="text-chord text-xs">{t("capoEasy")}</span>
+            )}
           </button>
         );
       })}

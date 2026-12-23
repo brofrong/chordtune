@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, X } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -16,15 +16,15 @@ import { addPasskey } from "./passkeys";
 import { usePasskeySupport } from "./use-passkey-support";
 import { useSession } from "./use-session";
 
-/** Pages of a song: the player and the words are there, and somebody is playing. */
-const SONG = /^\/song(\/?$|s\/[^/]+\/[^/]+)/;
+/** The tuner, the processor and a song: somebody is playing there. */
+const PLAYING = /^\/(processor|song|songs\/[^/]+\/[^/]+)?\/?$/;
 
 /** A one-time nudge after sign-in; closing it means never again on this device. */
 export function PasskeyOffer() {
   const t = useTranslations("auth.passkeyOffer");
   const tAuth = useTranslations("auth");
   const toast = useToast();
-  const onSong = SONG.test(usePathname());
+  const busy = PLAYING.test(usePathname());
   const session = useSession();
   const queryClient = useQueryClient();
   const [dismissed, setDismissed] = useState(() =>
@@ -38,7 +38,7 @@ export function PasskeyOffer() {
   });
 
   if (
-    onSong ||
+    busy ||
     !shouldOfferPasskey({
       signedIn,
       supported,
@@ -83,15 +83,6 @@ export function PasskeyOffer() {
           </Button>
         </div>
       </div>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        className="-mt-2 -mr-2"
-        aria-label={t("later")}
-        onClick={close}
-      >
-        <X />
-      </Button>
     </div>
   );
 }

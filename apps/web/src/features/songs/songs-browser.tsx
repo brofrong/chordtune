@@ -83,7 +83,8 @@ export function SongsBrowser() {
         />
       ) : (
         <>
-          {!searching && (
+          {/* A filter is a search too: its songs come right under it, not below the shelves. */}
+          {!searching && filters.length === 0 && (
             <>
               <RecentSongs />
               <ArtistShelf />
