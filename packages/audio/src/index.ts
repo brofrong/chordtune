@@ -2,6 +2,7 @@ export * from "./analyzer";
 export * from "./capo-hints";
 export * from "./chords";
 export * from "./fft";
+export * from "./fx";
 export * from "./follow";
 export * from "./guitar-synth";
 export * from "./pcm";
