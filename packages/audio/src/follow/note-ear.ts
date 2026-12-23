@@ -23,7 +23,7 @@ const CLEAR_RANGE = 0.3;
 /** The window is half filled with the new note from here on… */
 const LISTEN_FROM_SEC = 0.04;
 /** …and a note has said what it is by here. */
-const LISTEN_TO_SEC = 0.17;
+const LISTEN_TO_SEC = 0.13;
 /** Weight of the rest of a long note, per second. */
 const RINGING_PER_SEC = 0.4;
 const LOWEST_NOTE = 38;
@@ -36,10 +36,10 @@ export const NOTE_COSTS: Costs = {
   noOnset: 0.6,
   stay: 0.35,
   overstay: 0,
-  skip: 0.9,
-  line: 2.6,
-  section: 2.6,
-  anywhere: 3.6,
+  skip: 0.7,
+  line: 1.7,
+  section: 1.7,
+  anywhere: 2.5,
   showJump: 0.4,
   mergeEqual: false,
   lost: 7,

@@ -43,6 +43,10 @@ export type Costs = {
 
 /** Extra for each doubling of the distance in lines, so the nearest of equal places wins. */
 const DISTANCE_COST = 0.12;
+/** Leaving out an event is a common slip, each further one is less likely… */
+const SKIP_MORE = 0.6;
+/** …and so is going back a little, unless it is to start the line again. */
+const GO_BACK = 0.8;
 /** People pause before they go back. */
 const AFTER_PAUSE = 0.55;
 /** Before anything was recognised a jump is as unlikely as in the middle of a line. */
@@ -64,6 +68,12 @@ const FIT_TAU = 1.5;
 const STEADY_TAU_SEC = 0.2;
 /** Below this the sound is speech or handling noise. */
 const STEADY_ENOUGH = 0.24;
+/** Hiss sounds on most semitones at once, six strings on a third of them. */
+const HISS_PITCHES = 34;
+const HISS_STRENGTH = 0.3;
+/** Semitones from a string to its overtones. */
+const OVERTONES = [12, 19, 24, 28, 31, 34, 36];
+const NOTE_STRENGTH = 0.45;
 
 type EntryKind = "line" | "section" | "anywhere";
 
@@ -128,6 +138,7 @@ export class Tracker {
   private misfits = 0;
   private confidence = 0;
   private steady = 0;
+  private playing = false;
 
   constructor({ events, ear, costs, bpm, sensitivity }: TrackerOptions) {
     this.onsets = new OnsetDetector(sensitivity);
@@ -220,9 +231,10 @@ export class Tracker {
       this.steady +=
         (frame.steady - this.steady) * Math.min(1, dt / STEADY_TAU_SEC);
     }
-    const playing = !frame.silent && this.steady > STEADY_ENOUGH;
+    this.playing =
+      !frame.silent && this.steady > STEADY_ENOUGH && !isHiss(frame);
     const gapBefore = frame.time - this.onsets.last;
-    const onset = playing && this.onsets.push(frame.time, frame.flux);
+    const onset = this.playing && this.onsets.push(frame.time, frame.flux);
     const beatSec = this.shown.beatSec;
     const heard = this.ear.listen(frame, {
       sinceOnset: frame.time - this.onsets.last,
@@ -233,7 +245,7 @@ export class Tracker {
     const holding = frame.time - this.onsets.last > hold;
 
     this.advanceClocks(dt, holding);
-    if (playing) {
+    if (this.playing) {
       this.weigh(heard.weight, onset);
       this.branch(frame.time, onset, gapBefore > hold);
       this.prune();
@@ -279,6 +291,13 @@ export class Tracker {
   private branch(time: number, onset: boolean, afterPause: boolean) {
     const { hypotheses, segments, costs } = this;
     const count = hypotheses.length;
+    // Jumps start from where the player was, so look before the guesses about what is next join.
+    let best = hypotheses[0];
+    for (const h of hypotheses) {
+      if (h.cost < best.cost) {
+        best = h;
+      }
+    }
     for (let i = 0; i < count; i++) {
       const h = hypotheses[i];
       if (h.segment + 1 >= segments.length || time - h.entered < 0.1) {
@@ -297,12 +316,6 @@ export class Tracker {
     if (!onset) {
       return;
     }
-    let best = hypotheses[0];
-    for (const h of hypotheses) {
-      if (h.cost < best.cost) {
-        best = h;
-      }
-    }
     const from = best.segment;
     const line = this.lineOf(best);
     const discount = !this.started ? COLD_START : afterPause ? AFTER_PAUSE : 1;
@@ -310,9 +323,11 @@ export class Tracker {
       if (entry.segment === from + 1) {
         continue;
       }
-      const near = Math.abs(entry.segment - from) <= 2;
-      const full = costs[entry.kind];
-      const base = near ? Math.min(costs.skip, full) : full;
+      const away = Math.abs(entry.segment - from);
+      const back = entry.segment <= from && entry.kind === "anywhere";
+      const slip =
+        costs.skip + SKIP_MORE * Math.max(0, away - 2) + (back ? GO_BACK : 0);
+      const base = Math.min(slip, costs[entry.kind]);
       const lines = Math.abs(entry.line - line);
       const cost =
         best.cost -
@@ -467,13 +482,7 @@ export class Tracker {
     chord: string | null,
     holding = true,
   ): FollowState {
-    const pitches: number[] = [];
-    frame.pitches.forEach((strength, i) => {
-      if (strength > 0.5) {
-        pitches.push(i + LOWEST_MIDI);
-      }
-    });
-    const heard = { chord, pitches };
+    const heard = { chord, pitches: this.playing ? soundingNotes(frame) : [] };
     if (this.segments.length === 0) {
       return { eventId: -1, beat: 0, confidence: 0, status: "waiting", heard };
     }
@@ -495,4 +504,29 @@ export class Tracker {
       heard,
     };
   }
+}
+
+function isHiss({ pitches }: FollowFrame): boolean {
+  let sounding = 0;
+  for (const strength of pitches) {
+    if (strength > HISS_STRENGTH) {
+      sounding += 1;
+    }
+  }
+  return sounding > HISS_PITCHES;
+}
+
+/** Strong pitches that are not overtones of a lower one, for the player to look at. */
+function soundingNotes({ pitches }: FollowFrame): number[] {
+  const notes: number[] = [];
+  pitches.forEach((strength, i) => {
+    const midi = i + LOWEST_MIDI;
+    if (
+      strength > NOTE_STRENGTH &&
+      !notes.some((note) => OVERTONES.includes(midi - note))
+    ) {
+      notes.push(midi);
+    }
+  });
+  return notes.slice(0, 6);
 }
