@@ -1,123 +1,93 @@
 "use client";
 
-import {
-  motion,
-  type MotionValue,
-  useReducedMotion,
-  useSpring,
-  useTransform,
-} from "motion/react";
-import { useEffect } from "react";
+import { motion, type MotionValue, useTransform } from "motion/react";
 
-import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-import { GAUGE_RANGE_CENTS, type TuneZone } from "./reading";
+import { gaugePosition, type TuneZone } from "./reading";
 
-const WIDTH = 320;
-/** Room for the sun's halo above the arc; the box ends where the arc does. */
-const TOP = -14;
-const HEIGHT = 118;
-const CX = WIDTH / 2;
-const CY = 168;
-const RADIUS = 146;
-const SWEEP_DEG = 62;
+const TICKS = [-50, -25, -10, 10, 25, 50];
+/** The marker's middle stays this far from the ends of the scale, percent of its width. */
+const REACH = 45;
 
-/** Rounds to 0.01 of a viewBox unit: Math.sin/cos can differ in the last bit between the server
- * and the browser, and full-precision attributes would then fail hydration. */
-const round = (value: number) => Math.round(value * 100) / 100;
+const ZONE_FILL: Record<TuneZone, string> = {
+  in: "bg-tune-in",
+  near: "bg-tune-near",
+  off: "bg-tune-off",
+};
 
-export function polar(cents: number, radius: number) {
-  const clamped = Math.max(
-    -GAUGE_RANGE_CENTS,
-    Math.min(GAUGE_RANGE_CENTS, cents),
-  );
-  const angle = ((clamped / GAUGE_RANGE_CENTS) * SWEEP_DEG * Math.PI) / 180;
-  return {
-    x: round(CX + radius * Math.sin(angle)),
-    y: round(CY - radius * Math.cos(angle)),
-  };
-}
-
-const TICKS = Array.from(
-  { length: (2 * GAUGE_RANGE_CENTS) / 5 + 1 },
-  (_, i) => i * 5 - GAUGE_RANGE_CENTS,
-);
-
+/**
+ * A scale with a ring in the middle to bring the marker into: flat on the left, sharp on the
+ * right. `inverted` is its look on the green of a tuned string.
+ */
 export function TunerGauge({
   cents,
   zone,
-  active,
+  live,
+  inverted = false,
 }: {
   cents: MotionValue<number>;
+  /** Null before the first note. */
   zone: TuneZone | null;
-  active: boolean;
+  live: boolean;
+  inverted?: boolean;
 }) {
-  const reduced = useReducedMotion();
-  // Without a reading the sun goes home to the centre.
-  const pull = useSpring(0, { stiffness: 170, damping: 26 });
-  useEffect(() => {
-    const target = active ? 1 : 0;
-    if (reduced) {
-      pull.jump(target);
-    } else {
-      pull.set(target);
-    }
-  }, [active, reduced, pull]);
-  const position = useTransform(() => polar(cents.get() * pull.get(), RADIUS));
-  const x = useTransform(position, (point) => point.x);
-  const y = useTransform(position, (point) => point.y);
-  const inTune = active && zone === "in";
-  const sun = cn(
-    "transition-[fill] duration-300",
-    inTune ? "fill-tune-in" : "fill-sun",
+  const position = useTransform(cents, gaugePosition);
+  const left = useTransform(position, (at) => `${50 + at * REACH}%`);
+  const trailLeft = useTransform(
+    position,
+    (at) => `${50 + Math.min(0, at) * REACH}%`,
   );
+  const trailWidth = useTransform(position, (at) => `${Math.abs(at) * REACH}%`);
+  const fill = inverted ? "bg-background" : zone && ZONE_FILL[zone];
 
   return (
-    <svg
-      viewBox={`0 ${TOP} ${WIDTH} ${HEIGHT}`}
-      className="w-full overflow-visible"
-      role="img"
-      aria-hidden
-    >
-      {TICKS.map((value) => {
-        const outer = polar(value, RADIUS);
-        const inner = polar(
-          value,
-          RADIUS - (value === 0 ? 12 : value % 10 === 0 ? 10 : 5),
-        );
-        return (
-          <line
-            key={value}
-            x1={outer.x}
-            y1={outer.y}
-            x2={inner.x}
-            y2={inner.y}
-            className={cn("stroke-foreground", value !== 0 && "opacity-40")}
-            strokeWidth={value === 0 ? 3 : 1.4}
-            strokeLinecap="round"
-          />
-        );
-      })}
-      {/* Keeps the ticks from showing through the dimmed sun. */}
-      <motion.circle cx={x} cy={y} r={17} className="fill-background" />
-      <g
+    <div aria-hidden className="relative h-14 w-full md:h-16">
+      <div
         className={cn(
-          "transition-opacity duration-300",
-          !active && "opacity-45",
+          "absolute inset-x-0 top-1/2 h-4 -translate-y-1/2 rounded-full",
+          inverted ? "bg-background/15" : "bg-surface-2",
         )}
-      >
-        <motion.circle
-          cx={x}
-          cy={y}
-          initial={false}
-          animate={{ r: inTune ? 33 : 27 }}
-          transition={reduced ? { duration: 0 } : spring.soft}
-          className={sun}
-          fillOpacity={0.22}
+      />
+      {TICKS.map((tick) => (
+        <span
+          key={tick}
+          className={cn(
+            "absolute top-1/2 h-1.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
+            inverted ? "bg-background/40" : "bg-muted-foreground/60",
+          )}
+          style={{ left: `${50 + gaugePosition(tick) * REACH}%` }}
         />
-        <motion.circle cx={x} cy={y} r={17} className={sun} />
-      </g>
-    </svg>
+      ))}
+      {zone && zone !== "in" && !inverted && (
+        <motion.div
+          className={cn(
+            "absolute top-1/2 h-4 -translate-y-1/2 opacity-40 transition-colors duration-200",
+            fill,
+          )}
+          style={{ left: trailLeft, width: trailWidth }}
+        />
+      )}
+      <div
+        className={cn(
+          "absolute top-1/2 left-1/2 h-14 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 transition-colors duration-200 md:h-16 md:w-14",
+          inverted
+            ? "border-background"
+            : zone === "in"
+              ? "border-tune-in"
+              : "border-muted-foreground/60",
+        )}
+      />
+      {zone && (
+        <motion.div
+          className={cn(
+            "absolute top-1/2 size-8 -translate-x-1/2 -translate-y-1/2 rounded-full transition-[background-color,opacity] duration-200 md:size-10",
+            fill,
+            !live && "opacity-60",
+          )}
+          style={{ left }}
+        />
+      )}
+    </div>
   );
 }

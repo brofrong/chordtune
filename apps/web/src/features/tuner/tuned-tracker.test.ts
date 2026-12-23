@@ -90,4 +90,31 @@ describe("TunedTracker", () => {
     const tracker = new TunedTracker();
     expect(feed(tracker, 0, 2000, null, () => 0)).toBeNull();
   });
+
+  test("holding tells when the green starts to spread and when it stops", () => {
+    const tracker = new TunedTracker();
+    feed(tracker, 0, 100, 0, () => 20);
+    expect(tracker.holding).toBe(false);
+    feed(tracker, 100, 600, 0, () => 1);
+    expect(tracker.holding).toBe(true);
+    feed(tracker, 700, 600, 0, () => 20);
+    expect(tracker.holding).toBe(false);
+  });
+
+  test("a string that stays far off has slipped, a bend for a moment has not", () => {
+    const tracker = new TunedTracker();
+    feed(tracker, 0, 800, 2, () => 0);
+    feed(tracker, 800, 300, 2, () => 30);
+    expect(tracker.slipped(1100)).toBeNull();
+    feed(tracker, 1100, 600, 2, () => 0);
+    expect(tracker.slipped(1700)).toBeNull();
+    feed(tracker, 1700, 1000, 2, () => 30);
+    expect(tracker.slipped(2700)).toBe(2);
+  });
+
+  test("a string between tuned and slipped keeps its tick", () => {
+    const tracker = new TunedTracker();
+    feed(tracker, 0, 3000, 1, () => 6);
+    expect(tracker.slipped(3000)).toBeNull();
+  });
 });

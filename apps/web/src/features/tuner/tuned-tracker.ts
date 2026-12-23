@@ -1,16 +1,19 @@
 import { IN_TUNE_CENTS } from "./reading";
 
 /** How long a string must stay in the green zone to get its tick. */
-const TUNED_AFTER_MS = 600;
-/** Time constant of the smoothing, close to how the needle settles. */
+export const TUNED_AFTER_MS = 600;
+/** Time constant of the smoothing, close to how the marker settles. */
 const SMOOTHING_MS = 120;
 /** A dip out of the zone (or a detection dropout) shorter than this keeps the hold going. */
 const GRACE_MS = 200;
+/** A tuned string this far off for this long has slipped: new strings and a bent neck do that. */
+const SLIPPED_CENTS = 8;
+const SLIPPED_AFTER_MS = 700;
 
 /**
- * Decides when a string counts as tuned. Raw readings jitter by a few cents and a plucked string
- * starts slightly sharp, so the decision follows a smoothed value — what the needle shows — and
- * forgives short dips instead of restarting the hold on every stray frame.
+ * Decides when a string counts as tuned. A plucked string starts slightly sharp and readings
+ * jitter, so the decision follows a smoothed value — what the marker shows — and forgives short
+ * dips instead of restarting the hold on every stray frame.
  */
 export class TunedTracker {
   private index: number | null = null;
@@ -18,6 +21,12 @@ export class TunedTracker {
   private lastAt = 0;
   private inSince: number | null = null;
   private outSince: number | null = null;
+  private slippedSince: number | null = null;
+
+  /** The string sits in the green zone and the hold is running or done. */
+  get holding(): boolean {
+    return this.inSince != null;
+  }
 
   /**
    * Feeds one reading (`index` null: silence or no string to tune against). Returns the string
@@ -26,6 +35,7 @@ export class TunedTracker {
   feed(index: number | null, cents: number, now: number): number | null {
     if (index == null) {
       this.leaveZone(now);
+      this.slippedSince = null;
       return null;
     }
     if (index !== this.index) {
@@ -33,12 +43,18 @@ export class TunedTracker {
       this.smoothed = cents;
       this.inSince = null;
       this.outSince = null;
+      this.slippedSince = null;
     } else {
       const alpha = 1 - Math.exp(-(now - this.lastAt) / SMOOTHING_MS);
       this.smoothed += alpha * (cents - this.smoothed);
     }
     this.lastAt = now;
 
+    if (Math.abs(this.smoothed) > SLIPPED_CENTS) {
+      this.slippedSince ??= now;
+    } else {
+      this.slippedSince = null;
+    }
     if (Math.abs(this.smoothed) > IN_TUNE_CENTS) {
       this.leaveZone(now);
       return null;
@@ -46,6 +62,14 @@ export class TunedTracker {
     this.outSince = null;
     this.inSince ??= now;
     return now - this.inSince >= TUNED_AFTER_MS ? index : null;
+  }
+
+  /** The string that has been off for a while, so its tick is no longer true. */
+  slipped(now: number): number | null {
+    return this.slippedSince != null &&
+      now - this.slippedSince >= SLIPPED_AFTER_MS
+      ? this.index
+      : null;
   }
 
   private leaveZone(now: number) {

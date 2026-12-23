@@ -3,7 +3,14 @@ import { CAPTURE_PROCESSOR_NAME, captureWorkletUrl } from "./capture-worklet";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
 
 export type TunerErrorCode =
-  "unsupported" | "permission-denied" | "no-device" | "unknown";
+  | "unsupported"
+  | "permission-denied"
+  | "no-device"
+  /** The browser starts no sound before the first tap or key; ask again after one. */
+  | "needs-gesture"
+  | "unknown";
+
+const RESUME_TIMEOUT_MS = 1000;
 
 export class TunerError extends Error {
   constructor(
@@ -26,6 +33,8 @@ export type StartTunerOptions = {
   onFrame: (frame: TunerFrame) => void;
   /** Listen to a guitar that is already open instead of asking for the microphone again. */
   source?: AudioNode;
+  /** The microphone went away by itself: unplugged, or taken back by the system. */
+  onEnd?: () => void;
 };
 
 const loaded = new WeakSet<BaseAudioContext>();
@@ -41,6 +50,7 @@ export async function startTunerSession({
   settings,
   onFrame,
   source: given,
+  onEnd,
 }: StartTunerOptions): Promise<TunerSession> {
   if (
     typeof window === "undefined" ||
@@ -93,7 +103,15 @@ export async function startTunerSession({
   try {
     await loadCapture(context, workletUrl);
     if (context.state === "suspended") {
-      await context.resume();
+      // Without a gesture the promise stays pending instead of failing.
+      await Promise.race([
+        context.resume(),
+        new Promise((resolve) => setTimeout(resolve, RESUME_TIMEOUT_MS)),
+      ]);
+      // Typed as if resume() could not have changed it.
+      if ((context.state as AudioContextState) !== "running") {
+        throw new TunerError("needs-gesture");
+      }
     }
 
     const source = given ?? context.createMediaStreamSource(stream!);
@@ -106,6 +124,13 @@ export async function startTunerSession({
     source.connect(capture);
     // Nothing is written to the output; the connection only keeps the node in the render graph.
     capture.connect(context.destination);
+
+    for (const track of stream?.getTracks() ?? []) {
+      track.onended = () => {
+        stop();
+        onEnd?.();
+      };
+    }
 
     const channel = new MessageChannel();
     capture.port.postMessage({ port: channel.port1 }, [channel.port1]);
