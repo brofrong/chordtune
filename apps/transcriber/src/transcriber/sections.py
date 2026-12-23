@@ -61,7 +61,9 @@ def stanzas(lyrics: list[LyricLine], blocks: list[int]) -> list[tuple[int, int, 
     found = refrains(lyrics)
     cut: list[list[int]] = []
     for r in runs:
-        whole = any(q is not r and _same(text(q), text(r)) for q in runs)
+        whole = any(
+            q is not r and _same(text(q), text(r)) and _same(text(q[:2]), text(r[:2])) for q in runs
+        )
         at = next((a for a, b in found if r[0] + 1 < a < r[-1] <= b), None)
         cut += [r] if whole or at is None else [list(range(r[0], at)), list(range(at, r[-1] + 1))]
     runs = cut

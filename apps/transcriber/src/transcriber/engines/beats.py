@@ -16,5 +16,6 @@ def activations(mono22: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     os.environ.setdefault("TORCH_HOME", str(config.MODELS / "torch"))
     from beat_this.inference import Audio2Frames
 
-    beat, down = Audio2Frames(checkpoint_path="final0", device="cpu")(mono22, 22050)
-    return (beat.sigmoid().numpy(), down.sigmoid().numpy())
+    device = "cuda" if config.device() == "cuda" else "cpu"  # short work: no gain from MPS
+    beat, down = Audio2Frames(checkpoint_path="final0", device=device)(mono22, 22050)
+    return (beat.sigmoid().cpu().numpy(), down.sigmoid().cpu().numpy())

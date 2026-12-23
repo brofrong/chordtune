@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import platform
 
 import numpy as np
@@ -17,7 +16,7 @@ CT2 = {"large-v3-turbo": "deepdml/faster-whisper-large-v3-turbo-ct2"}
 
 
 def use_mlx() -> bool:
-    if os.environ.get("TRANSCRIBER_DEVICE") == "cpu":
+    if config.device() != "mps":
         return False
     return platform.system() == "Darwin" and platform.machine() == "arm64"
 
@@ -181,7 +180,14 @@ class _Ct2:
     def __init__(self):
         from faster_whisper import WhisperModel
 
-        self.model = WhisperModel(_local(CT2[config.WHISPER]), device="auto", compute_type="int8")
+        path = _local(CT2[config.WHISPER])
+        if config.device() == "cuda":
+            try:
+                self.model = WhisperModel(path, device="cuda", compute_type="float16")
+                return
+            except (RuntimeError, ValueError) as e:  # its CUDA libraries are not PyTorch's
+                log.warning("Speech recognition cannot use the GPU: %s", str(e)[:200])
+        self.model = WhisperModel(path, device="cpu", compute_type="int8")
 
     def languages(self, x: np.ndarray) -> dict[str, float]:
         return dict(self.model.detect_language(x)[2])

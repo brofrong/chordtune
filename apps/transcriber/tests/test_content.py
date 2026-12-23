@@ -38,7 +38,8 @@ def test_loudness_becomes_velocity():
     env = np.full(100, -60.0)
     env[0:10], env[50:60] = -10, -30
     got = notes.apply_loudness([n(0, 0.2, 40), n(1, 1.2, 40)], env, 0.02)
-    assert got[0]["velocity"] > 0.9 > 0.6 > got[1]["velocity"]
+    assert got[0]["velocity"] > 0.9
+    assert got[1]["velocity"] < 0.6
 
 
 def test_leakage_in_silence_is_dropped():
