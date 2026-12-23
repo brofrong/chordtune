@@ -95,4 +95,18 @@ export const RHYTHM_PRESETS: readonly RhythmPreset[] = [
     time: "4/4",
     steps: pick("B 1,2,3 B' 1,2,3"),
   },
+  {
+    id: "six-eight",
+    name: "Шесть восьмых",
+    kind: "strum",
+    time: "6/8",
+    steps: strum(">D - U >D - U"),
+  },
+  {
+    id: "pick-six",
+    name: "Перебор «шесть восьмых»",
+    kind: "pick",
+    time: "6/8",
+    steps: pick("B 3 2 1 2 3"),
+  },
 ];

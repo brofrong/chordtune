@@ -43,6 +43,8 @@ const META = new Set(["tempo", "ts", "lyrics"]);
 const MAX_FRET = 24;
 const MAX_MIDI = 127;
 const MAX_NUMERATOR = 16;
+/** A bar a part has in the middle may be two of them that nobody split. */
+const MAX_CHANGED_NUMERATOR = 64;
 const EPSILON = 1e-6;
 
 function toDuration(text: string): TabDuration | null {
@@ -206,7 +208,12 @@ export function parseAlphaTex(
   const timeSignature = (at: Token): [number, number] | null => {
     const n = number();
     const m = number();
-    if (n && m && n <= MAX_NUMERATOR && toDuration(String(m))) {
+    if (
+      n &&
+      m &&
+      n <= (timeChanges ? MAX_CHANGED_NUMERATOR : MAX_NUMERATOR) &&
+      toDuration(String(m))
+    ) {
       return [n, m];
     }
     report(at, "warning", "Time signature must look like \\ts 3 4");

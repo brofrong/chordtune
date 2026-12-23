@@ -25,6 +25,8 @@ describe("presets", () => {
       "pick-eight",
       "pick-three",
       "pinch",
+      "six-eight",
+      "pick-six",
     ]);
     expect(strumSymbols(preset("six")!)).toEqual([
       "↓",
