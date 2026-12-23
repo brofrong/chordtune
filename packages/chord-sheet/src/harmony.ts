@@ -50,31 +50,82 @@ export function addNote(
 
 type Fit = { name: string; score: number };
 
+/** What sounds in all of the stretches together. */
+export function joined(parts: readonly Harmony[]): Harmony {
+  const add = (pick: (part: Harmony) => Chroma) =>
+    emptyChroma().map((_, pc) =>
+      parts.reduce((sum, part) => sum + (pick(part)[pc] ?? 0), 0),
+    );
+  return { chroma: add((part) => part.chroma), lows: add((part) => part.lows) };
+}
+
+const sumOf = (chroma: Chroma) =>
+  chroma.reduce((sum, weight) => sum + weight, 0);
+
+/** The pitch class that sounds longest among the low notes. */
+function bassOf({ lows }: Harmony): number | null {
+  const deepest = Math.max(...lows);
+  return deepest > 0 ? lows.indexOf(deepest) : null;
+}
+
+/** How well a chord explains the notes: 1 when it has all of them and they its root below. */
+function scoreOf(
+  chroma: Chroma,
+  total: number,
+  bass: number | null,
+  root: number,
+  tones: readonly number[],
+): number {
+  const inside = tones.reduce(
+    (sum, tone) => sum + (chroma[(root + tone) % 12] ?? 0),
+    0,
+  );
+  return (
+    (inside - OUTSIDE_WEIGHT * (total - inside)) / total +
+    (bass === root ? BASS_BONUS : 0) +
+    0.1 * Math.min(1, (3 * (chroma[root] ?? 0)) / total) -
+    (tones.length > 3 ? SEVENTH_PENALTY : 0)
+  );
+}
+
+/** How well a chord by name explains the notes; `null` when there are none or it is no chord. */
+export function chordScore(harmony: Harmony, raw: string): number | null {
+  const chord = parseChord(raw);
+  const total = sumOf(harmony.chroma);
+  if (!chord || total <= 0) {
+    return null;
+  }
+  const { root, bass, intervals } = chordTones(chord);
+  const lowest = bassOf(harmony);
+  // A bass other than the root is the chord's own when it is written so.
+  return scoreOf(
+    harmony.chroma,
+    total,
+    bass !== null && lowest === bass ? root : lowest,
+    root,
+    intervals,
+  );
+}
+
 /** The chord the notes outline and how well (1 is all of them), or `null` for none. */
-function fitChord({ chroma, lows }: Harmony, sevenths: boolean): Fit | null {
-  const total = chroma.reduce((sum, weight) => sum + weight, 0);
+function fitChord(harmony: Harmony, sevenths: boolean): Fit | null {
+  const { chroma } = harmony;
+  const total = sumOf(chroma);
   if (total <= 0) {
     return null;
   }
-  const deepest = Math.max(...lows);
-  const bass = deepest > 0 ? lows.indexOf(deepest) : null;
+  const bass = bassOf(harmony);
   let best: Fit | null = null;
   for (let root = 0; root < 12; root++) {
     for (const { suffix, tones } of TRIADS) {
       if (!sevenths && tones.length > 3) {
         continue;
       }
-      const weights = tones.map((tone) => chroma[(root + tone) % 12] ?? 0);
-      const inside = weights.reduce((sum, weight) => sum + weight, 0);
       // The third tells major from minor; without the root there is no chord to speak of.
-      if (!weights[0] || !weights[1]) {
+      if (!chroma[root] || !chroma[(root + (tones[1] ?? 0)) % 12]) {
         continue;
       }
-      const score =
-        (inside - OUTSIDE_WEIGHT * (total - inside)) / total +
-        (bass === root ? BASS_BONUS : 0) +
-        0.1 * Math.min(1, (3 * weights[0]) / total) -
-        (tones.length > 3 ? SEVENTH_PENALTY : 0);
+      const score = scoreOf(chroma, total, bass, root, tones);
       if (!best || score > best.score + 1e-9) {
         best = { name: `${NOTE_NAMES[root]}${suffix}`, score };
       }
@@ -109,14 +160,7 @@ export function chordsOfBar(
   parts: readonly Harmony[],
   { sevenths = true }: { sevenths?: boolean } = {},
 ): string[] | null {
-  const whole = emptyHarmony();
-  for (const part of parts) {
-    part.chroma.forEach((weight, pc) => addNote(whole, pc, weight, false));
-    part.lows.forEach((weight, pc) => {
-      whole.lows[pc] = (whole.lows[pc] ?? 0) + weight;
-    });
-  }
-  const one = fitChord(whole, sevenths);
+  const one = fitChord(joined(parts), sevenths);
   const each = parts.map((part) => fitChord(part, sevenths));
   if (parts.length > 1 && each.every((fit) => fit !== null)) {
     const score = each.reduce((sum, fit) => sum + fit.score, 0) / each.length;

@@ -9,7 +9,7 @@ const INSTRUMENTAL_LINE_BARS = 4;
 /** Wider lines wrap on a phone. */
 const COMFORTABLE_CHARS = 42;
 /** How odd a line of so many bars is. */
-const LENGTH_COST = [0, 2.2, 0.5, 1.3, 0, 2, 1.8, 2.5, 1];
+const LENGTH_COST = [0, 2.2, 0.5, 1.1, 0, 2, 1.8, 2.5, 1];
 const MIN_SECTION_BARS = 2;
 /** A chord goes before a syllable sung up to this part of a bar earlier. */
 const CHORD_REACH = 0.07;
@@ -143,6 +143,10 @@ function lineCost(
   }
   // Phrases that start inside of the line want one of their own.
   cost += line.slice(1).filter((bar) => bar.startsPhrase).length * 1.2;
+  if (length > 1 && line.at(-1)?.startsPhrase) {
+    // A phrase cut off after its first bar.
+    cost += 1;
+  }
   let tail = 0;
   while (line.at(-1 - tail)?.sung.length === 0) {
     tail++;

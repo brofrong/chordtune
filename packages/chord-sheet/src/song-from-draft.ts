@@ -9,7 +9,7 @@ import { capoCosts, easiestCapo } from "./ease";
 import { NO_CHORD } from "./harmony";
 import { MAX_BARS, type SongPart, type SongRecording } from "./part";
 import type { Rhythm } from "./rhythm";
-import type { DraftNote, ScoreDraft } from "./score-draft";
+import type { DraftNote, DraftTrack, ScoreDraft } from "./score-draft";
 import { serialize } from "./serialize";
 import { MAX_TEMPO, MIN_TEMPO } from "./tempo";
 import { type Spelling, transposeChord } from "./transpose";
@@ -48,6 +48,7 @@ export type DraftedSong = {
 
 /** A capo must make the song this much easier to be there on its own. */
 const CAPO_GAIN = 1.2;
+const RESIDUE_SHARE = 0.08;
 const FLAT_KEYS = new Set("F Bb Eb Ab Db Gb Dm Gm Cm Fm Bbm Ebm".split(" "));
 
 /** Seconds are kept to the millisecond, and still grow. */
@@ -129,7 +130,9 @@ export function songFromDraft(
   options: SongFromDraftOptions = {},
 ): DraftedSong {
   const warnings = [...draft.warnings];
-  const tracks = draft.tracks.filter((track) => track.notes.length > 0);
+  const tracks = draft.tracks.filter((track) =>
+    options.exactBars ? track.notes.length > 0 : !isResidue(track, draft),
+  );
   const lines = draft.lyrics;
   const starts = tracks
     .flatMap((track) => track.notes.map((note) => note.startBeat))
@@ -143,6 +146,8 @@ export function songFromDraft(
         (next !== undefined && next < to - 0.1) ||
         draft.chords.some(
           (chord) =>
+            // A faint chord with no notes to it is the echo of the last one.
+            (chord.confidence >= 0.5 || tracks.length === 0) &&
             Math.min(chord.endBeat, to) - Math.max(chord.startBeat, from) > 0.5,
         ) ||
         lines.some(
@@ -218,6 +223,18 @@ export function songFromDraft(
     tuning,
     warnings,
   };
+}
+
+/** What leaks from other instruments: a few notes in a few places of a long song. */
+function isResidue(track: DraftTrack, draft: ScoreDraft): boolean {
+  if (track.notes.length === 0) {
+    return true;
+  }
+  const bars = draft.downbeats.length;
+  const busy = new Set(
+    track.notes.map((note) => lowerBound(draft.downbeats, note.startBeat)),
+  ).size;
+  return bars > 24 && busy < RESIDUE_SHARE * bars;
 }
 
 /** Index of the first value not below `at`. */

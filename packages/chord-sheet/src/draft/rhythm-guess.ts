@@ -11,6 +11,8 @@ import { type BarHits, TICKS } from "./quantise";
 const MIN_LIKENESS = 0.35;
 /** Doubled patterns are for slow songs: they must fit clearly better. */
 const DOUBLE_PENALTY = 0.08;
+/** A guitar heard in fewer of the bars says nothing about the song. */
+const MIN_PLAYED = 0.25;
 const SIXTEENTH = TICKS / 4;
 /** A bar slower than this, in quarters a minute, has room for the pattern twice. */
 const SLOW_TEMPO = 76;
@@ -92,7 +94,7 @@ export function guessRhythm(
       strums += hit.notes.length >= 3 ? 1 : 0;
     }
   }
-  if (played < 4) {
+  if (played < Math.max(4, MIN_PLAYED * bars.length)) {
     return null;
   }
   const kind: RhythmKind = strums / hits > 0.35 ? "strum" : "pick";

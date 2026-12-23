@@ -225,6 +225,35 @@ describe("the text", () => {
     expect(content).toBe("|${Am}|${F}|");
   });
 
+  test("a chord held too long gives way to what the guitar plays", () => {
+    const strum = (from: number, to: number, pitches: number[]) =>
+      Array.from({ length: to - from }, (_, i) =>
+        pitches.map((pitch): [number, number, number] => [from + i, 1, pitch]),
+      ).flat();
+    const c = [48, 52, 55, 60];
+    const g = [43, 47, 50, 55];
+    const { content } = songFromDraft(
+      draft({
+        bars: 4,
+        chords: [
+          [0, 6, "C"],
+          [6, 8, "G"],
+          [8, 16, "C"],
+        ],
+        tracks: {
+          guitar: [
+            ...strum(0, 6, c),
+            ...strum(6, 8, g),
+            ...strum(8, 12, g),
+            ...strum(12, 14, c),
+            ...strum(14, 16, g),
+          ],
+        },
+      }),
+    );
+    expect(content).toContain("|${C}|${C} ${G}|${G}|${C} ${G}|");
+  });
+
   test("a chord that comes early waits for its bar", () => {
     const { content } = songFromDraft(
       draft({

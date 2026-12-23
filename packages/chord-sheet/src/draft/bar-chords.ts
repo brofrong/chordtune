@@ -2,11 +2,13 @@ import { isChord, parseChord, pitchClass } from "../chord";
 import {
   addNote,
   chordFamily,
+  chordScore,
   chordsOfBar,
   type Chroma,
   emptyChroma,
   emptyHarmony,
   type Harmony,
+  joined,
   NO_CHORD,
 } from "../harmony";
 import type { DraftChord, DraftTrack } from "../score-draft";
@@ -19,6 +21,12 @@ const VARIANT_SHARE = 0.25;
 const UNSURE = 0.65;
 const RARE_SPLITS = 0.12;
 const INERTIA = 0.6;
+/** A chord sounding for less of the song than this is not one to correct others with. */
+const COMMON_SHARE = 0.04;
+/** How much better another chord must fit the notes to win over the one heard. */
+const OVERRULE = 0.25;
+/** The same for half a bar, where a passing note weighs more. */
+const OVERRULE_HALF = 0.35;
 /** A third this much weaker than its root is a guess. */
 const FAINT_THIRD = 0.3;
 
@@ -67,7 +75,7 @@ function steadyChords(chords: readonly DraftChord[]): DraftChord[] {
  */
 function inKey(
   chords: readonly DraftChord[],
-  tracks: readonly DraftTrack[],
+  listen: Listen,
   key: string | null,
 ): DraftChord[] {
   const home = key === null ? null : parseChord(key);
@@ -82,7 +90,7 @@ function inKey(
   const sums = new Map<string, Chroma>();
   for (const { chord, startBeat, endBeat } of chords) {
     const sum = sums.get(chord) ?? emptyChroma();
-    notesBetween(tracks, startBeat, endBeat).chroma.forEach((weight, pc) => {
+    listen(startBeat, endBeat).chroma.forEach((weight, pc) => {
       sum[pc] = (sum[pc] ?? 0) + weight;
     });
     sums.set(chord, sum);
@@ -118,31 +126,48 @@ function inKey(
   }));
 }
 
+type Listen = (fromBeat: number, toBeat: number) => Harmony;
+
 /** What the band but the singer and the drummer plays between two beats. */
-function notesBetween(
-  tracks: readonly DraftTrack[],
-  from: number,
-  to: number,
-): Harmony {
-  const harmony = emptyHarmony();
-  for (const { instrument, notes } of tracks) {
-    if (instrument === "drums" || instrument === "vocals") {
-      continue;
+function listener(tracks: readonly DraftTrack[]): Listen {
+  const notes = tracks
+    .filter(({ instrument }) => !["drums", "vocals"].includes(instrument))
+    .flatMap(({ instrument, notes: played }) =>
+      played.map((note) => ({
+        ...note,
+        isBass: instrument === "bass" || undefined,
+      })),
+    )
+    .sort((a, b) => a.startBeat - b.startBeat);
+  const longest = notes.reduce(
+    (most, note) => Math.max(most, note.endBeat - note.startBeat),
+    0,
+  );
+  return (from, to) => {
+    const harmony = emptyHarmony();
+    let low = 0;
+    let high = notes.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((notes[middle]?.startBeat ?? 0) < from - longest) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
     }
-    for (const note of notes) {
+    for (let i = low; i < notes.length; i++) {
+      const note = notes[i];
+      if (!note || note.startBeat >= to) {
+        break;
+      }
       const length =
         Math.min(note.endBeat, to) - Math.max(note.startBeat, from);
       if (length > 0) {
-        addNote(
-          harmony,
-          note.pitch,
-          length * note.velocity,
-          instrument === "bass" || undefined,
-        );
+        addNote(harmony, note.pitch, length * note.velocity, note.isBass);
       }
     }
-  }
-  return harmony;
+    return harmony;
+  };
 }
 
 /**
@@ -156,9 +181,10 @@ export function barChords(
   tracks: readonly DraftTrack[],
   key: string | null = null,
 ): string[][] {
+  const listen = listener(tracks);
   const chords = inKey(
     steadyChords(heard.filter(({ chord }) => isChord(chord))),
-    tracks,
+    listen,
     key,
   );
   let cursor = 0;
@@ -195,18 +221,19 @@ export function barChords(
   ).length;
   const strictness = split < RARE_SPLITS * heardBeats.length ? 2 : 1;
 
+  const common = commonChords(chords);
   const result: string[][] = [];
   let previous: string | null = null;
   for (const [index, bar] of grid.bars.entries()) {
     const beats = heardBeats[index] ?? [];
     const silent = beats.filter((beat) => beat === null).length;
+    const halves = bar.beats % 2 === 0 ? 2 : 1;
+    const size = bar.beats / halves;
+    const harmony = Array.from({ length: halves }, (_, i) =>
+      listen(bar.from + i * size, bar.from + (i + 1) * size),
+    );
     let chosen: string[];
     if (silent > beats.length / 2) {
-      const halves = bar.beats % 2 === 0 ? 2 : 1;
-      const size = bar.beats / halves;
-      const harmony = Array.from({ length: halves }, (_, i) =>
-        notesBetween(tracks, bar.from + i * size, bar.from + (i + 1) * size),
-      );
       const isEmpty = harmony.every(({ chroma }) =>
         chroma.every((weight) => weight === 0),
       );
@@ -218,12 +245,75 @@ export function barChords(
             isEmpty ? NO_CHORD : (previous ?? NO_CHORD),
           ]);
     } else {
-      chosen = spread(beats, divisions(bar.beats), strictness, previous);
+      chosen = corrected(
+        spread(beats, divisions(bar.beats), strictness, previous),
+        harmony,
+        common,
+        strictness,
+      );
     }
     result.push(chosen);
     previous = chosen.at(-1) ?? previous;
   }
   return result;
+}
+
+/** Chords the song is made of, without the ones heard once. */
+function commonChords(chords: readonly DraftChord[]): string[] {
+  const lengths = new Map<string, number>();
+  let total = 0;
+  for (const { chord, startBeat, endBeat } of chords) {
+    lengths.set(chord, (lengths.get(chord) ?? 0) + endBeat - startBeat);
+    total += endBeat - startBeat;
+  }
+  return [...lengths]
+    .filter(([, length]) => length > COMMON_SHARE * total)
+    .map(([chord]) => chord);
+}
+
+/**
+ * The ear holds a chord too long when the next one shares notes with it. Where the notes of the
+ * parts plainly say another chord of the song, they are right.
+ */
+function corrected(
+  heard: string[],
+  halves: readonly Harmony[],
+  common: readonly string[],
+  strictness: number,
+): string[] {
+  if (heard.length > halves.length) {
+    return heard;
+  }
+  const better = (notes: Harmony, own: string, margin: number): string => {
+    let best = {
+      chord: own,
+      score: (chordScore(notes, own) ?? Infinity) + margin,
+    };
+    for (const chord of common) {
+      const score = chordScore(notes, chord) ?? 0;
+      if (score > best.score && chordFamily(chord) !== chordFamily(own)) {
+        best = { chord, score };
+      }
+    }
+    return best.chord;
+  };
+  const [first = ""] = heard;
+  if (heard.length === 1) {
+    const whole = better(joined(halves), first, OVERRULE);
+    if (whole !== first) {
+      return [whole];
+    }
+  }
+  const chords = halves.map((notes, i) =>
+    better(
+      notes,
+      heard[Math.floor((i * heard.length) / halves.length)] ?? first,
+      OVERRULE_HALF * strictness,
+    ),
+  );
+  return chords.every((chord) => chord === chords[0])
+    ? chords.slice(0, 1)
+    : chords;
 }
 
 /** The number of evenly spread chords, and the chords, that explain the beats best. */

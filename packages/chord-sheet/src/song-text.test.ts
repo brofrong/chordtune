@@ -356,4 +356,17 @@ describe("parseSong", () => {
       expect(() => parseSong(source)).not.toThrow();
     }
   });
+
+  test("every example of SYNTAX.md reads without a complaint", async () => {
+    const text = await Bun.file(
+      new URL("../SYNTAX.md", import.meta.url),
+    ).text();
+    const examples = [...text.matchAll(/^```\n([\s\S]*?)^```$/gm)].map(
+      (match) => match[1] ?? "",
+    );
+    expect(examples.length).toBeGreaterThan(5);
+    for (const example of examples) {
+      expect(parseSong(example).diagnostics).toEqual([]);
+    }
+  });
 });
