@@ -1,4 +1,4 @@
-import { isChord } from "../chord";
+import { isChord, parseChord, pitchClass } from "../chord";
 import type { DraftChord, DraftTrack } from "../score-draft";
 import type { Grid } from "./grid";
 import {
@@ -15,6 +15,9 @@ const SPLIT_COST: Record<number, number> = { 1: 0, 2: 0.8, 3: 1.8, 4: 2.2 };
 const VARIANT_SHARE = 0.25;
 const UNSURE = 0.65;
 const RARE_SPLITS = 0.12;
+const INERTIA = 0.6;
+/** A third this much weaker than its root is a guess. */
+const FAINT_THIRD = 0.3;
 
 type BeatChord = { chord: string; weight: number } | null;
 
@@ -55,6 +58,63 @@ function steadyChords(chords: readonly DraftChord[]): DraftChord[] {
   });
 }
 
+/**
+ * A chord whose third hardly sounds (a riff on the root and the fifth) takes the third of the
+ * key: in G minor it is Cm, not C.
+ */
+function inKey(
+  chords: readonly DraftChord[],
+  tracks: readonly DraftTrack[],
+  key: string | null,
+): DraftChord[] {
+  const home = key === null ? null : parseChord(key);
+  if (!home) {
+    return [...chords];
+  }
+  // Notes of a minor key are those of the major three semitones up.
+  const tonic = pitchClass(home.root) + (home.suffix.startsWith("m") ? 3 : 0);
+  const isIn = (pc: number) =>
+    [0, 2, 4, 5, 7, 9, 11].includes((((pc - tonic) % 12) + 12) % 12);
+
+  const sums = new Map<string, Chroma>();
+  for (const { chord, startBeat, endBeat } of chords) {
+    const sum = sums.get(chord) ?? emptyChroma();
+    notesBetween(tracks, startBeat, endBeat).chroma.forEach((weight, pc) => {
+      sum[pc] = (sum[pc] ?? 0) + weight;
+    });
+    sums.set(chord, sum);
+  }
+  const flipped = new Map<string, string>();
+  for (const [name, chroma] of sums) {
+    const chord = parseChord(name);
+    const minor = chord?.suffix.startsWith("m") ?? false;
+    if (!chord || !["", "m", "7", "m7"].includes(chord.suffix)) {
+      continue;
+    }
+    const root = pitchClass(chord.root);
+    const third = (root + (minor ? 3 : 4)) % 12;
+    const other = (root + (minor ? 4 : 3)) % 12;
+    const at = (pc: number) => chroma[pc] ?? 0;
+    if (
+      !isIn(third) &&
+      isIn(other) &&
+      at(root) > 0 &&
+      at(third) < FAINT_THIRD * at(root) &&
+      at(third) < 2 * at(other)
+    ) {
+      const suffix = minor ? chord.suffix.slice(1) : `m${chord.suffix}`;
+      flipped.set(
+        name,
+        `${chord.root}${suffix}${chord.bass ? `/${chord.bass}` : ""}`,
+      );
+    }
+  }
+  return chords.map((entry) => ({
+    ...entry,
+    chord: flipped.get(entry.chord) ?? entry.chord,
+  }));
+}
+
 /** Weight of the pitch classes and the lowest note between two beats. */
 function notesBetween(
   tracks: readonly DraftTrack[],
@@ -92,8 +152,13 @@ export function barChords(
   grid: Grid,
   heard: readonly DraftChord[],
   tracks: readonly DraftTrack[],
+  key: string | null = null,
 ): string[][] {
-  const chords = steadyChords(heard.filter(({ chord }) => isChord(chord)));
+  const chords = inKey(
+    steadyChords(heard.filter(({ chord }) => isChord(chord))),
+    tracks,
+    key,
+  );
   let cursor = 0;
 
   const chordAt = (from: number, to: number): BeatChord => {
@@ -148,7 +213,7 @@ export function barChords(
         near ?? outlined ?? (isEmpty ? NO_CHORD : (previous ?? NO_CHORD)),
       ];
     } else {
-      chosen = spread(beats, divisions(bar.beats), strictness);
+      chosen = spread(beats, divisions(bar.beats), strictness, previous);
     }
     result.push(chosen);
     previous = chosen.at(-1) ?? previous;
@@ -161,6 +226,7 @@ function spread(
   beats: readonly BeatChord[],
   counts: number[],
   strictness = 1,
+  previous: string | null = null,
 ): string[] {
   let best: { chords: string[]; cost: number } | null = null;
   for (const count of counts) {
@@ -180,7 +246,12 @@ function spread(
           total += weight;
         }
       });
-      const [top] = [...weights].sort((a, b) => b[1] - a[1]);
+      // When a bar is half and half, the change most likely came early.
+      const pull = (chord: string) =>
+        count === 1 && chord === previous ? INERTIA : 0;
+      const [top] = [...weights].sort(
+        (a, b) => b[1] + pull(b[0]) - a[1] - pull(a[0]),
+      );
       chords.push(top?.[0] ?? chords.at(-1) ?? "");
       cost += total - (top?.[1] ?? 0);
     }

@@ -70,29 +70,51 @@ function chordWeights(chords: readonly (readonly string[])[]) {
   return weights;
 }
 
-/** The tuning whose lowest string the guitar needs; standard when it does not go below it. */
+/** Tunings worth a guess, with how much easier than standard each must make the chords. */
+const TUNING_GUESSES: readonly { id: SongTuningId; doubt: number }[] = [
+  { id: "standard", doubt: 0 },
+  { id: "half-step-down", doubt: 1.2 },
+  { id: "d-standard", doubt: 1.5 },
+  { id: "drop-d", doubt: 0.5 },
+  { id: "drop-c", doubt: 2 },
+];
+
+/**
+ * The tuning that reaches the lowest note of the guitar and makes easy shapes of the chords: a
+ * song all in Gm, Eb and Bb is Am, F and C on a guitar a tone down.
+ */
 function guessTuning(
   notes: readonly DraftNote[],
   chords: ReadonlyMap<string, number>,
 ): SongTuningId {
   const deep = lowestPitch(notes);
-  if (deep === 39) {
-    return "half-step-down";
+  const reaching = TUNING_GUESSES.filter(
+    // A low D alone does not speak for a tuning when nothing goes below E.
+    ({ id }) =>
+      GUITAR_TUNINGS[id][0] <= deep &&
+      (deep < 40 || (id !== "drop-d" && id !== "drop-c")),
+  );
+  let best = { id: "standard" as SongTuningId, cost: Infinity };
+  for (const { id, doubt } of reaching) {
+    const { shift } = songTuning(id);
+    const cost = (capoCosts(moved(chords, -shift), 0)[0]?.cost ?? 0) + doubt;
+    if (cost < best.cost) {
+      best = { id, cost };
+    }
   }
-  if (deep === 38 || deep === 37) {
-    // A whole neck down makes sense when the shapes it gives are the easy ones.
-    const costs = [0, 2].map((shift) => {
-      const up = new Map(
-        [...chords].map(([chord, weight]) => [
-          transposeChord(chord, shift, SHARP),
-          weight,
-        ]),
-      );
-      return capoCosts(up, 0)[0]?.cost ?? 0;
-    });
-    return (costs[1] ?? 0) < (costs[0] ?? 0) - 1 ? "d-standard" : "drop-d";
-  }
-  return deep === 36 ? "drop-c" : "standard";
+  return best.id;
+}
+
+function moved(
+  chords: ReadonlyMap<string, number>,
+  semitones: number,
+): Map<string, number> {
+  return new Map(
+    [...chords].map(([chord, weight]) => [
+      transposeChord(chord, semitones, SHARP),
+      weight,
+    ]),
+  );
 }
 
 const SHARP: Spelling = { accidental: "sharp", germanH: false };
@@ -137,20 +159,17 @@ export function songFromDraft(
     warnings.push(`Песня длиннее ${MAX_BARS} тактов, конец отрезан`);
   }
 
-  const heard = barChords(grid, draft.chords, tracks);
+  const heard = barChords(grid, draft.chords, tracks, draft.key);
   const weights = chordWeights(heard);
   const guitar = tracks
     .filter((track) => track.instrument === "guitar")
     .sort((a, b) => b.notes.length - a.notes.length)[0];
   const guitarHits = guitar ? hitsOfBars(guitar.notes, grid) : [];
-  const tuning = options.tuning ?? guessTuning(guitar?.notes ?? [], weights);
+  const tuning =
+    options.tuning ??
+    (guitar ? guessTuning(guitar.notes, weights) : "standard");
   const { shift } = songTuning(tuning);
-  const shapes = new Map(
-    [...weights].map(([chord, weight]) => [
-      transposeChord(chord, -shift, SHARP),
-      weight,
-    ]),
-  );
+  const shapes = moved(weights, -shift);
   const capo =
     options.capo ??
     (guitar ? guessCapo(shapes, guitar.notes, guitarHits, tuning) : 0);

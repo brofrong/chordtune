@@ -100,7 +100,8 @@ export function sungText(
         at,
         bar: Math.min(lastBar, Math.max(0, Math.floor(at + reach))),
         pickup: false,
-        word: i === 0,
+        // `что -то`: the ear splits words at the hyphen.
+        word: i === 0 && !/^-\p{L}/u.test(text),
         phrase: i === 0 && word.phrase,
       });
     });

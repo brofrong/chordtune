@@ -190,8 +190,12 @@ function writeLine(
       text += syllable.text;
     }
     while (waiting.length > 0) {
-      if (marks.at(-1)?.item.type === "chord" || (bar?.sung.length ?? 0) > 0) {
-        text += text.endsWith(" ") ? "" : " ";
+      const last = marks.at(-1);
+      if (
+        (last?.item.type === "chord" && last.pos === text.length) ||
+        ((bar?.sung.length ?? 0) > 0 && !text.endsWith(" "))
+      ) {
+        text += " ";
       }
       place();
     }
