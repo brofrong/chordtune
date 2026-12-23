@@ -15,6 +15,7 @@ export * from "./pitch";
 export * from "./refret";
 export * from "./rhythm";
 export * from "./rhythm-presets";
+export * from "./score-draft";
 export * from "./serialize";
 export * from "./shape";
 export * from "./tab";
