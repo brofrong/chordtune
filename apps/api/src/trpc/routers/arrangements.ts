@@ -57,7 +57,7 @@ export const arrangementsRouter = router({
       findView(ctx.db, input.id, ctx.session?.user.id),
     ),
 
-  /** The latest published arrangement of a song, for `/songs/[artist]/[song]`. */
+  /** The best liked published arrangement of a song, else the latest, for `/songs/[artist]/[song]`. */
   bySlug: publicProcedure
     .input(z.object({ artistSlug: z.string(), songSlug: z.string() }))
     .query(async ({ ctx, input }) => {
@@ -72,7 +72,11 @@ export const arrangementsRouter = router({
       const row = song
         ? await ctx.db.query.arrangement.findFirst({
             where: { songId: song.id, status: "published" },
-            orderBy: { createdAt: "desc" },
+            orderBy: {
+              likeCount: "desc",
+              saveCount: "desc",
+              createdAt: "desc",
+            },
             with: WITH_DETAILS,
           })
         : undefined;
