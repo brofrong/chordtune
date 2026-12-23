@@ -34,14 +34,19 @@ export function RelinkButton({ artist }: { artist: ArtistPage }) {
   }
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button
+        variant="secondary"
+        size="sm"
+        className="mt-1"
+        onClick={() => setOpen(true)}
+      >
         <Link2 />
         {t("relink")}
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
           side="bottom"
-          className="mx-auto max-h-[90dvh] max-w-2xl overflow-y-auto rounded-t-3xl"
+          className="mx-auto max-h-[90dvh] max-w-lg overflow-y-auto rounded-t-3xl sm:mb-8 sm:rounded-3xl"
         >
           {open && <RelinkForm artist={artist} onDone={() => setOpen(false)} />}
         </SheetContent>
@@ -65,9 +70,9 @@ function Choice({
       aria-pressed={selected}
       onClick={onSelect}
       className={cn(
-        "flex w-full items-center gap-3 rounded-xl border p-2 text-left text-sm transition-colors",
+        "flex min-h-11 w-full items-center gap-3 rounded-2xl border px-3.5 py-2 text-left text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
         selected
-          ? "border-primary bg-primary/5"
+          ? "border-chord bg-surface-2"
           : "border-border hover:bg-surface-2",
       )}
     >
@@ -130,15 +135,18 @@ function RelinkForm({
   );
 
   return (
-    <div className="flex flex-col gap-5 p-4 pt-0">
+    <div className="flex flex-col gap-6 p-4 pt-0">
       <SheetHeader className="px-0">
         <SheetTitle>{t("relinkTitle")}</SheetTitle>
       </SheetHeader>
 
       <section className="flex flex-col gap-2">
-        <Label htmlFor="relink-deezer">{t("relinkDeezer")}</Label>
+        <Label htmlFor="relink-deezer" className="pb-1 text-base">
+          {t("relinkDeezer")}
+        </Label>
         <Input
           id="relink-deezer"
+          className="rounded-full"
           value={deezerQ}
           onChange={(e) => setDeezerQ(e.target.value)}
         />
@@ -181,9 +189,12 @@ function RelinkForm({
       </section>
 
       <section className="flex flex-col gap-2">
-        <Label htmlFor="relink-wiki">{t("relinkWikipedia")}</Label>
+        <Label htmlFor="relink-wiki" className="pb-1 text-base">
+          {t("relinkWikipedia")}
+        </Label>
         <Input
           id="relink-wiki"
+          className="rounded-full"
           value={wikiQ}
           onChange={(e) => setWikiQ(e.target.value)}
         />
@@ -231,6 +242,7 @@ function RelinkForm({
 
       {error && <p className="text-destructive text-sm">{error}</p>}
       <Button
+        size="lg"
         disabled={relink.isPending}
         onClick={() => {
           setError(null);

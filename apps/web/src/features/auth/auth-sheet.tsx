@@ -65,7 +65,7 @@ export function AuthSheetProvider({ children }: { children: React.ReactNode }) {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
           side="bottom"
-          className="mx-auto max-w-md rounded-t-xl sm:mb-8 sm:rounded-xl"
+          className="mx-auto max-w-md rounded-t-3xl sm:mb-8 sm:rounded-3xl"
         >
           <AuthForm initialError={error} onDone={() => setOpen(false)} />
         </SheetContent>
@@ -138,8 +138,8 @@ function AuthForm({
   }, [finish]);
 
   return (
-    <div className="flex flex-col gap-4 p-4 pt-0">
-      <SheetHeader className="px-0">
+    <div className="flex flex-col gap-4 p-4 pt-0 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <SheetHeader className="px-0 pb-0">
         <SheetTitle>{t("title")}</SheetTitle>
         <SheetDescription>{t("description")}</SheetDescription>
       </SheetHeader>

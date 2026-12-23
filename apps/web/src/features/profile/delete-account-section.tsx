@@ -53,20 +53,21 @@ export function DeleteAccountSection() {
 
   return (
     <Section title={t("deleteAccount")}>
-      <Button
-        variant="destructive"
-        className="self-start"
-        onClick={() => setOpen(true)}
-      >
-        {t("deleteAccount")}
-      </Button>
+      <div className="flex flex-col items-start gap-4 rounded-2xl border border-destructive/30 bg-destructive/5 p-4">
+        <p className="text-pretty text-muted-foreground text-sm">
+          {t("deleteWarning")}
+        </p>
+        <Button variant="destructive" onClick={() => setOpen(true)}>
+          {t("deleteAccount")}
+        </Button>
+      </div>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
           side="bottom"
-          className="mx-auto max-w-md rounded-t-xl sm:mb-8 sm:rounded-xl"
+          className="mx-auto max-w-md rounded-t-3xl sm:mb-8 sm:rounded-3xl"
         >
-          <div className="flex flex-col gap-4 p-4 pt-0">
-            <SheetHeader className="px-0">
+          <div className="flex flex-col gap-4 p-4 pt-0 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <SheetHeader className="px-0 pb-0">
               <SheetTitle>{t("deleteAccount")}</SheetTitle>
               <SheetDescription>
                 {needsReauth ? t("reauth") : t("deleteWarning")}

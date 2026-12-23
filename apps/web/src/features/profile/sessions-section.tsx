@@ -1,7 +1,8 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useFormatter, useTranslations } from "next-intl";
+import { Laptop, Smartphone } from "lucide-react";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,7 @@ import { sessionsQuery } from "@/features/auth/auth-queries";
 import { useSession } from "@/features/auth/use-session";
 import { authClient } from "@/lib/auth-client";
 
-import { Section } from "./section";
+import { Row, Rows, Section } from "./section";
 import { useSecurityReport } from "./security-report";
 import { describeUserAgent } from "./user-agent";
 
@@ -17,6 +18,7 @@ export function SessionsSection() {
   const t = useTranslations("security");
   const tProfile = useTranslations("profile");
   const format = useFormatter();
+  const now = useNow();
   const session = useSession();
   const queryClient = useQueryClient();
   const sessions = useQuery(sessionsQuery);
@@ -35,27 +37,26 @@ export function SessionsSection() {
         </p>
       ) : (
         <>
-          <ul className="flex flex-col divide-y divide-border rounded-xl border border-border">
+          <Rows>
             {sessions.data.map((item) => {
               const device = describeUserAgent(item.userAgent);
               const label =
                 [device.browser, device.os].filter(Boolean).join(" · ") ||
                 t("unknownDevice");
               return (
-                <li key={item.id} className="flex items-center gap-3 p-3">
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate">{label}</span>
-                    <span className="text-muted-foreground text-xs">
-                      {[
-                        item.ipAddress,
-                        t("lastActive", {
-                          date: format.relativeTime(item.updatedAt),
-                        }),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </div>
+                <Row
+                  key={item.id}
+                  icon={device.mobile ? <Smartphone /> : <Laptop />}
+                  title={label}
+                  note={[
+                    item.ipAddress,
+                    t("lastActive", {
+                      date: format.relativeTime(item.updatedAt, now),
+                    }),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                >
                   {item.token === current ? (
                     <Badge variant="secondary">{t("thisDevice")}</Badge>
                   ) : (
@@ -73,13 +74,13 @@ export function SessionsSection() {
                       {t("revoke")}
                     </Button>
                   )}
-                </li>
+                </Row>
               );
             })}
-          </ul>
+          </Rows>
           {sessions.data.length > 1 && (
             <Button
-              variant="outline"
+              variant="secondary"
               className="self-start"
               onClick={async () => {
                 const result = await authClient.revokeOtherSessions();

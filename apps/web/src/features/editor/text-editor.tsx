@@ -43,9 +43,9 @@ export function TextEditor({
         autoCapitalize="off"
         autoCorrect="off"
         wrap="off"
-        className="min-h-[50dvh] overflow-x-auto whitespace-pre font-mono text-sm leading-6"
+        className="min-h-[50dvh] resize-none overflow-x-auto rounded-2xl bg-surface px-4 py-3.5 whitespace-pre font-mono text-sm leading-6 dark:bg-surface"
       />
-      <p className="text-muted-foreground text-xs">{t("textHint")}</p>
+      <p className="text-muted-foreground text-sm">{t("textHint")}</p>
     </div>
   );
 }

@@ -3,7 +3,8 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { PageTitle } from "@/components/headings";
+import { Segmented } from "@/components/ui/segmented";
 import { useStrumPlayer } from "@/features/rhythm/use-strum-player";
 import { useTunerSettings } from "@/features/tuner/settings";
 
@@ -42,37 +43,31 @@ export function ChordsScreen() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pt-4 pb-28">
-      <h1 className="font-bold font-display text-3xl tracking-tight">
-        {t("pageTitle")}
-      </h1>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <ToggleGroup
-          variant="outline"
-          spacing={0}
-          aria-label={t("mode")}
-          value={[mode]}
-          onValueChange={(value) => {
-            if (value[0] === "identify" || value[0] === "search") {
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-4 pb-6 md:gap-9 md:px-8 md:pt-8">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-4">
+        <div className="flex w-full min-w-0 items-center justify-between gap-3 md:w-auto md:flex-1">
+          <PageTitle>{t("pageTitle")}</PageTitle>
+          <InstrumentPicker
+            instrument={instrument}
+            tuningId={tuning.id}
+            onChange={(patch) => {
               player.stop();
-              setMode(value[0]);
-            }
-          }}
-        >
-          <ToggleGroupItem value="identify" className="px-4">
-            {t("identify")}
-          </ToggleGroupItem>
-          <ToggleGroupItem value="search" className="px-4">
-            {t("search")}
-          </ToggleGroupItem>
-        </ToggleGroup>
-        <InstrumentPicker
-          instrument={instrument}
-          tuningId={tuning.id}
-          onChange={(patch) => {
+              update(patch);
+            }}
+          />
+        </div>
+        <Segmented
+          label={t("mode")}
+          options={[
+            { id: "identify", label: t("identify") },
+            { id: "search", label: t("search") },
+          ]}
+          value={mode}
+          onChange={(next) => {
             player.stop();
-            update(patch);
+            setMode(next);
           }}
+          className="w-full md:w-64"
         />
       </div>
       {mode === "identify" ? (

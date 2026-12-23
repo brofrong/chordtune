@@ -41,11 +41,13 @@ export function ChordCard({
   return (
     <div
       className={cn(
-        "flex shrink-0 flex-col items-center gap-0.5 rounded-2xl border border-border bg-surface px-2 pt-1.5 pb-1",
+        "flex shrink-0 flex-col items-center gap-1 rounded-2xl border border-border bg-surface px-2 pt-2.5 pb-1",
         className,
       )}
     >
-      <span className="font-semibold text-chord text-sm">{label}</span>
+      <span className="font-semibold text-base text-chord leading-tight">
+        {label}
+      </span>
       {shape ? (
         <button
           type="button"
@@ -65,6 +67,7 @@ export function ChordCard({
           <Button
             variant="ghost"
             size="icon-xs"
+            className="relative before:absolute before:-inset-1"
             aria-label={t("previous")}
             onClick={() => step(-1)}
           >
@@ -74,6 +77,7 @@ export function ChordCard({
           <Button
             variant="ghost"
             size="icon-xs"
+            className="relative before:absolute before:-inset-1"
             aria-label={t("next")}
             onClick={() => step(1)}
           >

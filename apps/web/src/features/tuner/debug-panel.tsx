@@ -4,14 +4,17 @@ import type { AnalyzerDebug, TunerFrame } from "@chordtune/audio";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 
+import { cn } from "@/lib/utils";
+
 import type { FrameStore } from "./frame-store";
 
 type Plot = "waveform" | "spectrum" | "yin";
 
+/** The plots draw in their canvas's text colour, so they follow the scheme. */
 const COLORS: Record<Plot, string> = {
-  waveform: "#7ee0c0",
-  spectrum: "#93c5fd",
-  yin: "#c4b5fd",
+  waveform: "text-chart-1",
+  spectrum: "text-chart-3",
+  yin: "text-chart-5",
 };
 
 function drawPlot(canvas: HTMLCanvasElement, plot: Plot, debug: AnalyzerDebug) {
@@ -27,8 +30,9 @@ function drawPlot(canvas: HTMLCanvasElement, plot: Plot, debug: AnalyzerDebug) {
     canvas.height = height;
   }
   ctx.clearRect(0, 0, width, height);
-  ctx.strokeStyle = COLORS[plot];
-  ctx.fillStyle = COLORS[plot];
+  const styles = getComputedStyle(canvas);
+  ctx.strokeStyle = styles.color;
+  ctx.fillStyle = styles.color;
   ctx.lineWidth = 1.5 * ratio;
 
   if (plot === "spectrum") {
@@ -65,7 +69,7 @@ function drawPlot(canvas: HTMLCanvasElement, plot: Plot, debug: AnalyzerDebug) {
   ctx.stroke();
 
   if (plot === "yin" && debug.yinMarker != null) {
-    ctx.fillStyle = "#f472b6";
+    ctx.fillStyle = styles.getPropertyValue("--tune-off");
     ctx.fillRect(debug.yinMarker * width - ratio, 0, 2 * ratio, height);
   }
 }
@@ -116,7 +120,7 @@ export function DebugPanel({ store }: { store: FrameStore }) {
   }, [store, t]);
 
   return (
-    <section className="grid w-full gap-3 rounded-xl border border-border/60 bg-card/60 p-3 sm:grid-cols-3">
+    <section className="grid w-full gap-3 rounded-2xl border border-border bg-surface p-3 sm:grid-cols-3">
       {(["waveform", "spectrum", "yin"] as const).map((plot) => (
         <figure key={plot} className="flex flex-col gap-1">
           <figcaption className="text-muted-foreground text-xs">
@@ -126,13 +130,13 @@ export function DebugPanel({ store }: { store: FrameStore }) {
             ref={(node) => {
               canvases.current[plot] = node;
             }}
-            className="h-20 w-full rounded-md bg-background/60"
+            className={cn("h-20 w-full rounded-lg bg-background", COLORS[plot])}
           />
         </figure>
       ))}
       <p
         ref={caption}
-        className="font-mono text-[11px] text-muted-foreground sm:col-span-3"
+        className="text-[11px] text-muted-foreground tabular-nums sm:col-span-3"
       />
     </section>
   );

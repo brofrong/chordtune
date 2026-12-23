@@ -28,7 +28,7 @@ export function ArtistBySlug() {
   }
   const waiting = online && query.isPending;
   return (
-    <p className="mx-auto w-full max-w-2xl px-4 py-8 text-muted-foreground">
+    <p className="mx-auto w-full max-w-6xl px-4 py-8 md:px-8 text-muted-foreground">
       {!slug
         ? t("notFound")
         : waiting

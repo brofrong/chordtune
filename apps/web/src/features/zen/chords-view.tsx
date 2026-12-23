@@ -38,7 +38,7 @@ const RhythmBox = memo(function RhythmBox({
     };
   }, [rhythm]);
   return (
-    <div className="flex items-center gap-4 rounded-[14px] border border-border bg-white/2 px-4 py-3 @max-[500px]:block @max-[500px]:px-2.5 @max-[500px]:py-2 low:py-1.5">
+    <div className="flex items-center gap-4 rounded-2xl border border-border bg-surface px-4 py-3 @max-[500px]:block @max-[500px]:px-2.5 @max-[500px]:py-2 low:py-1.5">
       <div className="min-w-[100px] font-semibold text-sm @max-[500px]:mb-1.5 @max-[500px]:flex @max-[500px]:justify-between @max-[500px]:px-1 @max-[500px]:text-xs">
         {rhythm.name}
         <small className="mt-0.5 block font-normal text-muted-foreground text-xs @max-[500px]:mt-0">
@@ -57,15 +57,15 @@ const RhythmBox = memo(function RhythmBox({
               key={step}
               data-active={step === active || undefined}
               className={cn(
-                "flex h-[50px] flex-col items-center justify-center gap-1 rounded-lg font-semibold text-[#d4dcd7] text-xl leading-none @max-[500px]:h-11 @max-[500px]:text-lg low:h-10",
+                "flex h-[50px] flex-col items-center justify-center gap-1 rounded-lg font-semibold text-foreground/80 text-xl leading-none @max-[500px]:h-11 @max-[500px]:text-lg low:h-10",
                 rhythm.steps[step]?.accent && "text-foreground",
-                step === active && "bg-chord text-background",
+                step === active && "bg-primary text-primary-foreground",
               )}
             >
               <small
                 className={cn(
-                  "h-3 font-normal text-[#a6afaa] text-[11px] tabular-nums",
-                  step === active && "text-background",
+                  "h-3 font-normal text-muted-foreground text-[11px] tabular-nums",
+                  step === active && "text-primary-foreground",
                 )}
               >
                 {count === "&" ? t("and") : count === "a" ? t("andA") : count}
@@ -129,8 +129,8 @@ export const ChordsView = memo(function ChordsView({
               index === 0
                 ? "border-chord font-semibold"
                 : index === 1
-                  ? "text-[#c4cdc8]"
-                  : "text-[#a3aea9]",
+                  ? "text-foreground/80"
+                  : "text-foreground/60",
             )}
           >
             <LineView

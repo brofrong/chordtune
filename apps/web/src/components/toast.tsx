@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleAlert } from "lucide-react";
+import { Check, TriangleAlert } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   createContext,
@@ -34,7 +34,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts((current) => [...current.slice(-2), { id, text, tone }]);
     setTimeout(
       () => setToasts((current) => current.filter((toast) => toast.id !== id)),
-      1800,
+      // An error is a sentence to read, not a nod.
+      tone === "error" ? 4000 : 1800,
     );
   }, []);
 
@@ -43,7 +44,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 top-[calc(4rem+env(safe-area-inset-top))] z-[70] flex flex-col items-center gap-2"
+        className="pointer-events-none fixed inset-x-0 top-[calc(4rem+env(safe-area-inset-top))] z-[70] flex flex-col items-center gap-2 px-4 md:top-20"
       >
         <AnimatePresence>
           {toasts.map((toast) => (
@@ -54,18 +55,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -8, scale: 0.95 }}
               transition={spring.pop}
-              className={cn(
-                "flex items-center gap-2 rounded-full px-4 py-2 font-semibold text-sm shadow-lg",
-                toast.tone === "success"
-                  ? "bg-primary text-primary-foreground shadow-glow"
-                  : "bg-destructive text-white",
-              )}
+              className="flex max-w-md items-center gap-2.5 rounded-3xl border border-border bg-popover py-2 pr-4 pl-2 font-medium text-popover-foreground text-sm shadow-lg"
             >
-              {toast.tone === "success" ? (
-                <Check className="size-4" />
-              ) : (
-                <CircleAlert className="size-4" />
-              )}
+              <span
+                className={cn(
+                  "grid size-7 shrink-0 place-items-center rounded-full [&_svg]:size-4",
+                  toast.tone === "success"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-destructive text-background",
+                )}
+              >
+                {toast.tone === "success" ? <Check /> : <TriangleAlert />}
+              </span>
               {toast.text}
             </motion.div>
           ))}

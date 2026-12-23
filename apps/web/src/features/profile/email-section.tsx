@@ -1,5 +1,6 @@
 "use client";
 
+import { Mail } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -9,8 +10,9 @@ import { authErrorKey } from "@/features/auth/auth-errors";
 import { normalizeOtp, OTP_LENGTH } from "@/features/auth/otp";
 import { useSession } from "@/features/auth/use-session";
 import { authClient } from "@/lib/auth-client";
+import { cn } from "@/lib/utils";
 
-import { Section } from "./section";
+import { CARD, Row, Rows, Section } from "./section";
 
 export function EmailSection({ email }: { email: string | null }) {
   const t = useTranslations("security");
@@ -24,7 +26,9 @@ export function EmailSection({ email }: { email: string | null }) {
   if (email) {
     return (
       <Section title={t("email")}>
-        <span>{email}</span>
+        <Rows>
+          <Row icon={<Mail />} title={email} />
+        </Rows>
       </Section>
     );
   }
@@ -37,7 +41,7 @@ export function EmailSection({ email }: { email: string | null }) {
     <Section title={t("addEmail")}>
       {!sent ? (
         <form
-          className="flex gap-2"
+          className={cn(CARD, "flex flex-wrap gap-2 p-3 md:p-4")}
           onSubmit={async (event) => {
             event.preventDefault();
             setError(null);
@@ -54,17 +58,22 @@ export function EmailSection({ email }: { email: string | null }) {
           <Input
             type="email"
             required
+            aria-label={t("email")}
+            className="min-w-48 flex-1"
             autoComplete="email"
             value={newEmail}
             onChange={(e) => setNewEmail(e.target.value)}
           />
-          <Button type="submit">{t("sendCode")}</Button>
+          <Button type="submit" className="h-11 grow sm:grow-0">
+            {t("sendCode")}
+          </Button>
         </form>
       ) : (
         <Input
           inputMode="numeric"
           autoComplete="one-time-code"
           autoFocus
+          aria-label={tAuth("code")}
           placeholder={tAuth("code")}
           value={code}
           onChange={async (event) => {

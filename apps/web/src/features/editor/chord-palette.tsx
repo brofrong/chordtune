@@ -53,20 +53,22 @@ export function ChordPalette({
 
   return (
     <Popover open={anchor !== null} onOpenChange={(open) => !open && onClose()}>
-      <PopoverContent anchor={anchor} align="start" className="w-72">
+      <PopoverContent
+        anchor={anchor}
+        align="start"
+        className="max-h-(--available-height) w-80 max-w-[calc(100vw-1.5rem)] gap-3 overflow-y-auto p-3"
+      >
         {chords.length > 0 && (
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1.5">
             <span className="text-muted-foreground text-xs">{t("chords")}</span>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1.5">
               {chords.map((chord) => (
                 <Button
                   key={chord}
                   size="sm"
-                  variant={
-                    current?.type === "chord" && current.chord === chord
-                      ? "default"
-                      : "outline"
-                  }
+                  {...(current?.type === "chord" && current.chord === chord
+                    ? { variant: "default", "aria-pressed": true }
+                    : { variant: "secondary", className: "text-chord" })}
                   onClick={() => onPick({ type: "chord", chord })}
                 >
                   {chord}
@@ -76,7 +78,7 @@ export function ChordPalette({
           </div>
         )}
         <form
-          className="flex gap-1"
+          className="flex gap-1.5"
           onSubmit={(event) => {
             event.preventDefault();
             submit();
@@ -86,7 +88,8 @@ export function ChordPalette({
             autoFocus
             value={value}
             aria-invalid={invalid}
-            placeholder={t("input")}
+            aria-label={t("input")}
+            placeholder="F#m7"
             autoCapitalize="characters"
             autoCorrect="off"
             spellCheck={false}
@@ -95,12 +98,12 @@ export function ChordPalette({
               setInvalid(false);
             }}
           />
-          <Button type="submit" size="sm" className="h-8">
+          <Button type="submit" className="h-11">
             {t("add")}
           </Button>
         </form>
         {invalid && <p className="text-destructive text-xs">{t("invalid")}</p>}
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button
             size="sm"
             variant="outline"
@@ -121,15 +124,17 @@ export function ChordPalette({
           ))}
         </div>
         {rhythmKeys.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="text-muted-foreground text-xs">{t("rhythm")}</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="w-full text-muted-foreground text-xs">
+              {t("rhythm")}
+            </span>
             {rhythmKeys.map((key) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => onPick({ type: "rhythm", key })}
                 className={cn(
-                  "rounded px-2 py-0.5 font-mono font-semibold text-xs ring-1",
+                  "h-9 min-w-11 rounded-full px-3 font-mono font-semibold text-sm outline-none ring-1 ring-inset focus-visible:ring-3",
                   rhythmColor(key),
                 )}
               >

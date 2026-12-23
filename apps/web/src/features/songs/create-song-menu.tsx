@@ -1,119 +1,103 @@
 "use client";
 
-import { ChevronRight, ClipboardPaste, PenLine, Plus } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { ClipboardPaste, PenLine, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Link } from "@/i18n/navigation";
-import { spring } from "@/lib/motion";
 
 import { PasteNoteSheet } from "./paste-note-sheet";
 
 const optionClass =
-  "flex w-full items-center gap-3 rounded-2xl border border-border bg-surface p-3 text-left transition-colors hover:bg-surface-2";
+  "flex w-full items-center gap-3 rounded-[18px] p-2 text-left outline-none transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:ring-3 focus-visible:ring-ring/50";
 
-/** «Добавить песню» that springs open into the ways to add one. */
+/** The add button beside the search, with the ways to add a song. */
 export function CreateSongMenu() {
   const t = useTranslations("songs");
   const [open, setOpen] = useState(false);
   const [pasting, setPasting] = useState(false);
 
-  const options = [
-    {
-      key: "write",
-      icon: PenLine,
-      tone: "bg-brand-2/15 text-brand-2",
-      title: t("write"),
-      hint: t("writeHint"),
-    },
-    {
-      key: "paste",
-      icon: ClipboardPaste,
-      tone: "bg-chord/15 text-chord",
-      title: t("paste"),
-      hint: t("pasteHint"),
-    },
-  ];
-
   return (
-    <div className="rounded-3xl border border-primary/30 bg-linear-to-br from-primary/12 to-brand-2/5 p-1.5">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-center gap-3 rounded-[20px] p-1.5 text-left"
-      >
-        <motion.span
-          animate={{ rotate: open ? 135 : 0 }}
-          transition={spring.pop}
-          className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-glow"
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          render={
+            <Button
+              aria-label={t("add")}
+              className="size-13 border-0 p-0 md:h-14 md:w-auto md:px-6 md:text-base"
+            />
+          }
         >
           <Plus className="size-5" />
-        </motion.span>
-        <span>
-          <span className="block font-semibold">{t("add")}</span>
-          <span className="text-muted-foreground text-xs">{t("addHint")}</span>
-        </span>
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={spring.soft}
-            className="overflow-hidden"
+          <span className="hidden md:inline">{t("addShort")}</span>
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          sideOffset={8}
+          aria-label={t("add")}
+          className="w-80 max-w-[calc(100vw-2rem)] gap-1 p-1.5"
+        >
+          <Link href="/songs/new" className={optionClass}>
+            <OptionBody
+              icon={PenLine}
+              tone="bg-tile-1"
+              title={t("write")}
+              hint={t("writeHint")}
+            />
+          </Link>
+          <button
+            type="button"
+            className={optionClass}
+            onClick={() => {
+              setOpen(false);
+              setPasting(true);
+            }}
           >
-            <div className="flex flex-col gap-1.5 px-0.5 pt-1.5 pb-0.5">
-              {options.map((option, index) => {
-                const Icon = option.icon;
-                const body = (
-                  <>
-                    <span
-                      className={`flex size-9 items-center justify-center rounded-xl ${option.tone}`}
-                    >
-                      <Icon className="size-4" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-medium text-sm">
-                        {option.title}
-                      </span>
-                      <span className="block truncate text-muted-foreground text-xs">
-                        {option.hint}
-                      </span>
-                    </span>
-                    <ChevronRight className="size-4 text-muted-foreground" />
-                  </>
-                );
-                return (
-                  <motion.div
-                    key={option.key}
-                    initial={{ opacity: 0, y: -8, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    transition={{ ...spring.pop, delay: index * 0.06 }}
-                  >
-                    {option.key === "write" ? (
-                      <Link href="/songs/new" className={optionClass}>
-                        {body}
-                      </Link>
-                    ) : (
-                      <button
-                        type="button"
-                        className={optionClass}
-                        onClick={() => setPasting(true)}
-                      >
-                        {body}
-                      </button>
-                    )}
-                  </motion.div>
-                );
-              })}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            <OptionBody
+              icon={ClipboardPaste}
+              tone="bg-tile-2"
+              title={t("paste")}
+              hint={t("pasteHint")}
+            />
+          </button>
+        </PopoverContent>
+      </Popover>
+      {/* Outside the popover: it must stay when the popover closes. */}
       <PasteNoteSheet open={pasting} onOpenChange={setPasting} />
-    </div>
+    </>
+  );
+}
+
+function OptionBody({
+  icon: Icon,
+  tone,
+  title,
+  hint,
+}: {
+  icon: typeof Plus;
+  tone: string;
+  title: string;
+  hint: string;
+}) {
+  return (
+    <>
+      <span
+        className={`flex size-11 shrink-0 items-center justify-center rounded-[14px] text-on-pastel ${tone}`}
+      >
+        <Icon className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium text-base">{title}</span>
+        <span className="block text-balance text-muted-foreground text-xs">
+          {hint}
+        </span>
+      </span>
+    </>
   );
 }

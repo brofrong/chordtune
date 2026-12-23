@@ -146,7 +146,7 @@ function Row({
           x2={row.width}
           y1={stringY(string)}
           y2={stringY(string)}
-          className="stroke-border"
+          className="stroke-muted-foreground/45"
         />
       ))}
       {row.bars.map((bar) => (
@@ -477,7 +477,7 @@ function NoteMark({
           note.unreachable
             ? "fill-destructive"
             : active
-              ? "fill-primary"
+              ? "fill-chord"
               : "fill-foreground",
         )}
       >

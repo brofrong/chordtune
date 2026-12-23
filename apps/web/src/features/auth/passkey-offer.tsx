@@ -48,12 +48,14 @@ export function PasskeyOffer() {
   };
 
   return (
-    <div className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-start gap-3 rounded-xl border border-border bg-popover p-4 shadow-lg md:bottom-6">
-      <KeyRound className="mt-0.5 size-5 shrink-0" />
-      <div className="flex flex-1 flex-col gap-2">
-        <p className="font-medium">{t("title")}</p>
-        <p className="text-muted-foreground text-sm">{t("text")}</p>
-        <div className="flex gap-2">
+    <div className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-start gap-3 rounded-2xl border border-border bg-popover p-4 shadow-lg md:bottom-6">
+      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-tile-1 text-on-pastel">
+        <KeyRound className="size-5" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="text-pretty font-medium">{t("title")}</p>
+        <p className="text-pretty text-muted-foreground text-sm">{t("text")}</p>
+        <div className="mt-2 flex gap-1">
           <Button
             size="sm"
             onClick={async () => {
@@ -78,6 +80,7 @@ export function PasskeyOffer() {
       <Button
         size="icon-sm"
         variant="ghost"
+        className="-mt-2 -mr-2"
         aria-label={t("later")}
         onClick={close}
       >

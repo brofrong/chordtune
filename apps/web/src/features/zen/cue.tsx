@@ -44,15 +44,15 @@ export const Cue = memo(function Cue({
       className={cn(
         "flex min-w-0 items-center justify-between gap-1",
         next
-          ? "border-border border-l pl-5 text-[#dce5df] [--chord:#dce5df] @max-[500px]:pl-2.5"
+          ? "border-border border-l pl-5 text-foreground/85 [--chord:color-mix(in_oklab,var(--foreground)_85%,var(--background))] @max-[500px]:pl-2.5"
           : "text-chord",
       )}
     >
       <div className="min-w-0">
         <span
           className={cn(
-            "font-semibold text-[11px] uppercase tracking-[0.1em] @max-[500px]:text-[10px]",
-            next && "text-[#b7c5be]",
+            "block font-medium text-[13px] @max-[500px]:text-xs",
+            next && "text-muted-foreground",
           )}
         >
           {!cell ? t("final") : next ? t("next") : t("now")}
@@ -70,7 +70,7 @@ export const Cue = memo(function Cue({
           </strong>
         )}
         {section && (
-          <small className="mt-0.5 block text-[#c0cec8] text-sm @max-[500px]:text-xs">
+          <small className="mt-0.5 block text-muted-foreground text-sm @max-[500px]:text-xs">
             {section}
           </small>
         )}

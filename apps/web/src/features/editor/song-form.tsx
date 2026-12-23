@@ -16,6 +16,7 @@ import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { PageTitle } from "@/components/headings";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { useAuthSheet } from "@/features/auth/auth-sheet";
@@ -342,27 +343,31 @@ export function SongForm() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pt-4 pb-40">
-      <div className="flex items-center gap-2">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 pt-3 pb-32 md:gap-5 md:px-8 md:pt-6 md:pb-28">
+      <div className="flex items-center gap-3">
         <Button
-          variant="ghost"
-          size="icon-sm"
+          variant="outline"
+          size="icon"
           aria-label={t("close")}
-          className="rounded-xl bg-surface"
+          className="bg-surface dark:bg-surface"
           onClick={() =>
             window.history.length > 1 ? router.back() : router.push("/songs")
           }
         >
           <X />
         </Button>
-        <h1 className="font-semibold text-muted-foreground text-sm">
+        <PageTitle className="min-w-0 text-xl leading-tight min-[380px]:text-2xl md:text-4xl">
           {editId ? t("editTitle") : t("newTitle")}
-        </h1>
+        </PageTitle>
         <div className="ml-auto">
           <SaveButton state={saveState} onClick={save} />
         </div>
       </div>
-      {error && <p className="text-destructive text-sm">{error}</p>}
+      {error && (
+        <p className="rounded-2xl bg-destructive/10 px-3.5 py-2.5 text-destructive text-sm">
+          {error}
+        </p>
+      )}
 
       <SongMetaCard fields={fields} onOpen={() => setMetaOpen(true)} />
       <RhythmChips

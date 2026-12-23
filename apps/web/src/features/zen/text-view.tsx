@@ -88,7 +88,7 @@ const Rows = memo(function Rows({
       {section.label !== null && (
         <p
           className={cn(
-            "pt-5 pb-1 font-semibold text-muted-foreground text-xs uppercase tracking-[0.1em] transition-opacity duration-500 md:text-center",
+            "pt-5 pb-1 font-semibold text-muted-foreground text-sm transition-opacity duration-500 md:text-center",
             sectionIndex < source.section ? "opacity-20" : "opacity-70",
           )}
         >

@@ -51,7 +51,7 @@ function sameView(a: ReadingView, b: ReadingView): boolean {
 }
 
 /**
- * Turns raw frames into what the screen shows. Continuous values (needle, Hz, level) go through
+ * Turns raw frames into what the screen shows. Continuous values (sun, Hz, level) go through
  * motion values; React state only changes when a discrete part of the reading does.
  */
 export function useTunerReading(

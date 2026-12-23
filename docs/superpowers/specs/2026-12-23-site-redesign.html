@@ -1,0 +1,1129 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Редизайн ChordTune</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+        text-align: inherit;
+      }
+      button:focus-visible {
+        outline: 2px solid #ff996c;
+        outline-offset: 2px;
+      }
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+      .seg {
+        display: flex;
+        gap: 2px;
+        padding: 3px;
+        border-radius: 12px;
+        background: var(--muted);
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .seg button {
+        padding: 7px 12px;
+        border-radius: 9px;
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+        color: var(--muted-foreground);
+      }
+      .seg button[aria-pressed="true"] {
+        background: var(--background);
+        color: var(--foreground);
+      }
+      .stage {
+        display: grid;
+        gap: 18px 20px;
+      }
+      .stage.phone {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+      }
+      .stage figure {
+        margin: 0;
+      }
+      .stage figcaption {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--muted-foreground);
+        margin: 0 0 8px 4px;
+      }
+      .frame {
+        border-radius: 26px;
+        overflow: hidden;
+        position: relative;
+        box-shadow: 0 0 0 1px rgb(128 128 128/0.28);
+      }
+      .desk .frame {
+        border-radius: 12px;
+      }
+      .frame img.was {
+        display: block;
+        width: 100%;
+      }
+      .fit {
+        transform-origin: 0 0;
+      }
+      .app {
+        text-align: left;
+      }
+      .all {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(124px, 1fr));
+        gap: 12px;
+        overflow-x: auto;
+        padding: 4px 4px 10px;
+        margin-bottom: 14px;
+        scrollbar-width: thin;
+      }
+      .all > button {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--muted-foreground);
+        text-align: center;
+      }
+      .all .frame {
+        border-radius: 14px;
+        margin-bottom: 8px;
+      }
+      .all [inert] {
+        pointer-events: none;
+      }
+      .all [aria-pressed="true"] {
+        color: var(--foreground);
+      }
+      .all [aria-pressed="true"] .frame {
+        box-shadow: 0 0 0 3px var(--foreground);
+      }
+      /* ---- ChordTune ---- */
+      .app {
+        --bg: #111716;
+        --surf: #18201f;
+        --surf2: #24302d;
+        --line: rgb(255 255 255/.09);
+        --ink: #f5f4ec;
+        --mut: #a3b1ab;
+        --acc: #ff996c;
+        --onacc: #251a14;
+        --chord: #ff996c;
+        --sage: #a9ccb6;
+        --glass: rgb(20 28 28/.62);
+        --shade: rgb(13 23 25/.55);
+        --s1: #142437;
+        --s2: #6b636b;
+        --s3: #ffac78;
+        --s4: #df7853;
+        --sun: #ffdb9a;
+        --glow: #ffba7d;
+        --r1: #806064;
+        --r2: #4a454f;
+        --r3: #26373b;
+        --r4: #111c1f;
+        --stars: 1;
+        --wood: #2b2a2c;
+        --fret: rgb(255 255 255/.17);
+        --str: #c9b9a4;
+        container-type: inline-size;
+        position: relative;
+        width: 390px;
+        height: 844px;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: Geist, Inter, system-ui, sans-serif;
+        font-size: 16px;
+        line-height: 1.4;
+        overflow: hidden;
+        -webkit-font-smoothing: antialiased;
+      }
+      .app.plum {
+        --bg: #211c27;
+        --surf: #2b2532;
+        --surf2: #3a3243;
+        --ink: #f8f2ee;
+        --mut: #b5a9b6;
+        --wood: #30293a;
+        --glass: #2b2532cc;
+        --acc: #ff996c;
+        --onacc: #251a14;
+        --chord: #ff996c;
+        --sun: #ffdb9a;
+        --t1: #ffc3a3;
+        --t2: #b5d3c2;
+        --t3: #bcc8e4;
+        --sage: #b5d3c2;
+      }
+      .app.plum.light {
+        --bg: #faf3ea;
+        --surf: #fffaf4;
+        --surf2: #f4e6d9;
+        --line: #ecdccd;
+        --ink: #2f2933;
+        --mut: #70666f;
+        --wood: #ecd6c2;
+        --str: #8d705a;
+        --fret: #2f293333;
+        --glass: #fffaf4d9;
+        --chord: #ad441d;
+        --sun: #f7b75e;
+        --sage: #3f7560;
+      }
+      .app.dusk {
+        --bg: #1a2231;
+        --surf: #232c3d;
+        --surf2: #303b50;
+        --ink: #f4f3f0;
+        --mut: #a7b1c2;
+        --wood: #273145;
+        --glass: #232c3dcc;
+        --acc: #f7ca72;
+        --onacc: #2a2010;
+        --chord: #f7ca72;
+        --sun: #ffe3a6;
+        --t1: #f8dba0;
+        --t2: #b4cdea;
+        --t3: #f0bfae;
+        --sage: #b5d3c2;
+      }
+      .app.dusk.light {
+        --bg: #eff3f8;
+        --surf: #fbfcfe;
+        --surf2: #dfe7f1;
+        --line: #d3dde9;
+        --ink: #1f2a3c;
+        --mut: #5c687a;
+        --wood: #d5dfec;
+        --str: #7688a0;
+        --fret: #1f2a3c33;
+        --glass: #fbfcfed9;
+        --chord: #855300;
+        --sun: #efb040;
+        --sage: #3f7560;
+      }
+      .app.lav {
+        --bg: #232136;
+        --surf: #2d2b43;
+        --surf2: #3d3a58;
+        --ink: #f5f2fb;
+        --mut: #b2adc8;
+        --wood: #322f4a;
+        --glass: #2d2b43cc;
+        --acc: #c5b4f8;
+        --onacc: #231c3c;
+        --chord: #c5b4f8;
+        --sun: #f3e6ff;
+        --t1: #d3c6fa;
+        --t2: #f5c4d6;
+        --t3: #b9dbe6;
+        --sage: #b5d3c2;
+      }
+      .app.lav.light {
+        --bg: #f6f3fc;
+        --surf: #fefdff;
+        --surf2: #e9e3f6;
+        --line: #ddd5ee;
+        --ink: #2b2640;
+        --mut: #6a6380;
+        --wood: #ded5f0;
+        --str: #8579a6;
+        --fret: #2b264033;
+        --glass: #fefdffd9;
+        --chord: #6446b4;
+        --sun: #a98cf0;
+        --sage: #3f7560;
+      }
+      .app.rose {
+        --bg: #281c22;
+        --surf: #34262d;
+        --surf2: #48353e;
+        --ink: #fbf1f1;
+        --mut: #c2aab1;
+        --wood: #3a2a32;
+        --glass: #34262dcc;
+        --acc: #fb9fb3;
+        --onacc: #33151e;
+        --chord: #fb9fb3;
+        --sun: #ffd3c4;
+        --t1: #fdc0cc;
+        --t2: #f7d6a8;
+        --t3: #c9c6ec;
+        --sage: #b5d3c2;
+      }
+      .app.rose.light {
+        --bg: #fdf2f2;
+        --surf: #fffbfa;
+        --surf2: #f8e0e2;
+        --line: #efd3d6;
+        --ink: #3a242b;
+        --mut: #7b626a;
+        --wood: #f3d6d8;
+        --str: #a0757e;
+        --fret: #3a242b33;
+        --glass: #fffbfad9;
+        --chord: #ae2f57;
+        --sun: #f58aa2;
+        --sage: #3f7560;
+      }
+      .app.mint {
+        --bg: #1e1e21;
+        --surf: #28282c;
+        --surf2: #37373c;
+        --ink: #f6f4f2;
+        --mut: #adabb0;
+        --wood: #2c2c31;
+        --glass: #28282ccc;
+        --acc: #a0e3c8;
+        --onacc: #10281f;
+        --chord: #a0e3c8;
+        --sun: #d6f7e8;
+        --t1: #b6ead4;
+        --t2: #f9cdb4;
+        --t3: #c9cdf0;
+        --sage: #b5d3c2;
+      }
+      .app.mint.light {
+        --bg: #f5f5f6;
+        --surf: #ffffff;
+        --surf2: #e6e7e9;
+        --line: #dadbde;
+        --ink: #232327;
+        --mut: #65656c;
+        --wood: #dfe0e3;
+        --str: #85858e;
+        --fret: #23232733;
+        --glass: #ffffffd9;
+        --chord: #17694c;
+        --sun: #4fbe95;
+        --sage: #3f7560;
+      }
+      .app.desk {
+        width: 1280px;
+        height: 800px;
+      }
+      .scroll {
+        position: absolute;
+        inset: 0;
+        overflow: auto;
+        scrollbar-width: none;
+        padding-bottom: 110px;
+      }
+      .desk .scroll {
+        padding-bottom: 40px;
+      }
+      .top {
+        position: absolute;
+        inset: 0 0 auto;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        height: 60px;
+        padding: 0 16px;
+      }
+      .desk .top {
+        padding: 0 40px;
+        height: 72px;
+      }
+      .logo {
+        font-weight: 700;
+        font-size: 19px;
+        letter-spacing: -0.04em;
+      }
+      .top nav {
+        display: none;
+        gap: 4px;
+        padding: 4px;
+        border-radius: 14px;
+        background: var(--surf);
+      }
+      .desk .top nav {
+        display: flex;
+      }
+      .top nav button {
+        padding: 7px 15px;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--mut);
+      }
+      .top nav .on {
+        background: var(--surf2);
+        color: var(--ink);
+      }
+      .me {
+        margin-left: auto;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        background: var(--surf2);
+        display: grid;
+        place-items: center;
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .tabs {
+        position: absolute;
+        inset: auto 12px 12px;
+        z-index: 6;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        padding: 6px;
+        border-radius: 24px;
+        background: var(--glass);
+        backdrop-filter: blur(18px);
+        border: 1px solid var(--line);
+      }
+      .desk .tabs {
+        display: none;
+      }
+      .tabs > * {
+        display: grid;
+        justify-items: center;
+        gap: 3px;
+        padding: 8px 0 7px;
+        border-radius: 18px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--mut);
+      }
+      .tabs .on {
+        background: var(--surf2);
+        color: var(--ink);
+      }
+      .tabs .on svg {
+        color: var(--chord);
+      }
+      svg.i {
+        width: 21px;
+        height: 21px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.9;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex: none;
+      }
+      .wrap {
+        position: relative;
+        z-index: 2;
+        padding: 0 16px;
+        max-width: 1120px;
+        margin: auto;
+      }
+      .desk .wrap {
+        padding: 0 40px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 36px;
+        line-height: 1.05;
+        letter-spacing: -0.045em;
+        font-weight: 650;
+      }
+      .desk h1 {
+        font-size: 52px;
+      }
+      h2 {
+        margin: 26px 0 10px;
+        font-size: 17px;
+        letter-spacing: -0.02em;
+        font-weight: 650;
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+      }
+      h2 small {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--mut);
+      }
+      .mut {
+        color: var(--mut);
+      }
+      .card {
+        background: var(--surf);
+        border: 1px solid var(--line);
+        border-radius: 20px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        height: 50px;
+        padding: 0 22px;
+        border-radius: 25px;
+        background: var(--acc);
+        color: var(--onacc);
+        font-weight: 650;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 34px;
+        padding: 0 13px;
+        border-radius: 17px;
+        background: var(--surf2);
+        font-size: 13px;
+        font-weight: 600;
+      }
+      /* songs */
+      .find span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .find {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 54px;
+        padding: 0 18px;
+        border-radius: 27px;
+        background: var(--surf);
+        border: 1px solid var(--line);
+        color: var(--mut);
+      }
+      .list {
+        display: grid;
+        gap: 8px;
+      }
+      .desk .list {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+      }
+      .song {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        padding: 10px;
+        width: 100%;
+      }
+      .cov {
+        width: 52px;
+        height: 52px;
+        border-radius: 14px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        color: #2a2422;
+        background-size: cover;
+      }
+      .song b {
+        display: block;
+        font-weight: 620;
+      }
+      .song small {
+        color: var(--mut);
+        font-size: 14px;
+      }
+      .song .n {
+        margin-left: auto;
+        font-size: 13px;
+        color: var(--mut);
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding-right: 6px;
+      }
+      .song .n svg {
+        width: 15px;
+        height: 15px;
+      }
+      /* song */
+      .act {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .act > * {
+        padding: 13px 12px 12px;
+        border-radius: 18px;
+        background: var(--surf);
+        border: 1px solid var(--line);
+        font-weight: 620;
+        font-size: 14.5px;
+      }
+      .act svg {
+        display: block;
+        margin-bottom: 11px;
+        width: 38px;
+        height: 38px;
+        padding: 9px;
+        border-radius: 12px;
+        background: var(--t1);
+        color: #2a2422;
+      }
+      .act > *:nth-child(2) svg {
+        background: var(--t2);
+      }
+      .act > *:nth-child(3) svg {
+        background: var(--t3);
+      }
+      .act small {
+        display: block;
+        color: var(--mut);
+        font-weight: 500;
+        font-size: 12px;
+        line-height: 1.3;
+        margin-top: 2px;
+      }
+      .shapes {
+        display: flex;
+        gap: 8px;
+        overflow: auto;
+        scrollbar-width: none;
+        margin: 0 -16px;
+        padding: 0 16px;
+      }
+      .shape {
+        flex: none;
+        width: 94px;
+        padding: 11px 8px 8px;
+        text-align: center;
+      }
+      .shape b {
+        color: var(--chord);
+        font-size: 17px;
+      }
+      .shape svg {
+        width: 66px;
+        display: block;
+        margin: 5px auto 0;
+      }
+      .ly {
+        font-size: 18px;
+        line-height: 1.25;
+      }
+      .ly p {
+        margin: 0 0 13px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+      }
+      .ly span {
+        white-space: pre;
+        display: inline-block;
+      }
+      .ly b {
+        display: block;
+        color: var(--chord);
+        font-size: 16px;
+        height: 22px;
+      }
+      .two {
+        display: block;
+      }
+      .desk .two {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 330px;
+        gap: 44px;
+      }
+      .desk .shapes {
+        flex-wrap: wrap;
+        margin: 0;
+        padding: 0;
+      }
+      .desk .shape {
+        width: 104px;
+      }
+      .desk .ly {
+        font-size: 20px;
+      }
+      .part {
+        display: flex;
+        gap: 9px;
+        align-items: center;
+        margin: 24px 0 12px;
+        font-weight: 650;
+        font-size: 17px;
+      }
+      .part i {
+        font-style: normal;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 3px 10px;
+        border-radius: 10px;
+        background: var(--surf2);
+        color: var(--mut);
+      }
+      /* tuner */
+      .tune {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+      }
+      .arc {
+        position: absolute;
+        left: 50%;
+        top: 124px;
+        width: min(100cqw, 560px);
+        translate: -50% 0;
+        z-index: 2;
+      }
+      .note {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 262px;
+        text-align: center;
+        z-index: 3;
+        font-weight: 650;
+        font-size: 118px;
+        line-height: 1;
+        letter-spacing: -0.06em;
+      }
+      .note sup {
+        font-size: 28px;
+        letter-spacing: 0;
+        opacity: 0.7;
+        vertical-align: 58px;
+        margin-left: 4px;
+      }
+      .desk .note {
+        top: 278px;
+        font-size: 148px;
+      }
+      .say {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 394px;
+        z-index: 3;
+        text-align: center;
+      }
+      .desk .say {
+        top: 440px;
+      }
+      .say span {
+        display: inline-block;
+        padding: 8px 18px;
+        border-radius: 20px;
+        background: var(--surf2);
+        font-weight: 650;
+        font-size: 15px;
+      }
+      .say .ok {
+        background: var(--sage);
+        color: var(--bg);
+      }
+      .strs {
+        position: absolute;
+        left: 16px;
+        right: 16px;
+        bottom: 204px;
+        z-index: 3;
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+      }
+      .desk .strs {
+        bottom: 136px;
+        gap: 14px;
+      }
+      .desk .strs > * {
+        width: 64px;
+        height: 64px;
+        font-size: 18px;
+      }
+      .strs > * {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        text-align: center;
+        font-weight: 650;
+        background: var(--surf);
+        border: 1.5px solid var(--line);
+      }
+      .strs .on {
+        background: var(--acc);
+        color: var(--onacc);
+        border-color: transparent;
+      }
+      .strs .ok {
+        border-color: var(--sage);
+      }
+      .mic {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 112px;
+        z-index: 3;
+        text-align: center;
+      }
+      .desk .mic {
+        bottom: 48px;
+      }
+      /* chords */
+      .neck {
+        position: relative;
+        border-radius: 18px;
+        background: var(--wood);
+        overflow: hidden;
+        height: 392px;
+        margin-top: 14px;
+      }
+      .neck svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .desk .two.c {
+        grid-template-columns: 380px 1fr;
+      }
+      .desk .neck {
+        height: 520px;
+        margin-top: 0;
+      }
+      .name {
+        font-size: 84px;
+        font-weight: 650;
+        letter-spacing: -0.05em;
+        line-height: 1;
+        color: var(--chord);
+      }
+      .pill {
+        display: inline-flex;
+        padding: 4px;
+        border-radius: 16px;
+        background: var(--surf);
+        border: 1px solid var(--line);
+      }
+      .pill > * {
+        padding: 8px 16px;
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 620;
+        color: var(--mut);
+      }
+      .pill .on {
+        background: var(--surf2);
+        color: var(--ink);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs id="ds"></defs>
+    </svg>
+    <div class="bar">
+      <div class="seg" id="scr"></div>
+      <div class="seg" id="dev"></div>
+    </div>
+    <div class="all" id="all"></div>
+    <div class="stage phone" id="st">
+      <figure>
+        <figcaption id="c1"></figcaption>
+        <div class="frame" id="now"></div>
+      </figure>
+      <figure>
+        <figcaption id="c2"></figcaption>
+        <div class="frame" id="now2"></div>
+      </figure>
+    </div>
+    <script>
+      {
+        const SCH = [
+            ["plum", "Слива и персик"],
+            ["dusk", "Сумерки и мёд"],
+            ["lav", "Лаванда"],
+            ["rose", "Роза"],
+            ["mint", "Графит и мята"],
+          ],
+          $ = (i) => document.getElementById(i);
+        let st = { scr: "song", sch: "plum", dev: "phone" },
+          str = 1,
+          cents = -22,
+          raf = 0;
+        const I = {
+          tuner: '<path d="M3 10v4M7 6v12M11 3v18M15 8v8M19 5v14"/>',
+          songs:
+            '<path d="M4 6h11M4 12h7M4 18h7M19 15V6l2 2"/><circle cx="17" cy="16.5" r="2.3"/>',
+          chords:
+            '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.6 4v16M4 9.3h16M4 14.6h16"/>',
+          library: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+          search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+          plus: '<path d="M12 5v14M5 12h14"/>',
+          play: '<path d="M8 5v14l11-7z" fill="currentColor"/>',
+          back: '<path d="m15 5-7 7 7 7"/>',
+          heart:
+            '<path d="M12 20s-8-5-8-11a4.4 4.4 0 0 1 8-2.4A4.4 4.4 0 0 1 20 9c0 6-8 11-8 11z"/>',
+          mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+          ear: '<path d="M4 13a8 8 0 0 1 16 0v5a2 2 0 0 1-4 0v-3a2 2 0 0 1 4 0M4 13v5a2 2 0 0 0 4 0v-3a2 2 0 0 0-4 0"/>',
+        };
+        const i = (n) => `<svg class="i" viewBox="0 0 24 24">${I[n]}</svg>`;
+        const N = [
+          ["tuner", "Тюнер"],
+          ["songs", "Песни"],
+          ["chords", "Аккорды"],
+          ["library", "Моё"],
+        ];
+        const COV = [
+          "linear-gradient(140deg,#ffc9a8,#f39b8b)",
+          "linear-gradient(140deg,#bcd8c8,#86ab9f)",
+          "linear-gradient(140deg,#f8dfa6,#eeb27c)",
+          "linear-gradient(140deg,#c5cfe6,#94a6cb)",
+          "linear-gradient(140deg,#ecc4cf,#c792a8)",
+          "linear-gradient(140deg,#d5cbe6,#a698c9)",
+        ];
+        const PIC =
+          "https://cdn-images.dzcdn.net/images/artist/8210972afd1eba8e33c6aaca29623a47/250x250-000000-80-0-0.jpg";
+        const SG = [
+          ["Гореть", "Lumen", 0, PIC],
+          ["До рассвета", "Север", 128],
+          ["Тихий причал", "Маяк", 94],
+          ["Поезда на юг", "Август", 71],
+          ["Бумажный снег", "Лина Ветер", 56],
+          ["Старый двор", "Окна", 43],
+          ["Не спеши", "Север", 38],
+          ["Вдоль реки", "Полынь", 22],
+        ];
+        const song = ([t, a, v, p], k) =>
+          `<button class="card song" data-go="song"><span class="cov" style="background-image:${p ? `url(${p})` : COV[(k + a.length) % 6]}">${p ? "" : a.slice(0, 2).toUpperCase()}</span><span><b>${t}</b><small>${a}</small></span><span class="n">${i("heart")}${v}</span></button>`;
+        const dia = (f) => {
+          const b = f.filter((x) => x > 0),
+            m = Math.max(...b) > 4 ? Math.min(...b) : 1;
+          let s = "";
+          for (let k = 0; k < 6; k++)
+            s += `<path d="M${12 + k * 10} 14v52" stroke="currentColor" opacity=".45"/>`;
+          for (let k = 0; k < 5; k++)
+            s += `<path d="M12 ${14 + k * 13}h50" stroke="currentColor" stroke-width="${k || m > 1 ? 1 : 3}" opacity="${k ? 0.3 : 0.9}"/>`;
+          f.forEach((x, k) => {
+            if (x === null)
+              s += `<text x="${12 + k * 10}" y="10" font-size="8" text-anchor="middle" fill="currentColor" opacity=".55">×</text>`;
+            else if (!x)
+              s += `<circle cx="${12 + k * 10}" cy="7.5" r="2.3" fill="none" stroke="currentColor"/>`;
+            else
+              s += `<circle cx="${12 + k * 10}" cy="${14 + (x - m + 0.5) * 13}" r="4.3" fill="var(--chord)"/>`;
+          });
+          return `<svg viewBox="0 0 74 70">${m > 1 ? `<text x="0" y="24" font-size="8" fill="currentColor" opacity=".7">${m}</text>` : ""}${s}</svg>`;
+        };
+        const SH = [
+          ["Am7", [null, 0, 10, 0, null, null]],
+          ["Gsus4", [null, 10, 10, 0, null, null]],
+          ["Fsus2", [null, 8, 10, 0, null, null]],
+          ["Dsus4", [null, 5, 7, 0, null, null]],
+          ["Dm", [null, null, 0, 2, 3, 1]],
+          ["Am", [null, 0, 2, 2, 1, 0]],
+          ["C", [null, 3, 2, 0, 1, 0]],
+          ["G", [3, 2, 0, 0, 0, 3]],
+          ["F", [1, 3, 3, 2, 1, 1]],
+        ];
+        const ly = (r) =>
+          "<p>" +
+          r
+            .map(
+              ([c, t]) => `<span>${c ? `<b>${c}</b>` : "<b></b>"}${t}</span>`,
+            )
+            .join("") +
+          "</p>";
+        const V = {
+          tuner: () =>
+            `<div class="tune"><svg class="arc" viewBox="0 0 390 230">${Array.from(
+              { length: 21 },
+              (_, k) => {
+                const a = (((k * 5 - 50) / 50) * 62 * Math.PI) / 180,
+                  r = k % 2 ? 166 : 160;
+                return `<path d="M${195 + 172 * Math.sin(a)} ${196 - 172 * Math.cos(a)}L${195 + r * Math.sin(a)} ${196 - r * Math.cos(a)}" stroke="var(--ink)" stroke-width="${k == 10 ? 3 : 1.6}" opacity="${k == 10 ? 0.95 : 0.4}" stroke-linecap="round"/>`;
+              },
+            ).join(
+              "",
+            )}<g class="moon"><circle r="34" fill="var(--sun)" opacity=".22"/><circle r="21" fill="var(--sun)"/></g></svg><div class="note" data-nt></div><div class="say" data-sy></div><div class="strs">${["E", "A", "D", "G", "B", "E"].map((s, k) => `<button data-s="${k}">${s}</button>`).join("")}</div><div class="mic"><span class="chip">${i("mic")} Слушаю · Гитара, стандартный</span></div></div>`,
+          songs: () =>
+            `<div class="scroll"><div class="wrap" style="padding-top:${st.dev == "desk" ? 112 : 80}px"><h1>Что сыграем?</h1><div style="display:flex;gap:10px;margin:22px 0 ${st.dev == "desk" ? 34 : 8}px;max-width:760px"><div class="find" style="flex:1">${i("search")}<span>Песня, исполнитель или строчка</span></div><button class="btn" style="height:54px;width:${st.dev == "desk" ? "auto" : "54px"};padding:${st.dev == "desk" ? "0 22px" : 0};border-radius:27px" aria-label="Добавить песню">${i("plus")}${st.dev == "desk" ? "Добавить" : ""}</button></div><h2>Популярное</h2><div class="list">${SG.map(song).join("")}</div></div></div>`,
+          song: () => `<div class="scroll"><div class="wrap" style="padding-top:${st.dev == "desk" ? 104 : 74}px"><div style="display:flex;gap:16px;align-items:flex-end"><span class="cov" style="width:${st.dev == "desk" ? 132 : 88}px;height:${st.dev == "desk" ? 132 : 88}px;border-radius:22px;background-image:url(${PIC})"></span><div style="flex:1"><div style="font-weight:600;opacity:.85">Lumen</div><h1>Гореть</h1></div></div><div style="display:flex;gap:7px;margin-top:16px;flex-wrap:wrap"><span class="chip">Am</span><span class="chip">134 BPM</span><span class="chip">Без капо</span><span class="chip">${i("heart").replace('class="i"', 'class="i" style="width:16px;height:16px"')} 0</span></div>
+<div class="two" style="margin-top:22px"><div><div style="display:flex;gap:8px"><button class="btn" style="flex:1">${i("play")}Играть</button><button class="btn" style="background:var(--surf2);color:var(--ink)">${i("ear")}Послушать</button></div><div class="act"><button>${i("tuner")}Разбор<small>ноты и струны</small></button><button>${i("chords")}Аккорды<small>схемы и бой</small></button><button>${i("songs")}Весь текст<small>песенник</small></button></div>
+${st.dev == "desk" ? "" : `<h2>Аккорды <small>9</small></h2><div class="shapes">${SH.map(([n, f]) => `<div class="card shape"><b>${n}</b>${dia(f)}</div>`).join("")}</div>`}
+<div class="part">Куплет 1 <i>Перебор</i><i>67 BPM</i></div><div class="ly">${ly(
+            [
+              ["Am7", "Зачем крич"],
+              ["Gsus4", "ать, когда никто не"],
+              ["Fsus2", " слышит"],
+            ],
+          )}${ly([
+            ["", "О чём мы говори"],
+            ["Dsus4", "м."],
+          ])}${ly([
+            ["Am7", "Мне кажетс"],
+            ["Gsus4", "я, что мы давно не ж"],
+            ["Fsus2", "ивы,"],
+          ])}${ly([
+            ["", "Зажглись и потихоньку"],
+            ["Dsus4", " догорим."],
+          ])}</div></div>${st.dev == "desk" ? `<aside><h2 style="margin-top:0">Аккорды <small>9</small></h2><div class="shapes">${SH.map(([n, f]) => `<div class="card shape"><b>${n}</b>${dia(f)}</div>`).join("")}</div></aside>` : ""}</div></div></div>`,
+          chords: () => {
+            const nk = `<div class="neck"><svg viewBox="0 0 340 ${st.dev == "desk" ? 470 : 380}" preserveAspectRatio="none">${Array.from({ length: 7 }, (_, k) => `<path d="M30 ${26 + k * 68}h280" stroke="${k ? "var(--fret)" : "var(--ink)"}" stroke-width="${k ? 3 : 6}"/>`).join("")}${[2, 4, 6].map((k) => `<circle cx="170" cy="${26 + (k + 0.5) * 68}" r="7" fill="var(--fret)"/>`).join("")}${[0, 1, 2, 3, 4, 5].map((k) => `<path d="M${30 + k * 56} 26V600" stroke="var(--str)" stroke-width="${3.6 - k * 0.45}"/>`).join("")}${[
+              [4, 1],
+              [2, 2],
+              [3, 2],
+            ]
+              .map(
+                ([s, f]) =>
+                  `<circle cx="${30 + s * 56}" cy="${26 + (f - 0.5) * 68}" r="20" fill="var(--acc)"/><text x="${30 + s * 56}" y="${31.5 + (f - 0.5) * 68}" text-anchor="middle" font-size="15" font-weight="700" fill="var(--onacc)">${{ 4: "C", 2: "E", 3: "A" }[s]}</text>`,
+              )
+              .join("")}</svg></div>`;
+            return `<div class="scroll"><div class="wrap" style="padding-top:${st.dev == "desk" ? 100 : 80}px"><div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center"><h1>Аккорды</h1><div class="pill"><button class="on">Определить</button><button>Найти</button></div></div><div class="two c" style="margin-top:${st.dev == "desk" ? 34 : 22}px">${st.dev == "desk" ? nk : ""}<div><div style="display:flex;align-items:center;gap:18px"><span class="name">Am</span><button class="btn" style="width:50px;padding:0" aria-label="Послушать">${i("play")}</button><span class="mut" style="font-size:15px">Ля · До · Ми</span></div>${
+              st.dev == "desk"
+                ? `<h2>Другие аппликатуры</h2><div class="shapes">${[
+                    ["Am", [5, 7, 7, 5, 5, 5]],
+                    ["Am", [null, null, 7, 5, 5, 5]],
+                    ["Am", [null, 0, 2, 2, 1, 0]],
+                    ["Am", [null, 0, 7, 5, 5, 0]],
+                  ]
+                    .map(
+                      ([n, f]) =>
+                        `<div class="card shape"><b>${n}</b>${dia(f)}</div>`,
+                    )
+                    .join("")}</div>`
+                : nk
+            }</div></div></div></div>`;
+          },
+          library: () =>
+            `<div class="scroll"><div class="wrap" style="padding-top:${st.dev == "desk" ? 112 : 88}px"><h1>Моё</h1><div class="pill" style="margin:20px 0 6px"><button class="on">Сохранённые</button><button>Любимые</button><button>Мои</button></div><h2>4 песни <small>доступны без сети</small></h2><div class="list">${[SG[0], SG[2], SG[4], SG[7]].map(song).join("")}</div></div></div>`,
+        };
+        const seg = (id, o) => {
+          $(id).innerHTML = o
+            .map(
+              ([k, t]) =>
+                `<button data-k="${k}" aria-pressed="${st[id] == k}">${t}</button>`,
+            )
+            .join("");
+        };
+        const NOTE = ["E2", "A2", "D3", "G3", "B3", "E4"];
+        const all = (q) => document.querySelectorAll(q);
+        function moon() {
+          const a = ((cents / 50) * 62 * Math.PI) / 180,
+            ok = Math.abs(cents) < 3;
+          all(".moon").forEach((m) =>
+            m.setAttribute(
+              "transform",
+              `translate(${195 + 172 * Math.sin(a)} ${196 - 172 * Math.cos(a)})`,
+            ),
+          );
+          all("[data-nt]").forEach(
+            (e) => (e.innerHTML = `${NOTE[str][0]}<sup>${NOTE[str][1]}</sup>`),
+          );
+          all("[data-sy]").forEach(
+            (e) =>
+              (e.innerHTML = ok
+                ? '<span class="ok">Настроено</span>'
+                : `<span>${cents < 0 ? "Подтяни" : "Ослабь"} · ${Math.round(cents) > 0 ? "+" : ""}${Math.round(cents)} ц</span>`),
+          );
+          all(".strs>*").forEach((b) => {
+            const k = +b.dataset.s;
+            b.className = k == str ? "on" : k < str ? "ok" : "";
+          });
+        }
+        function pluck(c) {
+          cancelAnimationFrame(raf);
+          cents = c;
+          const t0 = performance.now() + 1400;
+          const f = (t) => {
+            if (!document.querySelector(".moon")) return;
+            if (t > t0) cents *= 0.975;
+            moon();
+            if (Math.abs(cents) > 0.3) raf = requestAnimationFrame(f);
+          };
+          moon();
+          raf = requestAnimationFrame(f);
+        }
+        function app(sch, light, dev) {
+          const keep = st.dev;
+          st.dev = dev;
+          const d = dev == "desk",
+            cur = st.scr == "song" ? "songs" : st.scr;
+          const h = `<div class="fit"><div class="app ${sch} ${light ? "light" : ""} ${dev}">${V[st.scr]()}<div class="top">${st.scr == "song" && !d ? `<button class="me" style="margin:0" data-go="songs" aria-label="Назад">${i("back")}</button>` : '<span class="logo">ChordTune</span>'}<nav>${N.map(([k, t]) => `<button data-go="${k}" class="${k == cur ? "on" : ""}">${t}</button>`).join("")}</nav><span class="me">ДГ</span></div><div class="tabs">${N.map(([k, t]) => `<button data-go="${k}" class="${k == cur ? "on" : ""}">${i(k)}${t}</button>`).join("")}</div></div></div>`;
+          st.dev = keep;
+          return h;
+        }
+        function draw() {
+          seg("scr", [
+            ["song", "Песня"],
+            ["songs", "Песни"],
+            ["tuner", "Тюнер"],
+            ["chords", "Аккорды"],
+            ["library", "Моё"],
+          ]);
+          seg("dev", [
+            ["phone", "Телефон"],
+            ["desk", "Компьютер"],
+          ]);
+          $("all").innerHTML = SCH.map(
+            ([k, n], x) =>
+              `<button data-sch="${k}" aria-pressed="${st.sch == k}"></button>`,
+          ).join("");
+          SCH.forEach(([k, n], x) => {
+            const b = $("all").children[x];
+            b.innerHTML = `<div class="frame" inert></div>${x + 1}. ${n}`;
+            b.firstChild.innerHTML = app(k, false, "phone")
+              .replace(/<button/g, "<div")
+              .replace(/<\/button/g, "</div");
+          });
+          const n = SCH.find((x) => x[0] == st.sch)[1];
+          $("st").className = "stage " + st.dev;
+          $("c1").textContent = n + " · тёмная";
+          $("c2").textContent = n + " · светлая";
+          $("now").innerHTML = app(st.sch, false, st.dev);
+          $("now2").innerHTML = app(st.sch, true, st.dev);
+          fit();
+          if (st.scr == "tuner") pluck(-22);
+        }
+        function fit() {
+          all(".frame").forEach((f) => {
+            const a = f.querySelector(".app");
+            if (!a) return;
+            const s = f.clientWidth / a.offsetWidth;
+            f.firstChild.style.transform = `scale(${s})`;
+            f.style.height = a.offsetHeight * s + "px";
+          });
+        }
+        document.addEventListener("click", (e) => {
+          const b = e.target.closest("button");
+          if (!b) return;
+          if (b.dataset.sch) {
+            const x = $("all").scrollLeft;
+            st.sch = b.dataset.sch;
+            draw();
+            $("all").scrollLeft = x;
+          } else if (b.dataset.k) {
+            st[b.parentNode.id] = b.dataset.k;
+            draw();
+          } else if (b.dataset.go) {
+            st.scr = b.dataset.go;
+            draw();
+          } else if (b.dataset.s) {
+            str = +b.dataset.s;
+            pluck([-22, -31, 18, -12, 26, -17][str]);
+          }
+        });
+        new ResizeObserver(fit).observe($("st"));
+        draw();
+      }
+    </script>
+  </body>
+</html>

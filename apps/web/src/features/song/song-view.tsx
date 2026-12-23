@@ -16,8 +16,9 @@ import {
 import { Play, Square } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { PageTitle, SectionTitle } from "@/components/headings";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { ChordCard } from "@/features/chords/chord-card";
@@ -41,11 +42,14 @@ import {
 } from "@/features/rhythm/playback";
 import { RhythmBadge } from "@/features/rhythm/rhythm-badge";
 import { useStrumPlayer } from "@/features/rhythm/use-strum-player";
+import { ArtistCover } from "@/features/songs/song-card";
 import { TabStaff } from "@/features/tab/tab-staff";
+import { type PlayerView, prepareScore } from "@/features/zen/breakdown";
 import { ZenMode } from "@/features/zen/zen-mode";
 import { resolveZenMode } from "@/features/zen/zen-view";
 import { Link } from "@/i18n/navigation";
 import type { ArrangementView } from "@/lib/trpc";
+import { cn } from "@/lib/utils";
 
 import { CapoPicker } from "./capo-picker";
 import { LineView, TabView } from "./line-view";
@@ -53,8 +57,8 @@ import { artistHref } from "./links";
 import { SongActions } from "./song-actions";
 import { SongDock } from "./song-dock";
 import { SongHeader } from "./song-header";
+import { Fact, PlayButtons, ViewTiles } from "./song-hero";
 import { useSongSettings } from "./song-settings";
-import { formatSpeed } from "./speed-chips";
 import { type SongActionHooks, useSongActions } from "./use-song-actions";
 
 export function SongView({
@@ -128,7 +132,7 @@ export function SongView({
     }
   };
 
-  const [zenOpen, setZenOpen] = useState(false);
+  const [zen, setZen] = useState<{ view?: PlayerView } | null>(null);
   // The editor preview never reads or writes the listener's saved settings (they are keyed by the
   // arrangement, and every unsaved song shares one key): its view toggle lives only while zen is
   // open, so the «Zen по умолчанию» field is what each preview starts from.
@@ -159,14 +163,18 @@ export function SongView({
   const rhythmHint = firstRhythm
     ? `${firstRhythm.name} ${firstRhythm.key}`
     : t("noRhythm");
-  const speedHint = speed === 1 ? "" : ` · ${formatSpeed(speed)}`;
   const listenHint =
     player.playing === "song" && active
-      ? (view.sections[active.section]?.label ?? rhythmHint)
-      : `${rhythmHint} · ${bpm} BPM${speedHint}`;
+      ? [view.sections[active.section]?.label ?? rhythmHint]
+      : [rhythmHint, t("bpm", { bpm })];
   const canPlay = useMemo(
     () => timeline(view, rhythms).length > 0,
     [view, rhythms],
+  );
+  // The same rule as in the player, so a tile never opens a view the player does not offer.
+  const hasBreakdown = useMemo(
+    () => !preview && prepareScore(view, rhythms, bpm, viewSound).available,
+    [preview, view, rhythms, bpm, viewSound],
   );
   const zenMode = resolveZenMode(
     preview ? previewZenMode : settings.zenMode,
@@ -179,81 +187,125 @@ export function SongView({
     player.toggle(`section:${section}`, notes);
   };
 
-  const article = (
-    <article
-      className={
-        // The dock grew a speed-chips row (1.75rem) plus its gap (0.5rem): bottom padding is
-        // raised by that much so the last content still clears it, above the mobile tab bar.
-        preview
-          ? "flex w-full flex-col gap-6 pb-[8.25rem]"
-          : "flex w-full min-w-0 max-w-2xl flex-1 flex-col gap-6 px-4 pt-4 pb-[9.25rem]"
-      }
-    >
-      {!preview && <SongHeader arrangement={arrangement} />}
-      <header className="-mt-2 flex flex-col gap-1">
-        {preview || !arrangement.artist.slug ? (
-          <p className="text-muted-foreground">{arrangement.artist.name}</p>
-        ) : (
-          <Link
-            href={artistHref(arrangement.artist)}
-            className="w-fit text-muted-foreground transition-colors hover:text-foreground"
-          >
-            {arrangement.artist.name}
-          </Link>
-        )}
-        <h1 className="font-bold font-display text-3xl tracking-tight">
-          {arrangement.song.title}
-        </h1>
-        {!preview && (
-          <div className="mt-2">
-            <SongActions actions={actions} />
-          </div>
-        )}
-        <p className="mt-2 flex flex-wrap gap-x-4 text-muted-foreground text-sm">
-          {sound.tuning.id !== "standard" ? (
-            <span>
-              {t("tuning", {
-                name: tTuner(`tunings.guitar.${sound.tuning.id}`),
-              })}
-            </span>
-          ) : null}
-          {preview ? (
-            arrangement.capo ? (
-              <span>{t("capo", { fret: arrangement.capo })}</span>
-            ) : null
-          ) : (
-            <CapoPicker
-              value={capo}
-              authorCapo={authorCapo}
-              followsAuthor={settings.capo === null}
-              hints={() => capoHints(doc, sound.tuning.strings, authorCapo)}
-              onChange={(next) => {
-                player.stop();
-                updateSettings({ capo: next });
-              }}
-            />
-          )}
-          {arrangement.tempo ? (
-            <span>{t("bpm", { bpm: arrangement.tempo })}</span>
-          ) : null}
-          {arrangement.key ? (
-            <span>{t("key", { key: arrangement.key })}</span>
-          ) : null}
-          <span>
-            {arrangement.author?.username ? (
-              <Link
-                href={profileHref(arrangement.author.username)}
-                className="underline-offset-4 hover:underline"
-              >
-                {t("by", { name: arrangement.author.name })}
-              </Link>
-            ) : (
-              t("by", { name: arrangement.author?.name ?? t("anonymous") })
-            )}
-          </span>
-        </p>
-      </header>
+  const listen = () =>
+    player.toggle("song", songPlayback(view, rhythms, options).notes);
+  const openPlayer = (initial?: PlayerView) => {
+    player.stop();
+    setPreviewZenMode(null);
+    setZen({ view: initial });
+  };
 
+  // The buttons under the title scroll away: the floating bar takes over from there.
+  const playButtons = useRef<HTMLDivElement>(null);
+  const [buttonsInView, setButtonsInView] = useState(true);
+  useEffect(() => {
+    const element = playButtons.current;
+    if (!element) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => entry && setButtonsInView(entry.isIntersecting),
+      // Under the header or the phone tab bar is out of view too.
+      { rootMargin: "-64px 0px -88px 0px" },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const { artist, author, song } = arrangement;
+  const hero = (
+    <header className="flex flex-col gap-4 md:gap-5">
+      <div className="flex items-end gap-4 md:gap-6">
+        {!preview && (
+          <ArtistCover
+            artist={artist.name}
+            picture={artist.pictureSmallUrl}
+            className="size-22 rounded-[22px] text-2xl! md:size-33 md:text-4xl!"
+          />
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          {preview || !artist.slug ? (
+            <p className="font-medium text-muted-foreground">{artist.name}</p>
+          ) : (
+            <Link
+              href={artistHref(artist)}
+              className="w-fit max-w-full truncate py-1 font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {artist.name}
+            </Link>
+          )}
+          <PageTitle
+            className={cn(
+              "wrap-anywhere",
+              song.title.length > 16 && "text-3xl leading-[1.1]",
+              song.title.length > 32 && "text-2xl md:text-4xl",
+            )}
+          >
+            {song.title}
+          </PageTitle>
+        </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {arrangement.key && (
+              <Fact>
+                <span className="sr-only">
+                  {t("key", { key: arrangement.key })}
+                </span>
+                <span aria-hidden title={t("key", { key: arrangement.key })}>
+                  {arrangement.key}
+                </span>
+              </Fact>
+            )}
+            {arrangement.tempo && (
+              <Fact>{t("bpm", { bpm: arrangement.tempo })}</Fact>
+            )}
+            {preview ? (
+              arrangement.capo ? (
+                <Fact>{t("capo", { fret: arrangement.capo })}</Fact>
+              ) : null
+            ) : (
+              <CapoPicker
+                value={capo}
+                authorCapo={authorCapo}
+                followsAuthor={settings.capo === null}
+                hints={() => capoHints(doc, sound.tuning.strings, authorCapo)}
+                onChange={(next) => {
+                  player.stop();
+                  updateSettings({ capo: next });
+                }}
+                className="h-9 bg-surface-2 px-3.5 font-medium text-sm transition-colors hover:bg-foreground/15"
+              />
+            )}
+            {sound.tuning.id !== "standard" && (
+              <Fact>
+                {t("tuning", {
+                  name: tTuner(`tunings.guitar.${sound.tuning.id}`),
+                })}
+              </Fact>
+            )}
+          </div>
+          {!preview && <SongActions actions={actions} />}
+        </div>
+        <p className="text-muted-foreground text-sm">
+          {author?.username ? (
+            <Link
+              href={profileHref(author.username)}
+              className="underline-offset-4 hover:underline"
+            >
+              {t("by", { name: author.name })}
+            </Link>
+          ) : (
+            t("by", { name: author?.name ?? t("anonymous") })
+          )}
+        </p>
+      </div>
+    </header>
+  );
+
+  const content = (
+    <>
       <ChordStrip
         browser={browser}
         onPlay={playShape}
@@ -263,54 +315,62 @@ export function SongView({
       />
 
       {rhythms.length > 0 && (
-        <section className="flex flex-col gap-1">
-          <h2 className="text-muted-foreground text-xs uppercase tracking-wide">
-            {t("rhythm")}
-          </h2>
-          {rhythms.map((rhythm) => {
-            const id = `rhythm:${rhythm.key}`;
-            return (
-              <div key={rhythm.key} className="flex items-center gap-2">
-                <RhythmBadge
-                  rhythmKey={rhythm.key}
-                  rhythm={rhythm}
-                  showPattern
-                />
-                <PlayButton
-                  playing={player.playing === id}
-                  label={t("play")}
-                  onClick={() => {
-                    const { notes, loopSec } = patternPlayback(
-                      rhythm,
-                      firstChord(view),
-                      options,
-                    );
-                    player.toggle(id, notes, { loopSec });
-                  }}
-                />
-              </div>
-            );
-          })}
+        <section className="flex flex-col gap-2.5">
+          <SectionTitle>{t("rhythm")}</SectionTitle>
+          <div className="divide-y divide-border rounded-2xl border border-border bg-surface">
+            {rhythms.map((rhythm) => {
+              const id = `rhythm:${rhythm.key}`;
+              return (
+                <div
+                  key={rhythm.key}
+                  className="flex items-center gap-2 py-1.5 pr-1.5 pl-3"
+                >
+                  <RhythmBadge
+                    rhythmKey={rhythm.key}
+                    rhythm={rhythm}
+                    showPattern
+                    className="min-w-0 flex-1"
+                  />
+                  <PlayButton
+                    playing={player.playing === id}
+                    label={t("play")}
+                    onClick={() => {
+                      const { notes, loopSec } = patternPlayback(
+                        rhythm,
+                        firstChord(view),
+                        options,
+                      );
+                      player.toggle(id, notes, { loopSec });
+                    }}
+                  />
+                </div>
+              );
+            })}
+          </div>
         </section>
       )}
 
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-7">
         {view.sections.map((section, sectionIndex) => (
-          // Index as key: sections are positional
-          <section key={sectionIndex} className="flex flex-col gap-1">
+          <section
+            // Index as key: sections are positional
+            key={sectionIndex}
+            className="flex flex-col gap-2.5 text-[17px] md:gap-3 md:text-xl"
+          >
             {section.label !== null && (
-              <div className="flex items-center gap-2">
-                <h2 className="font-medium text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h2 className="font-semibold text-lg tracking-tight">
                   {section.label}
                 </h2>
                 {section.rhythm && (
                   <RhythmBadge
                     rhythmKey={section.rhythm}
                     rhythm={rhythms.find((r) => r.key === section.rhythm)}
+                    showName
                   />
                 )}
                 {section.tempo && (
-                  <span className="text-muted-foreground text-xs tabular-nums">
+                  <span className="inline-flex h-6 items-center rounded-full bg-surface-2 px-2.5 font-medium text-muted-foreground text-xs tabular-nums">
                     {t("bpm", { bpm: section.tempo })}
                   </span>
                 )}
@@ -343,7 +403,7 @@ export function SongView({
                   // Index as key: lines are positional
                   <div key={lineIndex} className="flex flex-col gap-1">
                     {lost > 0 && (
-                      <p className="rounded-md bg-destructive/10 px-2 py-1 text-destructive text-xs">
+                      <p className="rounded-xl bg-destructive/10 px-3 py-1.5 text-destructive text-xs">
                         {t("unreachable", { count: lost, fret: capo })}
                       </p>
                     )}
@@ -370,34 +430,36 @@ export function SongView({
       </div>
 
       {arrangement.notes && (
-        <section className="flex flex-col gap-1">
-          <h2 className="text-muted-foreground text-xs uppercase tracking-wide">
-            {t("notes")}
-          </h2>
+        <section className="flex flex-col gap-2">
+          <SectionTitle>{t("notes")}</SectionTitle>
           <p className="whitespace-pre-wrap text-muted-foreground text-sm">
             {arrangement.notes}
           </p>
         </section>
       )}
-      <SongDock
-        raised={preview}
-        listening={player.playing === "song"}
-        listenHint={listenHint}
-        onListen={() =>
-          player.toggle("song", songPlayback(view, rhythms, options).notes)
-        }
-        speed={speed}
-        onSpeedChange={changeSpeed}
-        canPlay={canPlay}
-        onPlay={() => {
-          player.stop();
-          setPreviewZenMode(null);
-          setZenOpen(true);
-        }}
-      />
+    </>
+  );
+
+  const layers = (
+    <>
       <AnimatePresence>
-        {zenOpen && canPlay && (
+        {(preview || !buttonsInView) && (
+          <SongDock
+            preview={preview}
+            listening={player.playing === "song"}
+            listenHint={listenHint.join(" · ")}
+            onListen={listen}
+            speed={speed}
+            onSpeedChange={changeSpeed}
+            canPlay={canPlay}
+            onPlay={() => openPlayer()}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {zen && canPlay && (
           <ZenMode
+            initialView={zen.view}
             doc={view}
             rhythms={rhythms}
             bpm={bpm}
@@ -429,7 +491,7 @@ export function SongView({
             songKey={arrangement.key}
             played={actions.me.played}
             onFinished={() => void actions.addPlayed(1)}
-            onClose={() => setZenOpen(false)}
+            onClose={() => setZen(null)}
           />
         )}
       </AnimatePresence>
@@ -443,26 +505,59 @@ export function SongView({
               chord={peek.chord}
               browser={browser}
               onPlay={playShape}
+              className="border-0 bg-transparent"
             />
           )}
         </PopoverContent>
       </Popover>
-    </article>
+    </>
   );
 
   if (preview) {
-    return article;
+    return (
+      // The padding keeps the end of the song above the floating bar.
+      <article className="flex w-full flex-col gap-7 pb-[8.25rem]">
+        {hero}
+        {content}
+        {layers}
+      </article>
+    );
   }
   return (
-    <div className="mx-auto flex w-full max-w-2xl justify-center gap-6 lg:max-w-5xl">
-      {article}
-      <ChordSidebar
-        browser={browser}
-        onPlay={playShape}
-        open={panelOpen}
-        onOpenChange={setPanelOpen}
-      />
-    </div>
+    <article className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-2 pb-20 md:gap-5 md:px-8 md:pt-4">
+      <SongHeader arrangement={arrangement} />
+      {hero}
+      <div className="flex gap-10 xl:gap-12">
+        <div className="flex min-w-0 flex-1 flex-col gap-7">
+          <div className="flex flex-col gap-3 pt-1">
+            <div ref={playButtons}>
+              <PlayButtons
+                listening={player.playing === "song"}
+                listenHint={listenHint}
+                onListen={listen}
+                speed={speed}
+                onSpeedChange={changeSpeed}
+                canPlay={canPlay}
+                onPlay={() => openPlayer()}
+              />
+            </div>
+            <ViewTiles
+              breakdown={hasBreakdown}
+              canPlay={canPlay}
+              onOpen={openPlayer}
+            />
+          </div>
+          {content}
+        </div>
+        <ChordSidebar
+          browser={browser}
+          onPlay={playShape}
+          open={panelOpen}
+          onOpenChange={setPanelOpen}
+        />
+      </div>
+      {layers}
+    </article>
   );
 }
 
@@ -492,12 +587,12 @@ export function PlayButton({
   return (
     <Button
       variant="ghost"
-      size="icon-xs"
+      size="icon-sm"
       aria-label={label}
       aria-pressed={playing}
       onClick={onClick}
     >
-      {playing ? <Square /> : <Play />}
+      {playing ? <Square className="fill-current" /> : <Play />}
     </Button>
   );
 }

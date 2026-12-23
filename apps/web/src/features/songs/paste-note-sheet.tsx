@@ -61,7 +61,7 @@ export function PasteNoteSheet({
             }}
             placeholder={t("pastePlaceholder")}
             spellCheck={false}
-            className="min-h-48 font-mono text-sm"
+            className="max-h-[50dvh] min-h-48 rounded-2xl p-3.5 font-mono text-sm"
           />
           {failed && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -82,7 +82,9 @@ export function PasteNoteSheet({
           <div className="flex gap-2">
             {canReadClipboard && (
               <Button
-                variant="outline"
+                variant="secondary"
+                size="lg"
+                className="flex-1 px-4"
                 onClick={async () => {
                   const pasted = await navigator.clipboard
                     .readText()
@@ -98,7 +100,8 @@ export function PasteNoteSheet({
               </Button>
             )}
             <Button
-              className="ml-auto"
+              size="lg"
+              className="flex-1 px-4"
               disabled={!text.trim()}
               onClick={() => submit(text)}
             >

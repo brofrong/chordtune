@@ -51,6 +51,7 @@ export function ZenMode({
   bpm,
   speed,
   onSpeedChange,
+  initialView,
   mode,
   onModeChange,
   sound,
@@ -70,6 +71,8 @@ export function ZenMode({
   /** Playback speed: time is song time, so changing it keeps the place in the song. */
   speed: number;
   onSpeedChange: (speed: number) => void;
+  /** The view to open on; by default the breakdown where there is one, else the whole text. */
+  initialView?: PlayerView;
   /** In the whole text: chords above the words, or the section's chord strip. */
   mode: ZenModeId;
   onModeChange: (mode: ZenModeId) => void;
@@ -99,7 +102,7 @@ export function ZenMode({
   const lines = useMemo(() => zenLines(doc, rhythms, bpm), [doc, rhythms, bpm]);
   // Songs without notes to break down open on the text, as they always have.
   const [view, setView] = useState<PlayerView>(
-    score.available ? "breakdown" : "text",
+    initialView ?? (score.available ? "breakdown" : "text"),
   );
   const { time, seek, now } = useZenClock(score, {
     playing: phase === "play",
@@ -290,13 +293,14 @@ export function ZenMode({
           <header className="relative isolate flex min-h-32 items-center gap-3 px-(--pad) pt-[env(safe-area-inset-top)] pb-3 @max-[500px]:min-h-24 short:min-h-16 short:pb-1.5 wide:min-h-24 wide:pt-3 wide:pr-[29rem] low:min-h-0 low:min-w-0 low:flex-1 low:p-0">
             <div
               aria-hidden
-              className="absolute inset-0 -z-10 bg-[#142437] bg-[url(/zen/dusk.svg)] bg-center bg-cover bg-no-repeat @max-[500px]:bg-[length:500px_auto] @max-[500px]:bg-[position:left_bottom] after:absolute after:inset-0 after:bg-[linear-gradient(0deg,#111716,transparent_30%),linear-gradient(90deg,#0d1719cc,transparent_80%)] low:hidden"
+              // Lighten: the black forest and the night sky take the scheme's own dark colour.
+              className="absolute inset-0 -z-10 bg-[url(/zen/dusk.svg)] bg-background bg-center bg-cover bg-no-repeat before:absolute before:inset-0 before:bg-[color-mix(in_oklab,var(--foreground)_10%,var(--background))] before:mix-blend-lighten after:absolute after:inset-0 after:bg-[linear-gradient(0deg,var(--background),transparent_40%),linear-gradient(90deg,color-mix(in_oklab,var(--background)_80%,transparent),transparent_80%)] @max-[500px]:bg-[length:500px_auto] @max-[500px]:bg-[position:left_bottom] low:hidden"
             />
             <Button
               variant="ghost"
               size="icon"
               aria-label={t("close")}
-              className="size-11 shrink-0 rounded-full border border-white/20 bg-[#0d1416a6] backdrop-blur-lg"
+              className="size-11 shrink-0 rounded-full border-foreground/20 bg-background/65 backdrop-blur-lg hover:bg-background/85 dark:hover:bg-background/85"
               onClick={onClose}
             >
               <X />
@@ -305,7 +309,7 @@ export function ZenMode({
               <h1 className="truncate font-semibold text-[clamp(1.375rem,4.7cqw,2.125rem)] leading-[1.15] tracking-[-0.04em] short:text-xl">
                 {title}
               </h1>
-              <p className="mt-0.5 flex min-w-0 flex-wrap gap-x-2 text-[#dfdfd7] text-sm @max-[500px]:text-xs">
+              <p className="mt-0.5 flex min-w-0 flex-wrap gap-x-2 text-foreground/85 text-sm @max-[500px]:text-xs">
                 <span className="max-w-full truncate">
                   {[artist, songKey, meter].filter(Boolean).join(" · ")}
                 </span>
@@ -410,7 +414,7 @@ export function ZenMode({
           <motion.div
             key={count}
             aria-hidden
-            className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center font-extrabold text-8xl text-primary"
+            className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center font-extrabold text-8xl text-chord"
             initial={{ opacity: 0, scale: 1.6 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.8 }}
@@ -421,12 +425,12 @@ export function ZenMode({
         )}
         {phase === "done" && (
           <motion.div
-            className="absolute inset-x-6 top-1/2 z-30 mx-auto flex max-w-sm -translate-y-1/2 flex-col items-center gap-3 rounded-3xl border border-primary/35 bg-popover/95 p-6 text-center shadow-glow backdrop-blur-xl"
+            className="absolute inset-x-6 top-1/2 z-30 mx-auto flex max-w-sm -translate-y-1/2 flex-col items-center gap-3 rounded-3xl border border-border bg-popover/95 p-6 text-center shadow-xl backdrop-blur-xl"
             initial={{ opacity: 0, scale: 0.85, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={spring.pop}
           >
-            <span className="font-extrabold text-5xl text-primary">
+            <span className="font-extrabold text-5xl text-chord">
               {t("doneTitle")}
             </span>
             <span className="text-sm">{t("doneText", { count: played })}</span>

@@ -9,6 +9,7 @@ import { authToken } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 
 import { startNativeSignIn } from "./native-sign-in";
+import { ProviderIcon } from "./provider-icon";
 import { useAuthMethods } from "./use-auth-methods";
 
 /** Full-page redirect on the web; the system browser in the app (Task 12). */
@@ -47,12 +48,15 @@ export function ProviderButtons({ onTelegram }: { onTelegram: () => void }) {
           key={provider}
           variant="outline"
           size="lg"
+          // An odd one out takes the whole row.
+          className="px-3 last:odd:col-span-2"
           onClick={() =>
             provider === "telegram" && !isCapacitor
               ? onTelegram()
               : signInWithProvider(provider, window.location.href)
           }
         >
+          <ProviderIcon provider={provider} />
           {t(`providers.${provider}`)}
         </Button>
       ))}

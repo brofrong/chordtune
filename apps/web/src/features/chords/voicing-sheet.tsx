@@ -1,7 +1,7 @@
 "use client";
 
 import type { Shape } from "@chordtune/chord-sheet";
-import { Check, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -16,9 +16,9 @@ import { shapePlayback, type SongSound } from "@/features/rhythm/playback";
 import type { StrumPlayerControls } from "@/features/rhythm/use-strum-player";
 import { cn } from "@/lib/utils";
 
-import { ChordDiagram } from "./chord-diagram";
 import { chordVariants } from "./chord-variants";
 import { Fretboard } from "./fretboard";
+import { SHAPE_GRID, ShapeCard } from "./shape-card";
 import { checkShape } from "./shape-check";
 
 /**
@@ -63,71 +63,82 @@ export function VoicingSheet({
         className="mx-auto max-h-[90dvh] max-w-2xl overflow-y-auto rounded-t-3xl"
       >
         <div className="flex flex-col gap-4 p-4 pt-0">
-          <SheetHeader className="px-0">
+          <SheetHeader className="px-0 pb-0">
             <SheetTitle>{t("voicingTitle", { chord: chord ?? "" })}</SheetTitle>
           </SheetHeader>
           {drawing ? (
-            <div className="flex flex-col items-center gap-3">
+            <div className="flex flex-col items-center gap-4">
               <Fretboard
                 strings={strings}
                 frets={drawing}
                 onChange={setDrawing}
+                className="max-w-95"
               />
-              <p
-                className={cn(
-                  "text-sm",
-                  check?.kind === "match"
-                    ? "font-semibold text-chord"
-                    : "text-muted-foreground",
-                )}
-              >
-                {check?.kind === "match" &&
-                  t("drawnMatches", { chord: chord ?? "" })}
-                {check?.kind === "other" &&
-                  t("drawnSoundsLike", {
-                    name: check.name,
-                    chord: chord ?? "",
-                  })}
-                {check?.kind === "unknown" && t("drawnUnknown")}
-                {check?.kind === "empty" && t("drawnEmpty")}
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => play(drawing)}
-                  disabled={check?.kind === "empty"}
+              {/* The neck is taller than the sheet: what it plays and «Save» stay in view. */}
+              <div className="sticky bottom-0 -mx-4 -mb-4 flex w-[calc(100%+2rem)] flex-col items-center gap-3 border-border border-t bg-popover px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                <p
+                  className={cn(
+                    "text-sm",
+                    check?.kind === "match"
+                      ? "font-semibold text-chord"
+                      : "text-muted-foreground",
+                  )}
                 >
-                  <Play />
-                  {t("listen")}
-                </Button>
-                <Button variant="ghost" onClick={() => setDrawing(null)}>
-                  {t("cancel")}
-                </Button>
-                <Button
-                  disabled={check?.kind === "empty"}
-                  onClick={() => {
-                    onPick(drawing);
-                    close();
-                  }}
-                >
-                  {t("save")}
-                </Button>
+                  {check?.kind === "match" &&
+                    t("drawnMatches", { chord: chord ?? "" })}
+                  {check?.kind === "other" &&
+                    t("drawnSoundsLike", {
+                      name: check.name,
+                      chord: chord ?? "",
+                    })}
+                  {check?.kind === "unknown" && t("drawnUnknown")}
+                  {check?.kind === "empty" && t("drawnEmpty")}
+                </p>
+                <div className="flex w-full max-w-md gap-2">
+                  <Button
+                    variant="outline"
+                    aria-label={t("listen")}
+                    className="h-12 max-sm:w-12 max-sm:px-0"
+                    onClick={() => play(drawing)}
+                    disabled={check?.kind === "empty"}
+                  >
+                    <Play className="fill-current" />
+                    <span className="max-sm:hidden">{t("listen")}</span>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="lg"
+                    className="max-sm:px-3"
+                    onClick={() => setDrawing(null)}
+                  >
+                    {t("cancel")}
+                  </Button>
+                  <Button
+                    size="lg"
+                    className="flex-1"
+                    disabled={check?.kind === "empty"}
+                    onClick={() => {
+                      onPick(drawing);
+                      close();
+                    }}
+                  >
+                    {t("save")}
+                  </Button>
+                </div>
               </div>
             </div>
           ) : (
             <>
-              <div className="flex flex-wrap gap-2">
+              <div className={SHAPE_GRID}>
                 {variants.map((shape, index) => {
                   const id = shape.join();
                   return (
-                    <button
+                    <ShapeCard
                       key={id}
-                      type="button"
-                      aria-pressed={id === selected}
-                      aria-label={t("variant", {
-                        chord: chord ?? "",
-                        n: index + 1,
-                      })}
+                      shape={shape}
+                      label={t("variant", { chord: chord ?? "", n: index + 1 })}
+                      active={id === selected}
+                      pressed={id === selected}
                       onClick={() => {
                         play(shape);
                         // Tapping the already-shown default with no own shape yet is just
@@ -136,20 +147,11 @@ export function VoicingSheet({
                           onPick(shape);
                         }
                       }}
-                      className={cn(
-                        "relative rounded-2xl border border-border bg-surface p-1.5",
-                        id === selected && "border-chord ring-1 ring-chord",
-                      )}
-                    >
-                      <ChordDiagram frets={shape} size="sm" />
-                      {id === selected && (
-                        <Check className="absolute top-1 right-1 size-3.5 text-chord" />
-                      )}
-                    </button>
+                    />
                   );
                 })}
                 {variants.length === 0 && (
-                  <p className="text-muted-foreground text-sm">
+                  <p className="col-span-full text-muted-foreground">
                     {t("noShape")}
                   </p>
                 )}

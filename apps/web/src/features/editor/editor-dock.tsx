@@ -29,7 +29,7 @@ export function EditorDock({
       initial={{ y: 40, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={spring.soft}
-      className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-sm gap-1 rounded-[20px] border border-border bg-popover/90 p-1.5 shadow-lg backdrop-blur-xl md:bottom-6"
+      className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-sm gap-0.5 rounded-full border border-border bg-popover/85 p-1 shadow-lg backdrop-blur-xl md:bottom-6"
     >
       {MODES.map(({ id, icon: Icon, label }) => (
         <button
@@ -38,7 +38,7 @@ export function EditorDock({
           aria-pressed={mode === id}
           onClick={() => onChange(id)}
           className={cn(
-            "relative flex flex-1 items-center justify-center gap-1.5 rounded-2xl py-2 font-medium text-muted-foreground text-sm transition-colors",
+            "relative flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full font-medium text-muted-foreground text-xs outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring min-[360px]:text-sm",
             mode === id && "text-foreground",
           )}
         >
@@ -46,13 +46,13 @@ export function EditorDock({
             <motion.span
               layoutId="editor-mode"
               transition={spring.soft}
-              className="absolute inset-0 rounded-2xl bg-surface-2"
+              className="absolute inset-0 rounded-full bg-surface-2"
             />
           )}
           <Icon
             className={cn(
-              "relative size-4",
-              mode === id && id === "check" && "text-primary",
+              "relative size-4 shrink-0 max-[359px]:hidden",
+              mode === id && "text-chord",
             )}
           />
           <span className="relative">{t(label)}</span>

@@ -9,6 +9,7 @@ import { useSession } from "@/features/auth/use-session";
 import { useTRPC } from "@/lib/trpc";
 
 import { ProfileView } from "./profile-view";
+import { SignedOut } from "./signed-out";
 
 export function MyProfile() {
   const t = useTranslations("profile");
@@ -28,7 +29,7 @@ export function MyProfile() {
   }, [openAuth, session.isPending, signedIn]);
 
   if (!signedIn) {
-    return null;
+    return session.isPending ? null : <SignedOut title={t("title")} />;
   }
   if (profile.isError) {
     return (

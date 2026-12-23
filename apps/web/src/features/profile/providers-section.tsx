@@ -7,12 +7,13 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { accountsQuery } from "@/features/auth/auth-queries";
 import { startNativeSignIn } from "@/features/auth/native-sign-in";
+import { ProviderIcon } from "@/features/auth/provider-icon";
 import { linkTelegram } from "@/features/auth/telegram-login";
 import { useAuthMethods } from "@/features/auth/use-auth-methods";
 import { isCapacitor } from "@/features/song/links";
 import { authClient } from "@/lib/auth-client";
 
-import { Section } from "./section";
+import { Row, Rows, Section } from "./section";
 import { useSecurityReport } from "./security-report";
 
 type LinkedAccount = { id: string; providerId: string };
@@ -66,15 +67,15 @@ export function ProvidersSection({
 
   return (
     <Section title={t("services")}>
-      <ul className="flex flex-col divide-y divide-border rounded-xl border border-border">
+      <Rows>
         {providers.map((provider) => {
           const account = linked.find((item) => item.providerId === provider);
           return (
-            <li
+            <Row
               key={provider}
-              className="flex items-center justify-between p-3"
+              icon={<ProviderIcon provider={provider} />}
+              title={tAuth(`providers.${provider}`)}
             >
-              <span>{tAuth(`providers.${provider}`)}</span>
               {account ? (
                 <Button
                   variant="ghost"
@@ -96,7 +97,7 @@ export function ProvidersSection({
                 </Button>
               ) : (
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={async () => {
                     report(
@@ -109,10 +110,10 @@ export function ProvidersSection({
                   {t("link")}
                 </Button>
               )}
-            </li>
+            </Row>
           );
         })}
-      </ul>
+      </Rows>
     </Section>
   );
 }

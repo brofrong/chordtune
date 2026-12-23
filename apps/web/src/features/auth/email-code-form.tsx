@@ -69,7 +69,7 @@ export function EmailCodeForm({
   if (!sentTo) {
     return (
       <form
-        className="flex flex-col gap-2"
+        className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           void send(email.trim());
@@ -94,7 +94,7 @@ export function EmailCodeForm({
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <p className="text-muted-foreground text-sm">
         {t("codeSent", { email: sentTo })}
       </p>
@@ -105,7 +105,7 @@ export function EmailCodeForm({
         autoComplete="one-time-code"
         autoFocus
         maxLength={OTP_LENGTH + 4}
-        className="text-center font-mono text-2xl tracking-[0.5em]"
+        className="h-14 text-center font-mono text-2xl tracking-[0.5em] md:text-2xl"
         value={code}
         disabled={pending}
         onChange={(event) => {
@@ -117,7 +117,7 @@ export function EmailCodeForm({
         }}
       />
       {error && <p className="text-destructive text-sm">{error}</p>}
-      <div className="flex justify-between text-sm">
+      <div className="flex flex-wrap justify-between gap-x-4 text-sm">
         <Button
           variant="link"
           size="sm"

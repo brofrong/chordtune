@@ -78,7 +78,7 @@ export function RhythmChips({
             transition={spring.pop}
             whileTap={{ scale: 0.95 }}
             onClick={() => setEditing(rhythm)}
-            className="flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface py-1.5 pr-3 pl-1.5 text-sm transition-colors hover:bg-surface-2"
+            className="flex h-10 shrink-0 items-center gap-2 rounded-full border border-border bg-surface pr-4 pl-3 text-sm outline-none transition-colors hover:bg-surface-2 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <RhythmBadge rhythmKey={rhythm.key} />
             <RhythmStrip rhythm={rhythm} className="text-xs" />
@@ -91,8 +91,8 @@ export function RhythmChips({
             render={
               <Button
                 variant="outline"
-                size="sm"
-                className="shrink-0 rounded-full border-dashed text-primary"
+                size={rhythms.length === 0 ? "default" : "icon"}
+                className="shrink-0 border-input border-dashed bg-transparent text-chord hover:text-chord dark:bg-transparent"
                 aria-label={t("add")}
               />
             }
@@ -100,16 +100,18 @@ export function RhythmChips({
             <Plus />
             {rhythms.length === 0 && t("title")}
           </PopoverTrigger>
-          <PopoverContent align="start" className="w-64 gap-1">
-            <span className="px-1 text-muted-foreground text-xs">
+          <PopoverContent
+            align="start"
+            className="max-h-(--available-height) w-80 max-w-[calc(100vw-1.5rem)] gap-0.5 overflow-y-auto p-2"
+          >
+            <span className="px-3 pt-1 pb-1.5 text-muted-foreground text-xs">
               {t("presets")}
             </span>
             {RHYTHM_PRESETS.map((preset) => (
               <Button
                 key={preset.id}
                 variant="ghost"
-                size="sm"
-                className="justify-between"
+                className="justify-between gap-3 px-3"
                 onClick={() =>
                   add({
                     ...rhythmFromPreset(preset, key),
@@ -123,16 +125,14 @@ export function RhythmChips({
             ))}
             <Button
               variant="ghost"
-              size="sm"
-              className="justify-start"
+              className="justify-start px-3"
               onClick={() => addEmpty("strum", key)}
             >
               {t("emptyStrum")}
             </Button>
             <Button
               variant="ghost"
-              size="sm"
-              className="justify-start"
+              className="justify-start px-3"
               onClick={() => addEmpty("pick", key)}
             >
               {t("emptyPick")}

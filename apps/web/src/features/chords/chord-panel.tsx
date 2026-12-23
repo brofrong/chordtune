@@ -10,6 +10,7 @@ import {
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
+import { SectionTitle } from "@/components/headings";
 import { Button } from "@/components/ui/button";
 import type { SongSound } from "@/features/rhythm/playback";
 import { cn } from "@/lib/utils";
@@ -66,6 +67,15 @@ export function useChordBrowser(
   };
 }
 
+function ChordsTitle({ count }: { count: number }) {
+  const t = useTranslations("chords");
+  return (
+    <SectionTitle className="shrink-0 justify-start gap-2" note={count}>
+      {t("title")}
+    </SectionTitle>
+  );
+}
+
 type PanelProps = {
   browser: ChordBrowser;
   onPlay: (shape: Shape) => void;
@@ -85,23 +95,21 @@ export function ChordSidebar({
     return null;
   }
   return (
-    <aside className="sticky top-[4.25rem] hidden max-h-[calc(100dvh-5.25rem)] shrink-0 self-start pt-4 lg:block">
+    <aside className="sticky top-20 hidden shrink-0 self-start pt-1 lg:block">
       {open ? (
-        <div className="flex w-56 flex-col gap-2">
+        <div className="flex w-[330px] flex-col gap-2.5">
           <div className="flex items-center justify-between">
-            <h2 className="text-muted-foreground text-xs uppercase tracking-wide">
-              {t("title")}
-            </h2>
+            <ChordsTitle count={browser.chords.length} />
             <Button
               variant="ghost"
-              size="icon-xs"
+              size="icon-sm"
               aria-label={t("hide")}
               onClick={() => onOpenChange(false)}
             >
               <PanelRightClose />
             </Button>
           </div>
-          <div className="grid max-h-[calc(100dvh-8rem)] grid-cols-2 gap-2 overflow-y-auto pb-2">
+          <div className="grid max-h-[calc(100dvh-8.5rem)] grid-cols-3 gap-2 overflow-y-auto rounded-2xl pb-2 [scrollbar-width:none]">
             {browser.chords.map((chord) => (
               <ChordCard
                 key={chord}
@@ -118,7 +126,7 @@ export function ChordSidebar({
           type="button"
           aria-label={t("show")}
           onClick={() => onOpenChange(true)}
-          className="flex flex-col items-center gap-2 rounded-xl bg-surface px-1.5 py-3 text-muted-foreground text-xs"
+          className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-surface px-2.5 py-3.5 font-medium text-muted-foreground text-sm transition-colors hover:text-foreground"
         >
           <PanelRightOpen className="size-4" />
           <span className="[writing-mode:vertical-rl]">{t("title")}</span>
@@ -143,28 +151,28 @@ export function ChordStrip({
     return null;
   }
   return (
-    <section className={cn("flex flex-col gap-1", className)}>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-label={open ? t("hide") : t("show")}
-        onClick={() => onOpenChange(!open)}
-        className="flex items-center gap-2 text-left text-muted-foreground text-xs"
-      >
-        <span className="uppercase tracking-wide">{t("title")}</span>
+    <section className={cn("flex flex-col gap-2.5", className)}>
+      <div className="relative flex min-h-9 items-center gap-3">
+        <ChordsTitle count={browser.chords.length} />
         {!open && (
-          <span className="min-w-0 truncate font-semibold text-chord text-sm normal-case">
+          <span className="min-w-0 truncate font-semibold text-chord">
             {browser.chords.map(browser.label).join(" ")}
           </span>
         )}
-        {open ? (
-          <ChevronUp className="ml-auto size-4" />
-        ) : (
-          <ChevronDown className="ml-auto size-4" />
-        )}
-      </button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-expanded={open}
+          aria-label={open ? t("hide") : t("show")}
+          onClick={() => onOpenChange(!open)}
+          // A tap anywhere on the row folds it
+          className="-mr-2 static ml-auto text-muted-foreground aria-expanded:bg-transparent before:absolute before:inset-0 active:not-aria-[haspopup]:translate-y-0"
+        >
+          {open ? <ChevronUp /> : <ChevronDown />}
+        </Button>
+      </div>
       {open && (
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
           {browser.chords.map((chord) => (
             <ChordCard
               key={chord}

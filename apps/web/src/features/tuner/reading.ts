@@ -16,7 +16,7 @@ export type TuneZone = "in" | "near" | "off";
 export type Reading = {
   frequency: number;
   note: NoteMatch;
-  /** String the needle measures against; null in chromatic mode. */
+  /** String the gauge measures against; null in chromatic mode. */
   targetIndex: number | null;
   targetLabel: string;
   cents: number;

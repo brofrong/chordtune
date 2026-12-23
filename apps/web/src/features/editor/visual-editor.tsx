@@ -139,20 +139,26 @@ export function VisualEditor({
   ];
 
   return (
-    <div className="flex flex-col gap-5">
-      <p className="text-muted-foreground text-xs">{t("visualHint")}</p>
+    <div className="flex flex-col gap-3">
+      <p className="text-muted-foreground text-sm">{t("visualHint")}</p>
       {doc.sections.length === 0 && (
         <p className="text-muted-foreground text-sm">{t("emptyVisual")}</p>
       )}
       {doc.sections.map((section, sectionIndex) => (
         // Index as key: sections are positional
-        <section key={sectionIndex} className="flex flex-col gap-2">
-          <div className="flex items-center gap-1">
+        <section
+          key={sectionIndex}
+          className={cn(
+            "flex flex-col gap-2 rounded-2xl border border-border bg-surface p-3 transition-colors sm:p-4",
+            playingSection === sectionIndex && "border-chord/60",
+          )}
+        >
+          <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
             <Input
               value={section.label ?? ""}
               placeholder={t("sectionLabel")}
               aria-label={t("sectionLabel")}
-              className="h-8 max-w-48 border-transparent bg-transparent px-1 font-medium dark:bg-transparent"
+              className="-ml-2 h-10 w-0 flex-1 border-transparent bg-transparent px-2 font-semibold text-lg tracking-tight hover:bg-surface-2 md:text-lg"
               onChange={(event) =>
                 onChange(
                   updateSection(doc, sectionIndex, {
@@ -162,37 +168,38 @@ export function VisualEditor({
               }
             />
             {section.label !== null && (
-              <Select
-                value={section.rhythm ?? NO_RHYTHM}
-                items={rhythmItems}
-                onValueChange={(value) =>
-                  onChange(
-                    updateSection(doc, sectionIndex, {
-                      rhythm: value && value !== NO_RHYTHM ? value : null,
-                    }),
-                  )
-                }
-              >
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {rhythmItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            {section.label !== null && (
-              <SectionTempo
-                value={section.tempo}
-                songBpm={songBpm}
-                onChange={(tempo) =>
-                  onChange(updateSection(doc, sectionIndex, { tempo }))
-                }
-              />
+              // Its own row on a phone, between the name and the buttons on wider screens.
+              <div className="order-last flex w-full items-center gap-2 sm:order-none sm:mr-1 sm:w-auto">
+                <Select
+                  value={section.rhythm ?? NO_RHYTHM}
+                  items={rhythmItems}
+                  onValueChange={(value) =>
+                    onChange(
+                      updateSection(doc, sectionIndex, {
+                        rhythm: value && value !== NO_RHYTHM ? value : null,
+                      }),
+                    )
+                  }
+                >
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {rhythmItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <SectionTempo
+                  value={section.tempo}
+                  songBpm={songBpm}
+                  onChange={(tempo) =>
+                    onChange(updateSection(doc, sectionIndex, { tempo }))
+                  }
+                />
+              </div>
             )}
             <Button
               variant="ghost"
@@ -205,7 +212,7 @@ export function VisualEditor({
             <Button
               variant="ghost"
               size="icon-sm"
-              className="ml-auto text-muted-foreground"
+              className="-mr-1.5 text-muted-foreground"
               aria-label={t("removeSection")}
               onClick={() => reorder(removeSection(doc, sectionIndex))}
             >
@@ -220,7 +227,50 @@ export function VisualEditor({
             }
             if (line.type === "alphatex") {
               return (
-                <div key={key} className="group flex items-start gap-1">
+                <div
+                  key={key}
+                  // The staff masks its strings with the page colour behind the digits.
+                  className="flex flex-col [--background:var(--surface)]"
+                >
+                  <div className="-mr-1.5 flex items-center">
+                    <span className="mr-auto text-muted-foreground text-sm">
+                      {t("addTab")}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="text-muted-foreground"
+                      aria-label={t("playTab")}
+                      onClick={() => onPlayTab(sectionIndex, lineIndex)}
+                    >
+                      {playingTab === key ? <Square /> : <Play />}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="text-muted-foreground"
+                      aria-label={t("editTab")}
+                      onClick={() =>
+                        setEditingTab({
+                          section: sectionIndex,
+                          line: lineIndex,
+                        })
+                      }
+                    >
+                      <Pencil />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="text-muted-foreground"
+                      aria-label={t("removeLine")}
+                      onClick={() =>
+                        reorder(removeLine(doc, sectionIndex, lineIndex))
+                      }
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
                   <TabStaff
                     block={line.block}
                     activeBeat={
@@ -229,39 +279,7 @@ export function VisualEditor({
                         ? active.beat
                         : null
                     }
-                    className="min-w-0 flex-1"
                   />
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    className="text-muted-foreground"
-                    aria-label={t("playTab")}
-                    onClick={() => onPlayTab(sectionIndex, lineIndex)}
-                  >
-                    {playingTab === key ? <Square /> : <Play />}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    className="text-muted-foreground"
-                    aria-label={t("editTab")}
-                    onClick={() =>
-                      setEditingTab({ section: sectionIndex, line: lineIndex })
-                    }
-                  >
-                    <Pencil />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    className="text-muted-foreground"
-                    aria-label={t("removeLine")}
-                    onClick={() =>
-                      reorder(removeLine(doc, sectionIndex, lineIndex))
-                    }
-                  >
-                    <Trash2 />
-                  </Button>
                 </div>
               );
             }
@@ -269,7 +287,7 @@ export function VisualEditor({
               editingLine?.section === sectionIndex &&
               editingLine.line === lineIndex;
             return (
-              <div key={key} className="group flex items-start gap-1">
+              <div key={key} className="flex items-center">
                 <div className="min-w-0 flex-1">
                   {editing ? (
                     <LineTextInput
@@ -315,33 +333,35 @@ export function VisualEditor({
                     />
                   )}
                 </div>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  className="text-muted-foreground"
-                  aria-label={t("editLine")}
-                  onClick={() =>
-                    setEditingLine({ section: sectionIndex, line: lineIndex })
-                  }
-                >
-                  <Pencil />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  className="text-muted-foreground"
-                  aria-label={t("removeLine")}
-                  onClick={() =>
-                    reorder(removeLine(doc, sectionIndex, lineIndex))
-                  }
-                >
-                  <Trash2 />
-                </Button>
+                <div className="-mr-1.5 ml-1 flex shrink-0 self-end">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-muted-foreground"
+                    aria-label={t("editLine")}
+                    onClick={() =>
+                      setEditingLine({ section: sectionIndex, line: lineIndex })
+                    }
+                  >
+                    <Pencil />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-muted-foreground"
+                    aria-label={t("removeLine")}
+                    onClick={() =>
+                      reorder(removeLine(doc, sectionIndex, lineIndex))
+                    }
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
               </div>
             );
           })}
 
-          <div className="flex gap-1 self-start">
+          <div className="-ml-2 flex flex-wrap gap-1 self-start">
             <Button
               variant="ghost"
               size="sm"
@@ -379,8 +399,8 @@ export function VisualEditor({
 
       <Button
         variant="outline"
-        size="sm"
-        className="self-start"
+        size="lg"
+        className="rounded-2xl border-input border-dashed bg-transparent text-chord text-sm hover:text-chord dark:bg-transparent"
         onClick={() => reorder(addSection(doc, t("defaultSection")))}
       >
         <Plus />
@@ -535,109 +555,144 @@ function LineEditor({
     return cell?.dataset.line === lineKey ? Number(cell.dataset.pos) : null;
   };
 
-  const positions = Array.from({ length: text.length + 1 }, (_, pos) => pos);
+  // Letters grouped by word, so a line wraps between words; the last group holds the final «+».
+  const words: number[][] = [[]];
+  for (let pos = 0; pos <= text.length; pos++) {
+    words.at(-1)?.push(pos);
+    if (text[pos] === " " && pos < text.length - 1) {
+      words.push([]);
+    }
+  }
+
+  // A lone chord may hang over the letters after it instead of pushing them apart, as long as the
+  // word, up to the next mark, is about as wide as the chord.
+  const overhangs = (here: number[], word: number[]): boolean => {
+    const mark = marks[here[0] ?? -1];
+    if (here.length !== 1 || mark?.item.type !== "chord") {
+      return false;
+    }
+    const wordEnd = (word.at(-1) ?? mark.pos) + 1;
+    const next = marks.find((other) => other.pos > mark.pos)?.pos ?? wordEnd;
+    return Math.min(next, wordEnd) - mark.pos >= mark.item.chord.length + 1;
+  };
 
   return (
     <div className="flex flex-wrap items-end">
-      {positions.map((pos) => {
-        const char = text[pos];
-        const here = marks.flatMap((mark, index) =>
-          mark.pos === pos ? [index] : [],
-        );
-        return (
-          <span
-            key={pos}
-            data-pos={pos}
-            data-line={lineKey}
-            className={cn(
-              "inline-flex flex-col rounded-sm",
-              drag?.over === pos && "bg-primary/15",
-            )}
-          >
-            <span className="flex min-h-5 items-end gap-0.5">
-              {here.map((index) => {
-                const mark = marks[index];
-                if (!mark) {
-                  return null;
-                }
-                return (
-                  <button
-                    key={index}
-                    type="button"
-                    className={cn(
-                      "touch-none select-none rounded outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      drag?.mark === index && "opacity-40",
-                    )}
-                    onPointerDown={(event) => {
-                      event.currentTarget.setPointerCapture(event.pointerId);
-                      dragStart.current = {
-                        x: event.clientX,
-                        y: event.clientY,
-                        moved: false,
-                      };
-                    }}
-                    onPointerMove={(event) => {
-                      const start = dragStart.current;
-                      if (!start) {
-                        return;
-                      }
-                      const distance = Math.hypot(
-                        event.clientX - start.x,
-                        event.clientY - start.y,
-                      );
-                      if (start.moved || distance > DRAG_THRESHOLD_PX) {
-                        start.moved = true;
-                        setDrag({
-                          mark: index,
-                          over: positionAt(event.clientX, event.clientY),
-                        });
-                      }
-                    }}
-                    onPointerUp={(event) => {
-                      const start = dragStart.current;
-                      dragStart.current = null;
-                      if (start?.moved) {
-                        suppressClick.current = true;
-                        const over = positionAt(event.clientX, event.clientY);
-                        if (over !== null && over !== pos) {
-                          onMove(index, over);
-                        }
-                      }
-                      setDrag(null);
-                    }}
-                    onPointerCancel={() => {
-                      dragStart.current = null;
-                      setDrag(null);
-                    }}
-                    onClick={(event) => {
-                      if (suppressClick.current) {
-                        suppressClick.current = false;
-                        return;
-                      }
-                      onTap(pos, index, event.currentTarget);
-                    }}
-                  >
-                    <MarkChip
-                      item={mark.item}
-                      active={activeItem === markItems[index]}
-                    />
-                  </button>
-                );
-              })}
-            </span>
-            <button
-              type="button"
-              onClick={(event) => onTap(pos, null, event.currentTarget)}
-              className={cn(
-                "whitespace-pre rounded-sm leading-6 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
-                char === undefined && "min-w-4 text-muted-foreground/50",
-              )}
-            >
-              {char === undefined ? "+" : char === " " ? " " : char}
-            </button>
-          </span>
-        );
-      })}
+      {words.map((word) => (
+        <span key={word[0]} className="flex max-w-full flex-wrap items-end">
+          {word.map((pos) => {
+            const char = text[pos];
+            const here = marks.flatMap((mark, index) =>
+              mark.pos === pos ? [index] : [],
+            );
+            return (
+              <span
+                key={pos}
+                data-pos={pos}
+                data-line={lineKey}
+                className={cn(
+                  "inline-flex flex-col rounded-md",
+                  drag?.over === pos && "bg-chord/20",
+                )}
+              >
+                <span
+                  className={cn(
+                    "flex min-h-5 items-end gap-0.5",
+                    overhangs(here, word) && "w-0",
+                  )}
+                >
+                  {here.map((index) => {
+                    const mark = marks[index];
+                    if (!mark) {
+                      return null;
+                    }
+                    return (
+                      <button
+                        key={index}
+                        type="button"
+                        className={cn(
+                          "shrink-0 touch-none select-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          drag?.mark === index && "opacity-40",
+                        )}
+                        onPointerDown={(event) => {
+                          // A moved mark is mounted anew and gets no click to clear this.
+                          suppressClick.current = false;
+                          event.currentTarget.setPointerCapture(
+                            event.pointerId,
+                          );
+                          dragStart.current = {
+                            x: event.clientX,
+                            y: event.clientY,
+                            moved: false,
+                          };
+                        }}
+                        onPointerMove={(event) => {
+                          const start = dragStart.current;
+                          if (!start) {
+                            return;
+                          }
+                          const distance = Math.hypot(
+                            event.clientX - start.x,
+                            event.clientY - start.y,
+                          );
+                          if (start.moved || distance > DRAG_THRESHOLD_PX) {
+                            start.moved = true;
+                            setDrag({
+                              mark: index,
+                              over: positionAt(event.clientX, event.clientY),
+                            });
+                          }
+                        }}
+                        onPointerUp={(event) => {
+                          const start = dragStart.current;
+                          dragStart.current = null;
+                          if (start?.moved) {
+                            suppressClick.current = true;
+                            const over = positionAt(
+                              event.clientX,
+                              event.clientY,
+                            );
+                            if (over !== null && over !== pos) {
+                              onMove(index, over);
+                            }
+                          }
+                          setDrag(null);
+                        }}
+                        onPointerCancel={() => {
+                          dragStart.current = null;
+                          setDrag(null);
+                        }}
+                        onClick={(event) => {
+                          if (suppressClick.current) {
+                            suppressClick.current = false;
+                            return;
+                          }
+                          onTap(pos, index, event.currentTarget);
+                        }}
+                      >
+                        <MarkChip
+                          item={mark.item}
+                          active={activeItem === markItems[index]}
+                        />
+                      </button>
+                    );
+                  })}
+                </span>
+                <button
+                  type="button"
+                  onClick={(event) => onTap(pos, null, event.currentTarget)}
+                  className={cn(
+                    "whitespace-pre rounded-md text-left leading-6 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+                    char === undefined && "min-w-4 text-muted-foreground/50",
+                  )}
+                >
+                  {char === undefined ? "+" : char === " " ? " " : char}
+                </button>
+              </span>
+            );
+          })}
+        </span>
+      ))}
     </div>
   );
 }
@@ -670,7 +725,7 @@ function SectionTempo({
 
   return (
     // Input already carries its own aria-label
-    <label className="flex items-center gap-1 text-muted-foreground text-xs">
+    <label className="flex items-center gap-1.5 text-muted-foreground text-xs">
       <Input
         type="number"
         inputMode="numeric"
@@ -684,9 +739,9 @@ function SectionTempo({
             commit();
           }
         }}
-        className="h-8 w-16 px-2 text-center tabular-nums"
+        className="h-9 w-18 rounded-full px-2 text-center tabular-nums"
       />
-      bpm
+      BPM
     </label>
   );
 }

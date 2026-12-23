@@ -21,6 +21,7 @@ export function CapoPicker({
   followsAuthor,
   hints,
   onChange,
+  className,
   layerClassName,
 }: {
   value: number;
@@ -30,6 +31,8 @@ export function CapoPicker({
   /** Computed when the list opens: it runs the voicing search for every fret. */
   hints: () => CapoHint[];
   onChange: (capo: number | null) => void;
+  /** Looks of the button that opens the list. */
+  className?: string;
   /** The list's stacking layer, when the picker sits on something above the page (zen). */
   layerClassName?: string;
 }) {
@@ -39,8 +42,9 @@ export function CapoPicker({
     <Popover>
       <PopoverTrigger
         className={cn(
-          "inline-flex items-center gap-1 rounded-md",
+          "inline-flex items-center gap-1 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring",
           value !== authorCapo && "font-semibold text-chord",
+          className,
         )}
       >
         {label}
@@ -48,7 +52,7 @@ export function CapoPicker({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="w-64 gap-0.5 p-1.5"
+        className="max-h-[min(var(--available-height),24rem)] w-64 gap-0.5 overflow-y-auto p-1.5"
         positionerClassName={layerClassName}
       >
         <CapoList
@@ -88,7 +92,7 @@ function CapoList({
         type="button"
         aria-pressed={followsAuthor}
         onClick={() => onChange(null)}
-        className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground text-sm hover:bg-surface-2"
+        className="flex min-h-9 items-center gap-2 rounded-xl px-2 text-left text-muted-foreground text-sm hover:bg-surface-2"
       >
         <span className="w-4">
           {followsAuthor && <Check aria-hidden className="size-3.5" />}
@@ -103,7 +107,7 @@ function CapoList({
             type="button"
             aria-pressed={!followsAuthor && fret === value}
             onClick={() => onChange(fret)}
-            className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-2"
+            className="flex min-h-9 items-center gap-2 rounded-xl px-2 text-left text-sm hover:bg-surface-2"
           >
             <span className="w-4">
               {!followsAuthor && fret === value && (

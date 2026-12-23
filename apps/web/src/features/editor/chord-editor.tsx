@@ -146,7 +146,7 @@ export function ChordEditor({
   const missing = unknownRhythmKeys(doc, rhythms);
 
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-4">
       {mode === "check" ? (
         preview
       ) : mode === "text" ? (
@@ -197,7 +197,7 @@ export function ChordEditor({
       />
 
       {(errors.length > 0 || missing.length > 0 || blocked) && (
-        <ul className="flex flex-col gap-1 text-destructive text-sm">
+        <ul className="flex flex-col gap-1 rounded-2xl bg-destructive/10 px-3.5 py-2.5 text-destructive text-sm">
           {blocked && <li>{t("switchBlocked")}</li>}
           {errors.map((error) => (
             <li key={`${error.line}:${error.col}:${error.message}`}>

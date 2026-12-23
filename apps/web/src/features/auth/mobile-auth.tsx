@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { authToken } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
+import { cn } from "@/lib/utils";
 
 import {
   appLink,
@@ -30,15 +31,26 @@ function useBackToApp() {
   return [href, back] as const;
 }
 
+/** One message in the middle of the page, with at most one decision under it. */
+function Screen({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="m-auto flex w-full max-w-md flex-col px-4 py-8">
+      <div className="flex flex-col items-center gap-5 rounded-2xl border border-border bg-surface p-6 text-balance text-center">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function BackToApp({ href, message }: { href: string; message: string }) {
   const t = useTranslations("auth");
   return (
-    <div className="flex flex-col items-center gap-4 p-8 text-center">
+    <Screen>
       <p className="text-muted-foreground">{message}</p>
-      <a href={href} className={buttonVariants()}>
+      <a href={href} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
         {t("openApp")}
       </a>
-    </div>
+    </Screen>
   );
 }
 
@@ -143,15 +155,17 @@ export function MobileAuthStart({
 
   if (confirmUsername) {
     return (
-      <div className="flex flex-col items-center gap-4 p-8 text-center">
+      <Screen>
         <p>
           {t("linkConfirm", {
             provider: t(`providers.${provider}`),
             username: confirmUsername,
           })}
         </p>
-        <div className="flex gap-2">
+        <div className="flex w-full gap-2">
           <Button
+            size="lg"
+            className="flex-1"
             onClick={() => {
               setConfirmUsername(null);
               void proceed();
@@ -159,11 +173,16 @@ export function MobileAuthStart({
           >
             {t("link")}
           </Button>
-          <Button variant="outline" onClick={cancel}>
+          <Button
+            variant="secondary"
+            size="lg"
+            className="flex-1"
+            onClick={cancel}
+          >
             {t("cancel")}
           </Button>
         </div>
-      </div>
+      </Screen>
     );
   }
 
@@ -171,7 +190,9 @@ export function MobileAuthStart({
     return <BackToApp href={backHref} message={message ?? t("returning")} />;
   }
   return (
-    <p className="p-8 text-center text-muted-foreground">{t("redirecting")}</p>
+    <Screen>
+      <p className="text-muted-foreground">{t("redirecting")}</p>
+    </Screen>
   );
 }
 
@@ -263,15 +284,21 @@ export function MobileAuthDone({
   }
   if (signedInAs) {
     return (
-      <div className="flex flex-col items-center gap-4 p-8 text-center">
+      <Screen>
         <p className="text-muted-foreground">{t("continueInAppHint")}</p>
-        <Button size="lg" onClick={continueInApp}>
+        <Button
+          size="lg"
+          className="h-auto min-h-12 w-full whitespace-normal py-2"
+          onClick={continueInApp}
+        >
           {t("continueInApp", { username: signedInAs })}
         </Button>
-      </div>
+      </Screen>
     );
   }
   return (
-    <p className="p-8 text-center text-muted-foreground">{t("returning")}</p>
+    <Screen>
+      <p className="text-muted-foreground">{t("returning")}</p>
+    </Screen>
   );
 }

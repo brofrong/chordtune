@@ -14,7 +14,10 @@ import { useRouter } from "@/i18n/navigation";
 import { authClient } from "@/lib/auth-client";
 import { useTRPC } from "@/lib/trpc";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { cn } from "@/lib/utils";
 
+import { CARD, ProfilePage } from "./section";
+import { SignedOut } from "./signed-out";
 import { normalizeUsernameInput, usernameProblem } from "./username-input";
 
 export function ProfileEdit() {
@@ -85,7 +88,7 @@ export function ProfileEdit() {
   };
 
   if (!signedIn) {
-    return null;
+    return session.isPending ? null : <SignedOut title={t("title")} />;
   }
   if (profile.isError) {
     return (
@@ -103,6 +106,7 @@ export function ProfileEdit() {
   }
 
   const unavailable = changed && !problem && availability.data === false;
+  const invalid = Boolean(problem) || unavailable;
   const hint = problem
     ? t(problem)
     : unavailable
@@ -112,44 +116,56 @@ export function ProfileEdit() {
         : t("usernameHint");
 
   return (
-    <form
-      className="mx-auto flex w-full max-w-md flex-col gap-4 px-4 py-6"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
-    >
-      <h1 className="font-display font-semibold text-xl">{t("title")}</h1>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="profile-name">{t("name")}</Label>
-        <Input
-          id="profile-name"
-          required
-          maxLength={60}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="profile-username">{t("username")}</Label>
-        <Input
-          id="profile-username"
-          autoCapitalize="none"
-          autoCorrect="off"
-          value={username}
-          onChange={(event) =>
-            setUsername(normalizeUsernameInput(event.target.value))
-          }
-        />
-        <p className="text-muted-foreground text-xs">{hint}</p>
-      </div>
-      <Button
-        type="submit"
-        size="lg"
-        disabled={pending || Boolean(problem) || unavailable}
+    <ProfilePage title={t("title")}>
+      <form
+        className={cn(CARD, "flex w-full max-w-xl flex-col gap-5 p-4 md:p-6")}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
       >
-        {t("save")}
-      </Button>
-    </form>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="profile-name">{t("name")}</Label>
+          <Input
+            id="profile-name"
+            required
+            maxLength={60}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="profile-username">{t("username")}</Label>
+          <Input
+            id="profile-username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            aria-describedby="profile-username-hint"
+            aria-invalid={invalid}
+            value={username}
+            onChange={(event) =>
+              setUsername(normalizeUsernameInput(event.target.value))
+            }
+          />
+          <p
+            id="profile-username-hint"
+            className={cn(
+              "text-muted-foreground text-sm",
+              invalid && "text-destructive",
+            )}
+          >
+            {hint}
+          </p>
+        </div>
+        <Button
+          type="submit"
+          size="lg"
+          className="md:self-start"
+          disabled={pending || invalid}
+        >
+          {t("save")}
+        </Button>
+      </form>
+    </ProfilePage>
   );
 }

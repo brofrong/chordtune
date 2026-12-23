@@ -26,10 +26,9 @@ export function SongHeader({ arrangement }: { arrangement: ArrangementView }) {
   return (
     <div className="flex items-center justify-between">
       <Button
-        variant="ghost"
-        size="icon-sm"
+        variant="secondary"
+        size="icon"
         aria-label={t("back")}
-        className="rounded-xl bg-surface"
         onClick={() =>
           window.history.length > 1 ? router.back() : router.push("/songs")
         }
@@ -39,12 +38,7 @@ export function SongHeader({ arrangement }: { arrangement: ArrangementView }) {
       <Popover>
         <PopoverTrigger
           render={
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("more")}
-              className="rounded-xl bg-surface"
-            />
+            <Button variant="secondary" size="icon" aria-label={t("more")} />
           }
         >
           <Ellipsis />

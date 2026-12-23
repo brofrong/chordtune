@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 
+import { SectionTitle } from "@/components/headings";
 import type { SongSound } from "@/features/rhythm/playback";
 
 import { ChordDiagram } from "./chord-diagram";
@@ -22,10 +23,8 @@ export function EditorChords({
     return null;
   }
   return (
-    <section className="flex flex-col gap-1">
-      <h2 className="text-muted-foreground text-xs uppercase tracking-wide">
-        {t("title")}
-      </h2>
+    <section className="flex flex-col gap-3">
+      <SectionTitle>{t("title")}</SectionTitle>
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
         {chords.map((chord) => {
           const own = sound.voicings[chord];
@@ -36,9 +35,9 @@ export function EditorChords({
               type="button"
               aria-label={t(own ? "editVoicingOwn" : "editVoicing", { chord })}
               onClick={() => onEdit(chord)}
-              className="flex shrink-0 flex-col items-center gap-0.5 rounded-2xl border border-border bg-surface px-2 py-1.5"
+              className="flex shrink-0 flex-col items-center gap-1.5 rounded-2xl border border-border bg-surface px-3 py-2.5 outline-none transition-colors hover:bg-surface-2 focus-visible:ring-3 focus-visible:ring-ring"
             >
-              <span className="font-semibold text-chord text-sm">
+              <span className="font-semibold text-base text-chord leading-tight">
                 {chord}
                 {own ? " •" : ""}
               </span>

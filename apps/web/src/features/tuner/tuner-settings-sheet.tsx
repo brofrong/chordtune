@@ -1,12 +1,14 @@
 "use client";
 
 import { getInstrument, INSTRUMENTS, midiToNoteName } from "@chordtune/audio";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 
+import { SectionTitle } from "@/components/headings";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Segmented } from "@/components/ui/segmented";
 import {
   Sheet,
   SheetContent,
@@ -16,7 +18,6 @@ import {
 } from "@/components/ui/sheet";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 
 import { A4_MAX, A4_MIN, type TunerSettings } from "./settings";
@@ -31,6 +32,7 @@ export function TunerSettingsSheet({
   const t = useTranslations("tuner");
   const instrument = getInstrument(settings.instrument);
   const debugId = useId();
+  const a4Id = useId();
   const tuningLabel = (instrumentId: string, tuningId: string) =>
     // keys are generated from the tuning catalogue, which the message files mirror
     t(`tunings.${instrumentId}.${tuningId}` as "tunings.guitar.standard");
@@ -39,55 +41,51 @@ export function TunerSettingsSheet({
     <Sheet>
       <SheetTrigger
         render={
-          <Button variant="outline" className="h-9 gap-2 rounded-full px-4">
+          <Button
+            variant="secondary"
+            size="sm"
+            className="min-w-0 shrink gap-2 pr-3"
+          >
             <span className="text-muted-foreground">
               {t(`instruments.${instrument.id}`)}
             </span>
-            <span>{tuningLabel(instrument.id, settings.tuningId)}</span>
+            <span className="truncate">
+              {tuningLabel(instrument.id, settings.tuningId)}
+            </span>
             <ChevronDown className="size-4 text-muted-foreground" />
           </Button>
         }
       />
-      <SheetContent
-        side="bottom"
-        className="mx-auto max-h-[85dvh] max-w-xl rounded-t-2xl"
-      >
+      <SheetContent side="bottom" className="mx-auto max-h-[85dvh] max-w-xl">
         <SheetHeader>
           <SheetTitle>{t("settings")}</SheetTitle>
         </SheetHeader>
         <div className="flex flex-col gap-6 overflow-y-auto px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           <section className="flex flex-col gap-2">
-            <Label>{t("instrument")}</Label>
-            <ToggleGroup
-              variant="outline"
-              spacing={0}
-              value={[settings.instrument]}
-              onValueChange={(value) => {
-                const next = INSTRUMENTS.find((item) => item.id === value[0]);
-                if (next) {
+            <SectionTitle className="text-base">{t("instrument")}</SectionTitle>
+            <Segmented
+              label={t("instrument")}
+              options={INSTRUMENTS.map(({ id }) => ({
+                id,
+                label: t(`instruments.${id}`),
+              }))}
+              value={settings.instrument}
+              onChange={(id) => {
+                if (id !== settings.instrument) {
                   onChange({
-                    instrument: next.id,
-                    tuningId: next.tunings[0]?.id ?? "standard",
+                    instrument: id,
+                    tuningId: getInstrument(id).tunings[0]?.id ?? "standard",
                   });
                 }
               }}
-              className="w-full"
-            >
-              {INSTRUMENTS.map((item) => (
-                <ToggleGroupItem
-                  key={item.id}
-                  value={item.id}
-                  className="flex-1"
-                >
-                  {t(`instruments.${item.id}`)}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+              // The names differ a lot in length: share the width by text, not equally.
+              className="w-full [&>button]:px-1"
+            />
           </section>
 
           {instrument.tunings.length > 1 && (
             <section className="flex flex-col gap-2">
-              <Label>{t("tuning")}</Label>
+              <SectionTitle className="text-base">{t("tuning")}</SectionTitle>
               <div className="grid gap-1.5">
                 {instrument.tunings.map((tuning) => {
                   const selected = tuning.id === settings.tuningId;
@@ -98,18 +96,24 @@ export function TunerSettingsSheet({
                       aria-pressed={selected}
                       onClick={() => onChange({ tuningId: tuning.id })}
                       className={cn(
-                        "flex items-center justify-between rounded-lg border px-3 py-2.5 text-left text-sm transition-colors",
+                        "flex min-h-11 items-center gap-2 whitespace-nowrap rounded-2xl border px-4 text-left font-medium text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring",
                         selected
-                          ? "border-primary bg-primary/10"
-                          : "border-border hover:bg-muted/60",
+                          ? "border-transparent bg-surface-2"
+                          : "border-border hover:bg-surface-2/50",
                       )}
                     >
                       <span>{tuningLabel(instrument.id, tuning.id)}</span>
-                      <span className="font-mono text-muted-foreground text-xs tracking-wider">
+                      <span className="ml-auto font-normal text-muted-foreground sm:tracking-wide">
                         {tuning.strings
                           .map((midi) => midiToNoteName(midi).name)
                           .join(" ")}
                       </span>
+                      <Check
+                        className={cn(
+                          "size-4 text-chord",
+                          !selected && "invisible",
+                        )}
+                      />
                     </button>
                   );
                 })}
@@ -118,13 +122,19 @@ export function TunerSettingsSheet({
           )}
 
           <section className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <Label>{t("a4")}</Label>
-              <span className="font-mono text-sm tabular-nums">
-                {t("hz", { value: settings.a4 })}
-              </span>
-            </div>
+            <SectionTitle
+              id={a4Id}
+              className="text-base"
+              note={
+                <span className="tabular-nums">
+                  {t("hz", { value: settings.a4 })}
+                </span>
+              }
+            >
+              {t("a4")}
+            </SectionTitle>
             <Slider
+              aria-labelledby={a4Id}
               min={A4_MIN}
               max={A4_MAX}
               step={1}
@@ -139,7 +149,9 @@ export function TunerSettingsSheet({
           </section>
 
           <section className="flex items-center justify-between">
-            <Label htmlFor={debugId}>{t("debug")}</Label>
+            <Label htmlFor={debugId} className="font-semibold text-base">
+              {t("debug")}
+            </Label>
             <Switch
               id={debugId}
               checked={settings.debug}

@@ -159,13 +159,15 @@ const Staff = memo(function Staff({
   return (
     <div
       className={cn(
-        "relative flex shrink-0 overflow-hidden rounded-[16px] border border-[#2a3632] bg-[#151c1b] pr-1.5",
-        count !== undefined && "border-[#3d4e47] bg-[#18201f]",
+        "relative flex shrink-0 overflow-hidden rounded-2xl border border-border bg-(--row) pr-1.5",
+        count !== undefined
+          ? "border-foreground/20 [--row:var(--surface)]"
+          : "[--row:color-mix(in_oklab,var(--surface)_45%,var(--background))]",
       )}
       style={{ height }}
     >
       {name && (
-        <span className="absolute top-1.5 right-3 z-10 max-w-1/2 truncate rounded bg-[#151c1b] pl-2 font-semibold text-[#b7c5be] text-xs">
+        <span className="absolute top-1.5 right-3 z-10 max-w-1/2 truncate rounded bg-(--row) pl-2 font-semibold text-muted-foreground text-xs">
           {name}
         </span>
       )}
@@ -173,7 +175,7 @@ const Staff = memo(function Staff({
         {STRINGS.map((string) => (
           <span
             key={string}
-            className="absolute right-2 -translate-y-1/2 font-mono text-[#a6b6af] text-[11px]"
+            className="absolute right-2 -translate-y-1/2 font-mono text-muted-foreground text-[11px]"
             style={{ top: stringY(string) }}
           >
             {string}
@@ -184,7 +186,7 @@ const Staff = memo(function Staff({
         {STRINGS.map((string) => (
           <i
             key={string}
-            className="pointer-events-none absolute inset-x-0 -z-20 h-px bg-[#65736e]"
+            className="pointer-events-none absolute inset-x-0 -z-20 h-px bg-foreground/35"
             style={{ top: stringY(string) }}
           />
         ))}
@@ -196,7 +198,7 @@ const Staff = memo(function Staff({
           >
             {to > bar.end - 1e-6 && (
               <i
-                className="pointer-events-none absolute right-0 -z-20 w-px bg-[#65736e]"
+                className="pointer-events-none absolute right-0 -z-20 w-px bg-foreground/35"
                 style={{ top, height: 5 * gap }}
               />
             )}
@@ -222,7 +224,7 @@ const Staff = memo(function Staff({
                       : "before:bottom-1",
                     active
                       ? "before:bg-chord/15 before:ring-1 before:ring-chord/30"
-                      : "hover:before:bg-white/5",
+                      : "hover:before:bg-foreground/5",
                   )}
                 >
                   {(above || marks) && (
@@ -231,7 +233,7 @@ const Staff = memo(function Staff({
                         "absolute top-1 whitespace-nowrap",
                         above
                           ? "font-semibold text-base text-chord leading-5"
-                          : "-translate-x-1/2 text-[#b7c5be] text-[11px] leading-5",
+                          : "-translate-x-1/2 text-muted-foreground text-[11px] leading-5",
                       )}
                       style={{ left: above ? 6 : center }}
                     >
@@ -249,20 +251,19 @@ const Staff = memo(function Staff({
                         fontSize: Math.min(22, Math.max(15, size * 0.75)),
                       }}
                       className={cn(
-                        "absolute flex -translate-1/2 items-center justify-center rounded-full bg-[#151c1b] font-semibold tabular-nums leading-none",
-                        current && "bg-[#18201f]",
+                        "absolute flex -translate-1/2 items-center justify-center rounded-full bg-(--row) font-semibold tabular-nums leading-none",
                         current &&
                           cell.start < current.start &&
-                          "text-[#96a49f]",
-                        note.tie && "font-normal text-[#96a49f]",
+                          "text-muted-foreground",
+                        note.tie && "font-normal text-muted-foreground",
                         note.unreachable && "text-destructive",
                         active &&
                           !note.tie &&
                           !note.unreachable &&
-                          "z-10 bg-chord font-bold text-[#18201f]",
+                          "z-10 bg-primary font-bold text-primary-foreground",
                         cell === next &&
                           attacks(next).includes(note) &&
-                          "outline-[1.5px] outline-[#dce5df]",
+                          "outline-[1.5px] outline-foreground/85",
                       )}
                     >
                       {note.fret === "x" ? "×" : tabLabel(note)}
@@ -270,7 +271,7 @@ const Staff = memo(function Staff({
                   ))}
                   {cell.tab?.syllable && (
                     <span
-                      className="absolute bottom-1 -translate-x-1/2 whitespace-nowrap text-[#dce5df] text-sm leading-4 wide:text-base wide:leading-5"
+                      className="absolute bottom-1 -translate-x-1/2 whitespace-nowrap text-foreground/90 text-sm leading-4 wide:text-base wide:leading-5"
                       style={{ left: center }}
                     >
                       {cell.tab.syllable}
@@ -284,8 +285,8 @@ const Staff = memo(function Staff({
                 key={index}
                 aria-hidden
                 className={cn(
-                  "pointer-events-none absolute -translate-x-1/2 text-[#c4cfca] text-sm leading-4 tabular-nums",
-                  (label === "&" || label === "a") && "text-[#8d9c96]",
+                  "pointer-events-none absolute -translate-x-1/2 text-foreground/80 text-sm leading-4 tabular-nums",
+                  (label === "&" || label === "a") && "text-muted-foreground",
                   bar.cells.includes(current!) &&
                     count === index &&
                     "font-bold text-chord",
@@ -298,7 +299,7 @@ const Staff = memo(function Staff({
             {words.map(({ left, width, text }) => (
               <span
                 key={left}
-                className="pointer-events-none absolute bottom-1 truncate pl-1.5 text-[#dce5df] text-sm leading-4 wide:text-base wide:leading-5"
+                className="pointer-events-none absolute bottom-1 truncate pl-1.5 text-foreground/90 text-sm leading-4 wide:text-base wide:leading-5"
                 style={{ left, width }}
               >
                 {text}
@@ -331,8 +332,8 @@ const Handoff = memo(function Handoff({
   const lines = Math.max(1, Math.floor((height - HANDOFF_HEAD) / size.height));
   const chords = chordsOf(bars).slice(0, columns * lines);
   return (
-    <section className="min-h-0 flex-1 overflow-hidden rounded-[16px] border border-[#2a3632] border-dashed px-3 py-2.5">
-      <p className="text-[#b7c5be] text-xs">
+    <section className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-foreground/15 border-dashed px-3 py-2.5">
+      <p className="text-muted-foreground text-xs">
         {bars.length > 0 && `${t("next")} · `}
         <b className="font-semibold text-foreground">
           {bars.length > 0 ? name : t("final")}
@@ -348,12 +349,12 @@ const Handoff = memo(function Handoff({
             type="button"
             onClick={() => onSeek(cell.start)}
             style={{ height: size.height }}
-            className="flex min-w-0 flex-col justify-center rounded-lg pr-2 text-left outline-none hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-chord"
+            className="flex min-w-0 flex-col justify-center rounded-lg pr-2 text-left outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-chord"
           >
             <b className="font-semibold text-chord text-xl leading-6 wide:text-3xl wide:leading-9">
               {cell.chord}
             </b>
-            <span className="w-full truncate text-[#c4cfca] text-sm wide:text-base">
+            <span className="w-full truncate text-foreground/80 text-sm wide:text-base">
               {cell.words}
             </span>
           </button>
@@ -417,16 +418,16 @@ export const BreakdownView = memo(function BreakdownView({
         <b className="min-w-0 truncate font-semibold text-xl tracking-[-0.03em] @max-[500px]:text-[17px]">
           {title}
         </b>
-        <span className="shrink-0 text-[#b4c3be] text-[13px] @max-[500px]:text-xs">
+        <span className="shrink-0 text-muted-foreground text-[13px] @max-[500px]:text-xs">
           {barLabel}
         </span>
-        <span className="ml-auto min-w-0 truncate text-[#bfccc6] text-[13px] @max-[500px]:text-xs">
+        <span className="ml-auto min-w-0 truncate text-muted-foreground text-[13px] @max-[500px]:text-xs">
           {pattern}
         </span>
       </div>
 
       {warning && (
-        <p className="mb-2 shrink-0 rounded-md bg-destructive/10 px-2 py-1 text-destructive text-xs">
+        <p className="mb-2 shrink-0 rounded-xl bg-destructive/10 px-3 py-1 text-destructive text-xs">
           {warning}
         </p>
       )}

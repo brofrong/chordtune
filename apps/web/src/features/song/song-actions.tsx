@@ -17,9 +17,9 @@ import type { useSongActions } from "./use-song-actions";
 type Actions = ReturnType<typeof useSongActions>;
 
 const pill =
-  "relative inline-flex h-9 items-center gap-1.5 rounded-full border px-3 font-semibold text-sm transition-colors disabled:opacity-50";
+  "relative inline-flex h-9 items-center gap-1.5 rounded-full px-3 font-medium text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50";
 
-/** Views, then like / save / played buttons with a little celebration on each. */
+/** Like / save / played buttons with a little celebration on each, then the views. */
 export function SongActions({ actions }: { actions: Actions }) {
   const t = useTranslations("song");
   const toast = useToast();
@@ -29,16 +29,7 @@ export function SongActions({ actions }: { actions: Actions }) {
   const { stats, me, pending, online } = actions;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span
-        className="inline-flex items-center gap-1.5 pr-1 text-muted-foreground text-sm tabular-nums"
-        title={t("views")}
-      >
-        <Eye className="size-4" />
-        {formatCount(stats.views)}
-      </span>
-      <span className="h-5 w-px bg-border" />
-
+    <div className="flex flex-wrap items-center gap-1.5">
       <motion.button
         type="button"
         whileTap={{ scale: 0.92 }}
@@ -55,8 +46,8 @@ export function SongActions({ actions }: { actions: Actions }) {
         className={cn(
           pill,
           me.liked
-            ? "border-like/40 bg-like/15 text-like"
-            : "border-border bg-surface text-foreground/80 hover:bg-surface-2",
+            ? "bg-like/15 text-like"
+            : "bg-surface-2 hover:bg-foreground/15",
         )}
       >
         <motion.span
@@ -92,8 +83,8 @@ export function SongActions({ actions }: { actions: Actions }) {
         className={cn(
           pill,
           me.saved
-            ? "border-saved/40 bg-saved/15 text-saved"
-            : "border-border bg-surface text-foreground/80 hover:bg-surface-2",
+            ? "bg-saved/15 text-saved"
+            : "bg-surface-2 hover:bg-foreground/15",
         )}
       >
         <span className="relative flex">
@@ -145,17 +136,14 @@ export function SongActions({ actions }: { actions: Actions }) {
           setPlayBurst((n) => n + 1);
           await actions.addPlayed();
         }}
-        className={cn(
-          pill,
-          "border-primary/35 bg-primary/10 text-foreground hover:bg-primary/15",
-        )}
+        className={cn(pill, "bg-surface-2 hover:bg-foreground/15")}
       >
         <motion.span
           key={playBurst}
           initial={false}
           animate={playBurst ? { rotate: [0, -18, 12, 0] } : undefined}
           transition={{ duration: 0.5 }}
-          className="flex text-primary"
+          className="flex text-chord"
         >
           <Guitar className="size-4" />
         </motion.span>
@@ -165,7 +153,7 @@ export function SongActions({ actions }: { actions: Actions }) {
             <motion.span
               key={playBurst}
               aria-hidden
-              className="pointer-events-none absolute -top-1 right-2 font-extrabold text-primary text-xs"
+              className="pointer-events-none absolute -top-1 right-2 font-extrabold text-chord text-xs"
               initial={{ y: 0, opacity: 0, scale: 0.8 }}
               animate={{ y: -26, opacity: [0, 1, 0], scale: [0.8, 1.2, 1] }}
               transition={{ duration: 0.8 }}
@@ -175,6 +163,15 @@ export function SongActions({ actions }: { actions: Actions }) {
           )}
         </AnimatePresence>
       </motion.button>
+
+      <span
+        className="inline-flex h-9 items-center gap-1.5 px-1.5 text-muted-foreground text-sm tabular-nums"
+        title={t("views")}
+      >
+        <Eye aria-hidden className="size-4" />
+        <span className="sr-only">{t("views")}</span>
+        {formatCount(stats.views)}
+      </span>
     </div>
   );
 }

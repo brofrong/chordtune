@@ -22,6 +22,7 @@ import { markMailFailed } from "../mail/failures";
 import { otpMessage, pickLocale } from "../mail/otp-message";
 import type { AuthConfig } from "./config";
 import { isRecentSignIn, REAUTH_REQUIRED } from "./delete-account";
+import { paletteSchema } from "./palette";
 import { passkeyChallengeHeader } from "./passkey-challenge-header";
 import { isPlaceholderEmail } from "./placeholder-email";
 import {
@@ -110,6 +111,14 @@ export function createAuth({
       },
     },
     user: {
+      additionalFields: {
+        // The colour scheme, so it follows the account to every device; null until chosen.
+        palette: {
+          type: "string",
+          required: false,
+          validator: { input: paletteSchema },
+        },
+      },
       deleteUser: { enabled: true },
     },
     hooks: {

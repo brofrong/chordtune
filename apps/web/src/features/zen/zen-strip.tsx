@@ -61,7 +61,7 @@ export const ZenStrip = memo(function ZenStrip({
       aria-label={t("stripLabel", { chords: spoken })}
       aria-describedby={shapesHintId}
       onClick={() => setShapes((open) => !open)}
-      className="relative z-20 mx-4 flex flex-col items-center gap-2 rounded-2xl bg-surface/85 px-3 py-2 backdrop-blur-xl"
+      className="relative z-20 mx-4 flex flex-col items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2"
     >
       <span className="flex flex-wrap justify-center gap-2">
         {strip.chords.map((chord, index) => (
@@ -69,7 +69,7 @@ export const ZenStrip = memo(function ZenStrip({
             key={chord}
             className={cn(
               "rounded-lg px-2 py-0.5 font-bold text-2xl text-chord transition-colors duration-150",
-              index === strip.current && "bg-chord text-background shadow-glow",
+              index === strip.current && "bg-primary text-primary-foreground",
               index === strip.next && "ring-2 ring-chord",
             )}
           >

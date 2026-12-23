@@ -17,16 +17,19 @@ import { useAuthSheet } from "@/features/auth/auth-sheet";
 import { takeOAuthError } from "@/features/auth/oauth-error";
 import { isPlaceholderEmail } from "@/features/auth/placeholder-email";
 import { useSession } from "@/features/auth/use-session";
+import { cn } from "@/lib/utils";
 
 import { DeleteAccountSection } from "./delete-account-section";
 import { EmailSection } from "./email-section";
 import { PasskeysSection } from "./passkeys-section";
 import { ProvidersSection } from "./providers-section";
+import { CARD, ProfilePage } from "./section";
 import {
   type SecurityFailure,
   SecurityReportProvider,
 } from "./security-report";
 import { SessionsSection } from "./sessions-section";
+import { SignedOut } from "./signed-out";
 
 export function SecurityView() {
   const t = useTranslations("security");
@@ -74,20 +77,26 @@ export function SecurityView() {
   );
 
   if (!user) {
-    return null;
+    return session.isPending ? null : <SignedOut title={t("title")} />;
   }
   const needsReauth =
     (staleSession !== null && staleSession === sessionId) ||
     [accounts.error, passkeys.error, sessions.error].some(isReauthError);
   if (needsReauth) {
     return (
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-6">
-        <h1 className="font-display font-semibold text-xl">{t("title")}</h1>
-        <div className="flex flex-col items-start gap-3 rounded-xl border border-border p-4">
+      <ProfilePage title={t("title")}>
+        <div
+          className={cn(
+            CARD,
+            "flex max-w-xl flex-col items-start gap-4 p-4 md:p-6",
+          )}
+        >
           <p>{t("reauthManage")}</p>
-          <Button onClick={() => openAuth()}>{tAuth("signIn")}</Button>
+          <Button size="lg" onClick={() => openAuth()}>
+            {tAuth("signIn")}
+          </Button>
         </div>
-      </div>
+      </ProfilePage>
     );
   }
   if (accounts.isError || passkeys.isError) {
@@ -117,20 +126,25 @@ export function SecurityView() {
 
   return (
     <SecurityReportProvider value={report}>
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-6">
-        <h1 className="font-display font-semibold text-xl">{t("title")}</h1>
-        <EmailSection email={hasEmail ? user.email : null} />
-        <ProvidersSection
-          linked={providers.map((account) => ({
-            id: account.id,
-            providerId: account.providerId,
-          }))}
-          canRemove={canRemove}
-        />
-        <PasskeysSection passkeys={passkeys.data} canRemove={canRemove} />
-        <SessionsSection />
-        <DeleteAccountSection />
-      </div>
+      <ProfilePage title={t("title")}>
+        <div className="grid gap-8 lg:grid-cols-2 lg:gap-x-6">
+          <div className="flex min-w-0 flex-col gap-8">
+            <EmailSection email={hasEmail ? user.email : null} />
+            <ProvidersSection
+              linked={providers.map((account) => ({
+                id: account.id,
+                providerId: account.providerId,
+              }))}
+              canRemove={canRemove}
+            />
+            <PasskeysSection passkeys={passkeys.data} canRemove={canRemove} />
+          </div>
+          <div className="flex min-w-0 flex-col gap-8">
+            <SessionsSection />
+            <DeleteAccountSection />
+          </div>
+        </div>
+      </ProfilePage>
     </SecurityReportProvider>
   );
 }

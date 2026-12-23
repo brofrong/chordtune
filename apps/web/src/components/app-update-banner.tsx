@@ -24,29 +24,33 @@ export function AppUpdateBanner() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 12 }}
           transition={spring.pop}
-          className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-border bg-popover/95 p-3 shadow-lg backdrop-blur-xl md:bottom-6"
+          className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md flex-wrap items-center gap-x-2 gap-y-3 rounded-2xl border border-border bg-popover p-3 shadow-lg md:bottom-6"
         >
-          <RefreshCw className="size-4 shrink-0 text-primary" />
-          <span className="flex-1 font-medium text-sm">
+          <span className="flex min-w-48 flex-1 items-center gap-3 font-medium text-sm">
+            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-tile-1 text-on-pastel">
+              <RefreshCw className="size-5" />
+            </span>
             {state === "ready" ? t("ready") : t("nativeTitle")}
           </span>
-          <Button variant="ghost" size="sm" onClick={dismiss}>
-            {t("later")}
-          </Button>
-          {state === "ready" ? (
-            <Button size="sm" onClick={restart}>
-              {t("restart")}
+          <span className="ml-auto flex gap-1">
+            <Button variant="ghost" size="sm" onClick={dismiss}>
+              {t("later")}
             </Button>
-          ) : (
-            // A plain link: Capacitor opens other hosts in the system browser.
-            <a
-              href={RELEASES_URL}
-              onClick={dismiss}
-              className={buttonVariants({ size: "sm" })}
-            >
-              {t("download")}
-            </a>
-          )}
+            {state === "ready" ? (
+              <Button size="sm" onClick={restart}>
+                {t("restart")}
+              </Button>
+            ) : (
+              // A plain link: Capacitor opens other hosts in the system browser.
+              <a
+                href={RELEASES_URL}
+                onClick={dismiss}
+                className={buttonVariants({ size: "sm" })}
+              >
+                {t("download")}
+              </a>
+            )}
+          </span>
         </motion.div>
       )}
     </AnimatePresence>

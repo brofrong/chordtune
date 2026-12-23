@@ -1,3 +1,4 @@
+import { initials } from "@/features/songs/cover";
 import { cn } from "@/lib/utils";
 
 export function Avatar({
@@ -16,7 +17,7 @@ export function Avatar({
       <img
         src={image}
         alt=""
-        className={cn("rounded-full object-cover", className)}
+        className={cn("shrink-0 rounded-full object-cover", className)}
       />
     );
   }
@@ -24,11 +25,11 @@ export function Avatar({
     <span
       aria-hidden
       className={cn(
-        "flex items-center justify-center rounded-full bg-surface-2 font-semibold text-muted-foreground",
+        "flex shrink-0 items-center justify-center rounded-full bg-surface-2 font-semibold tracking-tight",
         className,
       )}
     >
-      {(name.trim()[0] ?? "?").toUpperCase()}
+      {initials(name) || "?"}
     </span>
   );
 }

@@ -21,8 +21,9 @@ export function MarkChip({
   switch (item.type) {
     case "chord": {
       const classes = cn(
-        "rounded px-0.5 font-semibold text-chord leading-5 transition-colors",
-        active && "bg-chord text-background",
+        "-ml-0.5 rounded-[5px] px-0.5 font-semibold text-chord leading-5 transition-colors",
+        // The ring gives the name some air without moving the words
+        active && "bg-chord text-background ring-2 ring-chord",
         onClick && "cursor-pointer hover:bg-chord/15",
         className,
       );

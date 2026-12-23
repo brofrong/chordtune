@@ -1,7 +1,7 @@
 "use client";
 
 import { MAX_TEMPO, MIN_TEMPO, parseAlphaTex } from "@chordtune/chord-sheet";
-import { Play, Square } from "lucide-react";
+import { ChevronDown, Play, Square } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 
@@ -127,11 +127,11 @@ export function TabEditorSheet({
     <Sheet open={source !== null} onOpenChange={(open) => !open && close()}>
       <SheetContent
         side="bottom"
-        className="mx-auto max-h-[90dvh] max-w-2xl overflow-y-auto rounded-t-xl"
+        className="mx-auto max-h-[90dvh] max-w-3xl overflow-y-auto"
       >
         {source !== null && (
-          <div className="flex flex-col gap-4 p-4 pt-0">
-            <SheetHeader className="px-0">
+          <div className="flex flex-col gap-5 p-4 pt-0 pb-[calc(1rem+env(safe-area-inset-bottom))] md:px-6">
+            <SheetHeader className="px-0 pb-0">
               <SheetTitle>{t("title")}</SheetTitle>
             </SheetHeader>
 
@@ -190,18 +190,18 @@ export function TabEditorSheet({
                 autoCorrect="off"
                 autoComplete="off"
                 wrap="off"
-                className="min-h-40 overflow-x-auto whitespace-pre font-mono text-sm leading-6"
+                className="min-h-36 resize-none overflow-x-auto whitespace-pre rounded-2xl bg-surface px-3.5 py-3 font-mono text-sm leading-6 dark:bg-surface"
               />
             </div>
 
             <TabStaff
               block={block}
               activeBeat={activeBeat}
-              className="rounded-md bg-muted/30 p-2"
+              className="rounded-2xl border border-border bg-background p-3"
             />
 
             {diagnostics.length > 0 && (
-              <ul className="flex flex-col gap-1 text-sm">
+              <ul className="flex flex-col gap-1 rounded-2xl bg-surface-2 px-3.5 py-2.5 text-sm">
                 {diagnostics.map((diagnostic) => (
                   <li
                     key={`${diagnostic.line}:${diagnostic.col}:${diagnostic.message}`}
@@ -220,14 +220,15 @@ export function TabEditorSheet({
               </ul>
             )}
 
-            <details className="text-sm">
-              <summary className="cursor-pointer text-muted-foreground">
+            <details className="rounded-2xl border border-border text-sm">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-2xl px-3.5 font-medium outline-none hover:bg-surface-2 focus-visible:ring-3 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                 {t("cheatsheet")}
+                <ChevronDown className="size-4 text-muted-foreground transition-transform in-open:rotate-180" />
               </summary>
-              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+              <dl className="flex flex-col gap-2.5 px-3.5 pt-1 pb-3.5 sm:grid sm:grid-cols-[auto_1fr] sm:items-baseline sm:gap-x-4 sm:gap-y-2">
                 {CHEATS.map(([code, key]) => (
-                  <div key={key} className="contents">
-                    <dt className="whitespace-pre-line font-mono text-xs">
+                  <div key={key} className="sm:contents">
+                    <dt className="whitespace-pre-line font-mono text-chord text-xs">
                       {code}
                     </dt>
                     <dd className="text-muted-foreground text-xs">
@@ -238,9 +239,11 @@ export function TabEditorSheet({
               </dl>
             </details>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 variant="outline"
+                size="lg"
+                className="w-full text-sm sm:w-auto"
                 disabled={playback.notes.length === 0}
                 onClick={() =>
                   previewing
@@ -251,10 +254,20 @@ export function TabEditorSheet({
                 {previewing ? <Square /> : <Play />}
                 {t("play")}
               </Button>
-              <Button variant="ghost" className="ml-auto" onClick={close}>
+              <Button
+                variant="secondary"
+                size="lg"
+                className="flex-1 text-sm sm:ml-auto sm:flex-none"
+                onClick={close}
+              >
                 {t("cancel")}
               </Button>
-              <Button disabled={errors.length > 0} onClick={save}>
+              <Button
+                size="lg"
+                className="flex-1 text-sm sm:flex-none"
+                disabled={errors.length > 0}
+                onClick={save}
+              >
                 {t("done")}
               </Button>
             </div>

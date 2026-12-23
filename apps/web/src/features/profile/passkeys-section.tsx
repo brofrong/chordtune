@@ -10,7 +10,7 @@ import { addPasskey } from "@/features/auth/passkeys";
 import { usePasskeySupport } from "@/features/auth/use-passkey-support";
 import { authClient } from "@/lib/auth-client";
 
-import { Section } from "./section";
+import { Row, Rows, Section } from "./section";
 import { useSecurityReport } from "./security-report";
 import { describeUserAgent } from "./user-agent";
 
@@ -34,46 +34,43 @@ export function PasskeysSection({
   return (
     <Section title={t("passkeys")}>
       {passkeys.length === 0 && (
-        <p className="text-muted-foreground text-sm">{t("noPasskeys")}</p>
+        <Rows>
+          <Row icon={<KeyRound />} title={t("noPasskeys")} />
+        </Rows>
       )}
-      <ul className="flex flex-col gap-2">
-        {passkeys.map((item) => (
-          <li
-            key={item.id}
-            className="flex items-center gap-3 rounded-xl border border-border p-3"
-          >
-            <KeyRound className="size-4 shrink-0" />
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate">
-                {item.name || t("passkeyDefaultName")}
-              </span>
-              <span className="text-muted-foreground text-xs">
-                {format.dateTime(new Date(item.createdAt), {
-                  dateStyle: "medium",
-                })}
-              </span>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={!canRemove}
-              title={canRemove ? undefined : t("lastMethodHint")}
-              onClick={async () => {
-                const result = await authClient.passkey.deletePasskey({
-                  id: item.id,
-                });
-                report(result.error);
-                await refresh();
-              }}
+      {passkeys.length > 0 && (
+        <Rows>
+          {passkeys.map((item) => (
+            <Row
+              key={item.id}
+              icon={<KeyRound />}
+              title={item.name || t("passkeyDefaultName")}
+              note={format.dateTime(new Date(item.createdAt), {
+                dateStyle: "medium",
+              })}
             >
-              {t("delete")}
-            </Button>
-          </li>
-        ))}
-      </ul>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={!canRemove}
+                title={canRemove ? undefined : t("lastMethodHint")}
+                onClick={async () => {
+                  const result = await authClient.passkey.deletePasskey({
+                    id: item.id,
+                  });
+                  report(result.error);
+                  await refresh();
+                }}
+              >
+                {t("delete")}
+              </Button>
+            </Row>
+          ))}
+        </Rows>
+      )}
       {supported && (
         <Button
-          variant="outline"
+          variant="secondary"
           className="self-start"
           onClick={async () => {
             const result = await addPasskey(

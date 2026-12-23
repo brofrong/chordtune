@@ -10,7 +10,7 @@ import { songSound } from "@/features/rhythm/playback";
 
 import en from "../../../messages/en.json";
 import ru from "../../../messages/ru.json";
-import { prepareScore, scoreAt } from "./breakdown";
+import { type PlayerView, prepareScore, scoreAt } from "./breakdown";
 import { BreakdownView } from "./breakdown-view";
 import { ChordsView } from "./chords-view";
 import { nextSpeed, PlayerControls } from "./player-controls";
@@ -210,9 +210,10 @@ describe("PlayerControls", () => {
 });
 
 describe("ZenMode opens on", () => {
-  const open = (source: string) =>
+  const open = (source: string, initialView?: PlayerView) =>
     render(
       <ZenMode
+        initialView={initialView}
         doc={doc(source)}
         rhythms={[pick, strum]}
         bpm={92}
@@ -237,6 +238,14 @@ describe("ZenMode opens on", () => {
     expect(text).toContain("Север · Am · 4/4");
     expect(text).toContain("Интро Такт 1 из 2 Перебор · 69 BPM");
     expect(html).toMatch(/aria-label="1, 5-я струна Открытая" aria-current/);
+  });
+
+  test("the view it was asked for", () => {
+    const pressed = (label: string) =>
+      new RegExp(`aria-pressed="true"[^>]*>(<svg.*?</svg>)?${label}`);
+    expect(open(INTRO, "chords")).toMatch(pressed("Аккорды"));
+    expect(open(INTRO, "text")).toMatch(pressed("Весь текст"));
+    expect(open(INTRO, "breakdown")).toMatch(pressed("Разбор"));
   });
 
   test("the whole text, as before, when it has only strumming", () => {

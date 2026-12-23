@@ -11,10 +11,15 @@
 
 @theme inline {
   --font-heading: var(--font-geist-sans);
-  --font-display: var(--font-display-family);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
-  --color-brand-2: var(--brand-2);
+  --color-tile-1: var(--tile-1);
+  --color-tile-2: var(--tile-2);
+  --color-tile-3: var(--tile-3);
+  --color-on-pastel: var(--on-pastel);
+  --color-neck: var(--neck);
+  --color-neck-string: var(--neck-string);
+  --color-sun: var(--sun);
   --color-chord: var(--chord);
   --color-like: var(--like);
   --color-saved: var(--saved);
@@ -64,158 +69,278 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * Colour schemes. Each one only lists its raw colours, for the light (--l-*) and the dark (--d-*)
+ * variant; the semantic tokens below pick from them. Put `data-palette` and `light` or `dark` on
+ * any element to show a scheme there, whatever the page uses.
+ */
+/* Plum and peach */
+:root,
+[data-palette="plum"] {
+  --p-accent: #ff996c;
+  --p-on-accent: #251a14;
+  --p-tile-1: #ffc3a3;
+  --p-tile-2: #b5d3c2;
+  --p-tile-3: #bcc8e4;
+  --l-bg: #faf3ea;
+  --l-surface: #fffaf4;
+  --l-surface-2: #f4e6d9;
+  --l-line: #ecdccd;
+  --l-ink: #2f2933;
+  --l-muted: #70666f;
+  --l-neck: #ecd6c2;
+  --l-string: #8d705a;
+  --l-chord: #ad441d;
+  --l-sun: #f7b75e;
+  --d-bg: #211c27;
+  --d-surface: #2b2532;
+  --d-surface-2: #3a3243;
+  --d-ink: #f8f2ee;
+  --d-muted: #b5a9b6;
+  --d-neck: #30293a;
+  --d-sun: #ffdb9a;
+}
+
+/* Dusk and honey */
+[data-palette="dusk"] {
+  --p-accent: #f7ca72;
+  --p-on-accent: #2a2010;
+  --p-tile-1: #f8dba0;
+  --p-tile-2: #b4cdea;
+  --p-tile-3: #f0bfae;
+  --l-bg: #eff3f8;
+  --l-surface: #fbfcfe;
+  --l-surface-2: #dfe7f1;
+  --l-line: #d3dde9;
+  --l-ink: #1f2a3c;
+  --l-muted: #5c687a;
+  --l-neck: #d5dfec;
+  --l-string: #7688a0;
+  --l-chord: #855300;
+  --l-sun: #efb040;
+  --d-bg: #1a2231;
+  --d-surface: #232c3d;
+  --d-surface-2: #303b50;
+  --d-ink: #f4f3f0;
+  --d-muted: #a7b1c2;
+  --d-neck: #273145;
+  --d-sun: #ffe3a6;
+}
+
+/* Lavender */
+[data-palette="lavender"] {
+  --p-accent: #c5b4f8;
+  --p-on-accent: #231c3c;
+  --p-tile-1: #d3c6fa;
+  --p-tile-2: #f5c4d6;
+  --p-tile-3: #b9dbe6;
+  --l-bg: #f6f3fc;
+  --l-surface: #fefdff;
+  --l-surface-2: #e9e3f6;
+  --l-line: #ddd5ee;
+  --l-ink: #2b2640;
+  --l-muted: #6a6380;
+  --l-neck: #ded5f0;
+  --l-string: #8579a6;
+  --l-chord: #6446b4;
+  --l-sun: #a98cf0;
+  --d-bg: #232136;
+  --d-surface: #2d2b43;
+  --d-surface-2: #3d3a58;
+  --d-ink: #f5f2fb;
+  --d-muted: #b2adc8;
+  --d-neck: #322f4a;
+  --d-sun: #f3e6ff;
+}
+
+/* Rose */
+[data-palette="rose"] {
+  --p-accent: #fb9fb3;
+  --p-on-accent: #33151e;
+  --p-tile-1: #fdc0cc;
+  --p-tile-2: #f7d6a8;
+  --p-tile-3: #c9c6ec;
+  --l-bg: #fdf2f2;
+  --l-surface: #fffbfa;
+  --l-surface-2: #f8e0e2;
+  --l-line: #efd3d6;
+  --l-ink: #3a242b;
+  --l-muted: #7b626a;
+  --l-neck: #f3d6d8;
+  --l-string: #a0757e;
+  --l-chord: #ae2f57;
+  --l-sun: #f58aa2;
+  --d-bg: #281c22;
+  --d-surface: #34262d;
+  --d-surface-2: #48353e;
+  --d-ink: #fbf1f1;
+  --d-muted: #c2aab1;
+  --d-neck: #3a2a32;
+  --d-sun: #ffd3c4;
+}
+
+/* Graphite and mint */
+[data-palette="mint"] {
+  --p-accent: #a0e3c8;
+  --p-on-accent: #10281f;
+  --p-tile-1: #b6ead4;
+  --p-tile-2: #f9cdb4;
+  --p-tile-3: #c9cdf0;
+  --l-bg: #f5f5f6;
+  --l-surface: #ffffff;
+  --l-surface-2: #e6e7e9;
+  --l-line: #dadbde;
+  --l-ink: #232327;
+  --l-muted: #65656c;
+  --l-neck: #dfe0e3;
+  --l-string: #85858e;
+  --l-chord: #17694c;
+  --l-sun: #4fbe95;
+  --d-bg: #1e1e21;
+  --d-surface: #28282c;
+  --d-surface-2: #37373c;
+  --d-ink: #f6f4f2;
+  --d-muted: #adabb0;
+  --d-neck: #2c2c31;
+  --d-sun: #d6f7e8;
+}
+
 :root {
-  /* Light theme «Песенник»: paper, ink and terracotta. */
-  --page-bg: #f6f1e7;
-  --background: #f6f1e7;
-  --foreground: #1f1a14;
-  --card: #fffdf8;
-  --card-foreground: #1f1a14;
-  --popover: #fffdf8;
-  --popover-foreground: #1f1a14;
-  --surface: #fffdf8;
-  --surface-2: #f1e9da;
-  --primary: #1f1a14;
-  --primary-foreground: #f6f1e7;
-  --brand-2: #c2410c;
-  --secondary: #efe7d8;
-  --secondary-foreground: #1f1a14;
-  --muted: #efe7d8;
-  --muted-foreground: #7a6f5e;
-  --accent: #efe7d8;
-  --accent-foreground: #1f1a14;
-  --destructive: #b91c1c;
-  --border: #e6dccb;
-  --input: #ddd1bc;
-  --ring: #c2410c80;
-  --chord: #c2410c;
-  --like: #c2410c;
-  --saved: #1f1a14;
-  --glow: 0 8px 20px rgb(31 26 20 / 0.25);
-  --noise-opacity: 0.28;
-  --noise-blend: multiply;
-  --font-display-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  --rhythm-1: #0369a1;
-  --rhythm-2: #b45309;
-  --rhythm-3: #047857;
-  --rhythm-4: #a21caf;
-  --rhythm-5: #be123c;
-  --rhythm-6: #6d28d9;
-  --rhythm-7: #4d7c0f;
-  --rhythm-8: #c2410c;
-  --chart-1: #c2410c;
-  --chart-2: #7a6f5e;
-  --chart-3: #1f1a14;
-  --chart-4: #b45309;
-  --chart-5: #047857;
   --radius: 0.875rem;
-  /* Artist cover gradients, the same in both themes. */
-  --cover-1-a: #6366f1;
-  --cover-1-b: #22d3ee;
-  --cover-2-a: #f43f5e;
-  --cover-2-b: #f59e0b;
-  --cover-3-a: #65a30d;
-  --cover-3-b: #06b6d4;
-  --cover-4-a: #8b5cf6;
-  --cover-4-b: #ec4899;
-  --cover-5-a: #0ea5e9;
-  --cover-5-b: #6366f1;
-  --cover-6-a: #f97316;
-  --cover-6-b: #e11d48;
-  --sidebar: #fffdf8;
-  --sidebar-foreground: #1f1a14;
-  --sidebar-primary: #1f1a14;
-  --sidebar-primary-foreground: #f6f1e7;
-  --sidebar-accent: #efe7d8;
-  --sidebar-accent-foreground: #1f1a14;
-  --sidebar-border: #e6dccb;
-  --sidebar-ring: #c2410c80;
-  /* hex, not oklch: motion interpolates the gauge colours and only understands hex/rgb */
-  --tune-in: #15803d;
-  --tune-near: #b45309;
-  --tune-off: #b91c1c;
+  /* Dark text that reads on every pastel: tiles and artist covers. */
+  --on-pastel: #2a2422;
+  /* Artist cover gradients, the same in every scheme. */
+  --cover-1-a: #ffc9a8;
+  --cover-1-b: #f39b8b;
+  --cover-2-a: #bcd8c8;
+  --cover-2-b: #86ab9f;
+  --cover-3-a: #f8dfa6;
+  --cover-3-b: #eeb27c;
+  --cover-4-a: #c5cfe6;
+  --cover-4-b: #94a6cb;
+  --cover-5-a: #ecc4cf;
+  --cover-5-b: #c792a8;
+  --cover-6-a: #d5cbe6;
+  --cover-6-b: #a698c9;
+}
+
+:root,
+.light {
+  --background: var(--l-bg);
+  --foreground: var(--l-ink);
+  --card: var(--l-surface);
+  --card-foreground: var(--l-ink);
+  --popover: var(--l-surface);
+  --popover-foreground: var(--l-ink);
+  --surface: var(--l-surface);
+  --surface-2: var(--l-surface-2);
+  --primary: var(--p-accent);
+  --primary-foreground: var(--p-on-accent);
+  --secondary: var(--l-surface-2);
+  --secondary-foreground: var(--l-ink);
+  --muted: var(--l-surface-2);
+  --muted-foreground: var(--l-muted);
+  --accent: var(--l-surface-2);
+  --accent-foreground: var(--l-ink);
+  --destructive: #b3302a;
+  --border: var(--l-line);
+  --input: color-mix(in oklab, var(--l-line), var(--l-ink) 14%);
+  --ring: color-mix(in oklab, var(--l-chord) 55%, transparent);
+  --chord: var(--l-chord);
+  --like: #b52f55;
+  --saved: #2f6f57;
+  --tile-1: var(--p-tile-1);
+  --tile-2: var(--p-tile-2);
+  --tile-3: var(--p-tile-3);
+  --neck: var(--l-neck);
+  --neck-string: var(--l-string);
+  --sun: var(--l-sun);
+  --glow: 0 8px 22px color-mix(in oklab, var(--p-accent) 22%, transparent);
+  --rhythm-1: #1d6a96;
+  --rhythm-2: #8f5c00;
+  --rhythm-3: #1f7356;
+  --rhythm-4: #93359f;
+  --rhythm-5: #b02c50;
+  --rhythm-6: #6446b4;
+  --rhythm-7: #4f7318;
+  --rhythm-8: #ad441d;
+  --chart-1: var(--l-chord);
+  --chart-2: var(--l-muted);
+  --chart-3: var(--rhythm-1);
+  --chart-4: var(--rhythm-2);
+  --chart-5: var(--rhythm-3);
+  --sidebar: var(--l-surface);
+  --sidebar-foreground: var(--l-ink);
+  --sidebar-primary: var(--p-accent);
+  --sidebar-primary-foreground: var(--p-on-accent);
+  --sidebar-accent: var(--l-surface-2);
+  --sidebar-accent-foreground: var(--l-ink);
+  --sidebar-border: var(--l-line);
+  --sidebar-ring: var(--ring);
+  --tune-in: #2a7750;
+  --tune-near: #8f5c00;
+  --tune-off: #b3302a;
 }
 
 .dark {
-  /* Dark theme «Неон тюнера»: indigo night, lime for actions, cyan chords. */
-  --page-bg: radial-gradient(120% 60% at 50% -10%, #1b2140 0%, #0b0d17 55%);
-  --background: #0b0d17;
-  --foreground: #e6e9ff;
-  --card: rgb(255 255 255 / 0.04);
-  --card-foreground: #e6e9ff;
-  --popover: #151935;
-  --popover-foreground: #e6e9ff;
-  --surface: rgb(255 255 255 / 0.04);
-  --surface-2: rgb(255 255 255 / 0.07);
-  --primary: #a3e635;
-  --primary-foreground: #0b0d17;
-  --brand-2: #6366f1;
-  --secondary: rgb(255 255 255 / 0.08);
-  --secondary-foreground: #e6e9ff;
-  --muted: rgb(255 255 255 / 0.06);
-  --muted-foreground: #8a90b8;
-  --accent: rgb(255 255 255 / 0.08);
-  --accent-foreground: #e6e9ff;
-  --destructive: #fb7185;
-  --border: rgb(255 255 255 / 0.08);
-  --input: rgb(255 255 255 / 0.12);
-  --ring: rgb(34 211 238 / 0.5);
-  --chord: #67e8f9;
-  --like: #fb7185;
-  --saved: #bef264;
-  --glow: 0 8px 22px rgb(163 230 53 / 0.3);
-  --noise-opacity: 0.16;
-  --noise-blend: overlay;
-  --font-display-family: var(--font-geist-sans);
-  --rhythm-1: #7dd3fc;
-  --rhythm-2: #fcd34d;
-  --rhythm-3: #6ee7b7;
-  --rhythm-4: #f0abfc;
-  --rhythm-5: #fda4af;
-  --rhythm-6: #c4b5fd;
-  --rhythm-7: #bef264;
-  --rhythm-8: #fdba74;
-  --chart-1: #a3e635;
-  --chart-2: #67e8f9;
-  --chart-3: #6366f1;
-  --chart-4: #fb7185;
-  --chart-5: #fbbf24;
-  --sidebar: #151935;
-  --sidebar-foreground: #e6e9ff;
-  --sidebar-primary: #a3e635;
-  --sidebar-primary-foreground: #0b0d17;
-  --sidebar-accent: rgb(255 255 255 / 0.08);
-  --sidebar-accent-foreground: #e6e9ff;
-  --sidebar-border: rgb(255 255 255 / 0.08);
-  --sidebar-ring: rgb(34 211 238 / 0.5);
-  --tune-in: #a3e635;
-  --tune-near: #fbbf24;
-  --tune-off: #fb7185;
+  --background: var(--d-bg);
+  --foreground: var(--d-ink);
+  --card: var(--d-surface);
+  --card-foreground: var(--d-ink);
+  --popover: var(--d-surface);
+  --popover-foreground: var(--d-ink);
+  --surface: var(--d-surface);
+  --surface-2: var(--d-surface-2);
+  --primary: var(--p-accent);
+  --primary-foreground: var(--p-on-accent);
+  --secondary: var(--d-surface-2);
+  --secondary-foreground: var(--d-ink);
+  --muted: var(--d-surface-2);
+  --muted-foreground: var(--d-muted);
+  --accent: var(--d-surface-2);
+  --accent-foreground: var(--d-ink);
+  --destructive: #ff9a94;
+  --border: rgb(255 255 255 / 0.09);
+  --input: rgb(255 255 255 / 0.16);
+  --ring: color-mix(in oklab, var(--p-accent) 55%, transparent);
+  --chord: var(--p-accent);
+  --like: #ff9fb0;
+  --saved: #b5d3c2;
+  --tile-1: var(--p-tile-1);
+  --tile-2: var(--p-tile-2);
+  --tile-3: var(--p-tile-3);
+  --neck: var(--d-neck);
+  --neck-string: #c9b9a4;
+  --sun: var(--d-sun);
+  --glow: 0 8px 22px color-mix(in oklab, var(--p-accent) 22%, transparent);
+  --rhythm-1: #8ecdf0;
+  --rhythm-2: #f8d58a;
+  --rhythm-3: #9ddcbf;
+  --rhythm-4: #e6b5ee;
+  --rhythm-5: #f9afb9;
+  --rhythm-6: #c9bcf7;
+  --rhythm-7: #c3dd96;
+  --rhythm-8: #fbc09a;
+  --chart-1: var(--p-accent);
+  --chart-2: var(--d-muted);
+  --chart-3: var(--rhythm-1);
+  --chart-4: var(--rhythm-2);
+  --chart-5: var(--rhythm-3);
+  --sidebar: var(--d-surface);
+  --sidebar-foreground: var(--d-ink);
+  --sidebar-primary: var(--p-accent);
+  --sidebar-primary-foreground: var(--p-on-accent);
+  --sidebar-accent: var(--d-surface-2);
+  --sidebar-accent-foreground: var(--d-ink);
+  --sidebar-border: rgb(255 255 255 / 0.09);
+  --sidebar-ring: var(--ring);
+  --tune-in: #a5ddb9;
+  --tune-near: #f8d58a;
+  --tune-off: #ff9f98;
 }
 
-/* The player keeps its own evening palette in both themes; use it together with `dark`. */
+/* The player stays in the evening whatever the theme; use it together with `dark`. */
 .zen-player {
-  --background: #111716;
-  --foreground: #f5f4ec;
-  --card: rgb(255 255 255 / 0.04);
-  --card-foreground: #f5f4ec;
-  --popover: #1d2524;
-  --popover-foreground: #f5f4ec;
-  --surface: rgb(255 255 255 / 0.05);
-  --surface-2: rgb(255 255 255 / 0.09);
-  --primary: #ff996c;
-  --primary-foreground: #211914;
-  --secondary: rgb(255 255 255 / 0.06);
-  --secondary-foreground: #f5f4ec;
-  --muted: rgb(255 255 255 / 0.06);
-  --muted-foreground: #9fadaa;
-  --accent: rgb(255 255 255 / 0.08);
-  --accent-foreground: #f5f4ec;
-  --border: rgb(255 255 255 / 0.1);
-  --input: rgb(255 255 255 / 0.14);
-  --ring: rgb(255 153 108 / 0.5);
-  --chord: #ff996c;
-  --glow: 0 8px 22px rgb(255 153 108 / 0.22);
   /* Resolved where it is used, against the player's own container. */
   --pad: clamp(16px, 4cqw, 32px);
   color-scheme: dark;
@@ -226,22 +351,8 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply text-foreground antialiased;
-    background: var(--page-bg);
-    background-color: var(--background);
-    background-attachment: fixed;
+    @apply bg-background text-foreground antialiased;
     -webkit-tap-highlight-color: transparent;
-  }
-  /* Film grain over the whole app, so flat surfaces feel less flat. */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: 100;
-    pointer-events: none;
-    opacity: var(--noise-opacity);
-    mix-blend-mode: var(--noise-blend);
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
   html {
     @apply font-sans;
@@ -251,7 +362,7 @@
 /* Rhythm key badges: one hue per key, tinted background and matching text and ring. */
 @layer components {
   .rhythm-chip {
-    color: var(--r);
+    color: color-mix(in oklab, var(--r), var(--foreground) 18%);
     background-color: color-mix(in oklab, var(--r) 18%, transparent);
     --tw-ring-color: color-mix(in oklab, var(--r) 45%, transparent);
   }

@@ -60,24 +60,27 @@ export function SongMetaCard({
     <button
       type="button"
       onClick={onOpen}
-      className="flex w-full items-center gap-3 rounded-2xl border border-border bg-surface p-2.5 text-left transition-colors hover:bg-surface-2"
+      className="flex w-full items-center gap-3 rounded-2xl border border-border bg-surface p-3 pr-4 text-left outline-none transition-colors hover:bg-surface-2 focus-visible:ring-3 focus-visible:ring-ring"
     >
       {empty ? (
-        <span className="flex size-11 items-center justify-center rounded-[13px] border border-border border-dashed text-muted-foreground">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-[14px] border border-input border-dashed text-lg text-muted-foreground">
           ?
         </span>
       ) : (
-        <ArtistCover artist={fields.artist || fields.title} />
+        <ArtistCover
+          artist={fields.artist || fields.title}
+          className="size-12 rounded-[14px]"
+        />
       )}
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-display font-semibold text-lg leading-tight">
+        <span className="block truncate font-semibold text-lg leading-tight tracking-tight">
           {fields.title.trim() || t("metaPlaceholder")}
         </span>
         <span className="block truncate text-muted-foreground text-sm">
           {details.length > 0 ? details.join(" · ") : t("metaHint")}
         </span>
       </span>
-      <ChevronRight className="size-4 text-muted-foreground" />
+      <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
     </button>
   );
 }
@@ -136,10 +139,10 @@ export function SongMetaSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="mx-auto max-h-[90dvh] max-w-2xl overflow-y-auto rounded-t-3xl"
+        className="mx-auto max-h-[90dvh] max-w-2xl overflow-y-auto"
       >
-        <div className="flex flex-col gap-4 p-4 pt-0">
-          <SheetHeader className="px-0">
+        <div className="flex flex-col gap-5 p-4 pt-0 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:px-6">
+          <SheetHeader className="px-0 pb-0">
             <SheetTitle>{t("metaTitle")}</SheetTitle>
           </SheetHeader>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -165,7 +168,7 @@ export function SongMetaSheet({
                   onChange({ tuning: songTuning(value).id })
                 }
               >
-                <SelectTrigger className="h-10 w-full">
+                <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -184,7 +187,7 @@ export function SongMetaSheet({
                 items={capoItems}
                 onValueChange={(value) => onCapoPick(Number(value) || null)}
               >
-                <SelectTrigger className="h-10 w-full">
+                <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -205,7 +208,6 @@ export function SongMetaSheet({
                 min={MIN_TEMPO}
                 max={MAX_TEMPO}
                 placeholder={String(DEFAULT_BPM)}
-                className="h-10"
                 value={fields.tempo ?? ""}
                 onChange={(event) =>
                   onChange({
@@ -222,14 +224,13 @@ export function SongMetaSheet({
                 id="song-key"
                 maxLength={8}
                 placeholder={t("keyPlaceholder")}
-                className="h-10"
                 value={fields.key}
                 onChange={(event) => onChange({ key: event.target.value })}
               />
             </div>
           </div>
           {pendingCapo && (
-            <div className="flex flex-col gap-2 rounded-2xl border border-chord/40 bg-chord/5 p-3 text-sm">
+            <div className="flex flex-col gap-2 rounded-2xl border border-chord/40 bg-surface-2 p-3.5 text-sm">
               <p>{t("recalcCapo", { fret: pendingCapo.to })}</p>
               {pendingCapo.unreachable > 0 && (
                 <p className="text-destructive text-xs">
@@ -263,6 +264,7 @@ export function SongMetaSheet({
               id="song-notes"
               maxLength={MAX_NOTES}
               placeholder={t("notesPlaceholder")}
+              className="min-h-24 resize-none rounded-2xl bg-surface px-3.5 py-2.5 dark:bg-surface"
               value={fields.notes}
               onChange={(event) => onChange({ notes: event.target.value })}
             />
@@ -279,7 +281,7 @@ export function SongMetaSheet({
                 })
               }
             >
-              <SelectTrigger className="h-10 w-full sm:w-56">
+              <SelectTrigger className="w-full sm:w-56">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

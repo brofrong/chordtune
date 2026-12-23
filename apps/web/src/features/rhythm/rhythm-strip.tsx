@@ -28,7 +28,7 @@ export function RhythmStrip({
           className={cn(
             "min-w-[1ch] text-center text-muted-foreground",
             rhythm.steps[index]?.accent && "font-bold text-foreground",
-            activeStep === index && "text-primary",
+            activeStep === index && "text-chord",
           )}
         >
           {symbol}

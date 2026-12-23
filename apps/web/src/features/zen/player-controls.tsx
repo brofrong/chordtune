@@ -33,7 +33,7 @@ export function clock(seconds: number) {
 }
 
 const ROUND =
-  "relative flex size-11 shrink-0 items-center justify-center rounded-full text-[#cbd5cf] outline-none transition-colors hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-chord disabled:opacity-35 [&_svg]:size-5";
+  "relative flex size-11 shrink-0 items-center justify-center rounded-full text-foreground/80 outline-none transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-chord disabled:opacity-35 [&_svg]:size-5";
 const ON = "bg-chord/10 text-chord";
 
 export function PlayerControls({
@@ -117,7 +117,7 @@ export function PlayerControls({
                 >
                   {label}
                 </span>
-                <span className="block h-[5px] shrink-0 overflow-hidden rounded-full bg-[#39413f]">
+                <span className="block h-[5px] shrink-0 overflow-hidden rounded-full bg-surface-2">
                   <span
                     className="block h-full rounded-full bg-chord"
                     style={{
@@ -200,7 +200,7 @@ export function PlayerControls({
             type="button"
             aria-label={t(playing ? "pause" : ready ? "start" : "resume")}
             onClick={onToggle}
-            className="flex size-[60px] items-center justify-center rounded-full bg-chord text-[#211914] outline-none focus-visible:ring-2 focus-visible:ring-foreground @max-[500px]:size-14 low:size-11 [&_svg]:size-6 [&_svg]:fill-current"
+            className="flex size-[60px] items-center justify-center rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-foreground @max-[500px]:size-14 low:size-11 [&_svg]:size-6 [&_svg]:fill-current"
           >
             {playing ? <Pause /> : <Play />}
           </button>

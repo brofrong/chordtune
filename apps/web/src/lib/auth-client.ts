@@ -1,6 +1,7 @@
 import { passkeyClient } from "@better-auth/passkey/client";
 import {
   emailOTPClient,
+  inferAdditionalFields,
   oneTimeTokenClient,
   usernameClient,
 } from "better-auth/client/plugins";
@@ -13,6 +14,9 @@ export const authClient = createAuthClient({
   baseURL: API_URL,
   plugins: [
     emailOTPClient(),
+    inferAdditionalFields({
+      user: { palette: { type: "string", required: false } },
+    }),
     usernameClient(),
     oneTimeTokenClient(),
     passkeyClient(),
