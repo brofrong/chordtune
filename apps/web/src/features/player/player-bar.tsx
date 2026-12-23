@@ -162,6 +162,7 @@ export function PlayerBar({
               {formatSpeed(speed)}
             </PopoverTrigger>
             <PopoverContent
+              aria-label={t("speed", { speed: formatSpeed(speed) })}
               side="top"
               sideOffset={12}
               className="w-auto rounded-full p-1"
@@ -181,6 +182,7 @@ export function PlayerBar({
               <Ellipsis className="size-5" />
             </PopoverTrigger>
             <PopoverContent
+              aria-label={t("more")}
               side="top"
               align="end"
               sideOffset={12}

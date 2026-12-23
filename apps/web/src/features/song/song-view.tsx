@@ -44,7 +44,7 @@ import { ownsSpaceKey } from "@/features/player/keys";
 import { MoreMenu, SongInfo, SongMenu } from "@/features/player/more-menu";
 import { NeckView } from "@/features/player/neck-view";
 import { PartMenu } from "@/features/player/part-menu";
-import { movedParts } from "@/features/player/parts";
+import { movedParts, shownPart } from "@/features/player/parts";
 import { usePlayAlong } from "@/features/player/play-along";
 import { PlayerBar } from "@/features/player/player-bar";
 import { ShapeRail } from "@/features/player/shape-rail";
@@ -140,10 +140,12 @@ export function SongView({
       : song;
   }, [simple, doc, arrangement, authorCapo, sound.tuning.strings]);
   const { rhythms } = written;
+  // What is on the screen: a part of the band, or the chords with their rhythm.
+  const partId = shownPart(arrangement.parts, settings.part);
   // A bass and keys play without a capo: over their part stand the chords that sound.
   const noCapo = arrangement.parts.some(
     ({ id, instrument }) =>
-      id === settings.part && (instrument === "bass" || instrument === "piano"),
+      id === partId && (instrument === "bass" || instrument === "piano"),
   );
   const capo = noCapo ? 0 : (settings.capo ?? written.capo);
   const { transpose } = settings;
@@ -182,11 +184,6 @@ export function SongView({
     [events, rhythms, bpm],
   );
 
-  // What is on the screen: a part of the band, or the chords with their rhythm.
-  const partId =
-    settings.part ??
-    (parts.find(({ instrument }) => instrument === "guitar") ?? parts[0])?.id ??
-    CHORDS_TRACK;
   const part = parts.find(({ id }) => id === partId) ?? null;
   const strum = useMemo(
     () => chordScore(events, rhythms, bpm, viewSound),
@@ -557,6 +554,7 @@ export function SongView({
                 score={score ?? strum}
                 tabs={shown === "tabs"}
                 covered={part !== null}
+                manyRhythms={rhythms.length > 1}
               />
               <div
                 ref={light}

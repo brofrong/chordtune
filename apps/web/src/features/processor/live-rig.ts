@@ -819,7 +819,11 @@ export function stopPhrase() {
 
 async function decode(file: File): Promise<AudioBuffer> {
   const { context } = await openGraph();
-  return context.decodeAudioData(await file.arrayBuffer());
+  try {
+    return await context.decodeAudioData(await file.arrayBuffer());
+  } finally {
+    sleepWhenIdle();
+  }
 }
 
 /** Five minutes are plenty to try a tone on. */

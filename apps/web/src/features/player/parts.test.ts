@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { SongPart } from "@chordtune/chord-sheet";
 
-import { movedParts } from "./parts";
+import { movedParts, shownPart } from "./parts";
 
 const guitar: SongPart = {
   id: "guitar-1",
@@ -60,5 +60,19 @@ describe("movedParts", () => {
     });
     expect(moved[0]?.source).toContain("5.3");
     expect(moved[1]).toBe(drums);
+  });
+});
+
+describe("the part on the screen", () => {
+  test("is the chosen one, or the guitar when there is none", () => {
+    expect(shownPart([bass, guitar], "bass")).toBe("bass");
+    expect(shownPart([bass, guitar], "chords")).toBe("chords");
+    expect(shownPart([bass, guitar], null)).toBe("guitar-1");
+    expect(shownPart([], null)).toBe("chords");
+  });
+
+  test("is the guitar when the chosen one was deleted", () => {
+    expect(shownPart([bass, guitar], "guitar-7")).toBe("guitar-1");
+    expect(shownPart([], "guitar-7")).toBe("chords");
   });
 });

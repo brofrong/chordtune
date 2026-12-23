@@ -128,6 +128,7 @@ export function PartMenu({
         <ChevronDown aria-hidden className="size-4 shrink-0 opacity-60" />
       </PopoverTrigger>
       <PopoverContent
+        aria-label={t("part", { name: current.name })}
         side="top"
         align="start"
         sideOffset={12}

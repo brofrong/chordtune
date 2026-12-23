@@ -37,6 +37,7 @@ export const SheetView = memo(function SheetView({
   score,
   tabs,
   covered,
+  manyRhythms,
 }: {
   player: SongPlayer;
   sheet: Sheet;
@@ -45,6 +46,8 @@ export const SheetView = memo(function SheetView({
   tabs: boolean;
   /** A chosen part stands in for the author's own tabs. */
   covered: boolean;
+  /** With several rhythms a section says which one it takes. */
+  manyRhythms: boolean;
 }) {
   return (
     <div
@@ -60,6 +63,7 @@ export const SheetView = memo(function SheetView({
           score={tabs ? score : null}
           tabs={tabs}
           covered={covered}
+          manyRhythms={manyRhythms}
         />
       ))}
     </div>
@@ -72,23 +76,34 @@ function SectionView({
   score,
   tabs,
   covered,
+  manyRhythms,
 }: {
   player: SongPlayer;
   block: Block;
   score: Score | null;
   tabs: boolean;
   covered: boolean;
+  manyRhythms: boolean;
 }) {
+  const t = useTranslations("song");
   return (
     <section data-section={block.section} className="flex flex-col">
       {block.label !== null && (
         <h2
           className={cn(
-            "mb-[0.7em] font-medium text-[0.8em] text-muted-foreground tracking-[-0.01em]",
+            "mb-[0.7em] flex items-baseline gap-[0.8em] font-medium text-[0.8em] text-muted-foreground tracking-[-0.01em]",
             !tabs && block.rows[0]?.kind === "bars" && "mb-[1.1em]",
           )}
         >
           <SectionName player={player} block={block} />
+          {manyRhythms && block.rhythm && (
+            <span className="font-semibold">{block.rhythm}</span>
+          )}
+          {block.tempo && (
+            <span className="shrink-0 tabular-nums">
+              {t("bpm", { bpm: block.tempo })}
+            </span>
+          )}
         </h2>
       )}
       <div

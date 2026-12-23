@@ -1,3 +1,4 @@
+import { CHORDS_TRACK } from "@chordtune/audio";
 import {
   parsePart,
   partNotation,
@@ -22,6 +23,19 @@ const movePitches = (block: TabBlock, semitones: number): TabBlock => ({
     })),
   })),
 });
+
+/** The part on the screen; one chosen before may have been deleted by the author since. */
+export function shownPart(
+  parts: readonly Pick<SongPart, "id" | "instrument">[],
+  chosen: string | null,
+): string {
+  if (chosen === CHORDS_TRACK || parts.some(({ id }) => id === chosen)) {
+    return chosen ?? CHORDS_TRACK;
+  }
+  const first =
+    parts.find(({ instrument }) => instrument === "guitar") ?? parts[0];
+  return first?.id ?? CHORDS_TRACK;
+}
 
 /**
  * The band after the listener moved the capo or the key. A guitar that shares the author's capo
