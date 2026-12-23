@@ -32,6 +32,23 @@ let loaded = false;
 let saving: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
+function save() {
+  clearTimeout(saving);
+  saving = undefined;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(toneNow(history)));
+  } catch {
+    // Private mode: the tone lasts until the page is closed.
+  }
+}
+
+if (typeof window !== "undefined") {
+  // Closed right after the last turn of a knob.
+  window.addEventListener("pagehide", () => {
+    if (saving !== undefined) save();
+  });
+}
+
 function publish(next: ToneHistory) {
   if (next === history) return;
   const rigBefore = toneNow(history).rig;
@@ -40,13 +57,7 @@ function publish(next: ToneHistory) {
   if (tone.rig !== rigBefore) playThrough(tone.rig);
   for (const listener of listeners) listener();
   clearTimeout(saving);
-  saving = setTimeout(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(tone));
-    } catch {
-      // Private mode: the tone lasts until the page is closed.
-    }
-  }, SAVE_AFTER_MS);
+  saving = setTimeout(save, SAVE_AFTER_MS);
 }
 
 export function readTone(value: unknown): Tone | null {

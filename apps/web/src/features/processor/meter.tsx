@@ -79,7 +79,8 @@ export function LevelBar({
   useLevels((frame) => {
     const node = bar.current;
     if (!node) return;
-    node.style.transform = `scaleY(${frame[side].toFixed(3)})`;
+    // The same property as in the class: a `transform` would be multiplied by it.
+    node.style.scale = `1 ${frame[side].toFixed(3)}`;
     const hot = side === "input" ? frame.clipped : frame.levels.limiting > 3;
     node.dataset.hot = String(hot);
   });

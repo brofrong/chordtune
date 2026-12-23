@@ -121,6 +121,9 @@ export function wakeLiveRig() {
   const { volume, outputId } = gearNow();
   set({ volume, outputId });
   void refreshDevices();
+  void loadSound("cabinet").then((cabinet) => {
+    if (cabinet && !get().cabinet) set({ cabinet });
+  });
   void loadSound("recording").then((file) => {
     recording ??= file;
   });
@@ -182,7 +185,7 @@ async function buildGraph(): Promise<Graph> {
         mute("howl");
       }
     });
-    const cabinet = await loadSound("cabinet");
+    const cabinet = get().cabinet ?? (await loadSound("cabinet"));
     if (cabinet) node.setImpulse(toBuffer(context, cabinet));
     await resumed;
     graph = { context, node, guitar, phrases, volume };
@@ -840,6 +843,7 @@ export async function openCabinet(file: File): Promise<string> {
     samples: new Float32Array(audio.getChannelData(0)),
   };
   graph?.node.setImpulse(audio);
+  set({ cabinet: sound });
   void storeSound("cabinet", sound);
   return sound.name;
 }

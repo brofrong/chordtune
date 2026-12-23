@@ -172,10 +172,14 @@ export function DeviceSelect({
 function Sockets({ channels, channel }: { channels: number; channel: number }) {
   const t = useTranslations("processor");
   const bars = useRef<(HTMLSpanElement | null)[]>([]);
+  const shown = useRef<number[]>([]);
   useLevels(() => {
-    readSockets().forEach((db, i) => {
+    readSockets().forEach((peak, i) => {
+      // Up at once, down softly, or a plucked string would only flash.
+      const db = Math.max(peak, (shown.current[i] ?? -54) - 0.6, -54);
+      shown.current[i] = db;
       const bar = bars.current[i];
-      if (bar) bar.style.transform = `scaleX(${Math.max(0, 1 + db / 54)})`;
+      if (bar) bar.style.scale = `${Math.max(0, 1 + db / 54)} 1`;
     });
   });
   return (

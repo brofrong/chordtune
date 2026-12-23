@@ -109,12 +109,12 @@ export function ProcessorScreen() {
               <span className="sr-only">{t("chooseTone")}</span>
             </span>
           </button>
-          <p className="mt-1.5 flex min-h-5 flex-wrap items-center gap-x-2 text-muted-foreground text-sm">
+          <p className="mt-1.5 flex min-h-5 items-center md:flex-wrap gap-x-2 text-muted-foreground text-sm">
             {song && (
               <button
                 type="button"
                 onClick={() => setPicking(true)}
-                className="flex items-center gap-1.5 font-medium text-chord outline-none hover:underline focus-visible:underline"
+                className="flex min-w-0 shrink-0 items-center gap-1.5 font-medium text-chord outline-none hover:underline focus-visible:underline"
               >
                 <Music2 className="size-4" />
                 {song.title}
@@ -132,7 +132,7 @@ export function ProcessorScreen() {
                 </button>
               </>
             ) : (
-              about && <span>{about}</span>
+              about && <span className="max-md:truncate">{about}</span>
             )}
           </p>
         </div>

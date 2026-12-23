@@ -14,11 +14,15 @@ import { useLiveState } from "./use-live";
 
 const QUIET_DB = -46;
 const QUIET_FOR_MS = 7000;
+/** One stray hit is only a red meter; a line of text moves the page and waits for a second one. */
+const CLIPS_WITHIN_MS = 10_000;
+const CLIP_SHOWN_MS = 8000;
 
 /** Is the guitar too loud for the interface, or not heard at all since it was switched on. */
 function useSignal(on: boolean): "clip" | "quiet" | null {
   const [signal, setSignal] = useState<"clip" | "quiet" | null>(null);
   const heard = useRef<{ since: number; ever: boolean } | null>(null);
+  const clip = useRef({ on: false, last: -Infinity, shownUntil: 0 });
   useLevels(({ clipped, levels }) => {
     if (!on) {
       heard.current = null;
@@ -28,11 +32,20 @@ function useSignal(on: boolean): "clip" | "quiet" | null {
     const now = performance.now();
     heard.current ??= { since: now, ever: false };
     if (toDb(levels.input) > QUIET_DB) heard.current.ever = true;
-    const next = clipped
-      ? "clip"
-      : !heard.current.ever && now - heard.current.since > QUIET_FOR_MS
-        ? "quiet"
-        : null;
+    const seen = clip.current;
+    if (clipped && !seen.on) {
+      if (now - seen.last < CLIPS_WITHIN_MS) {
+        seen.shownUntil = now + CLIP_SHOWN_MS;
+      }
+      seen.last = now;
+    }
+    seen.on = clipped;
+    const next =
+      now < seen.shownUntil
+        ? "clip"
+        : !heard.current.ever && now - heard.current.since > QUIET_FOR_MS
+          ? "quiet"
+          : null;
     if (next !== signal) setSignal(next);
   });
   return signal;

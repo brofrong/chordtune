@@ -1,13 +1,14 @@
-/**
- * What the rest of the site may know about the live guitar without loading the engine. The graph
- * itself is in `live-rig.ts` and outlives any page.
- */
 import type {
   LiveDevice,
   LiveInputErrorCode,
   LiveLatency,
 } from "@chordtune/audio/browser";
 
+/**
+ * What the rest of the site may know about the live guitar without loading the engine. The graph
+ * itself is in `live-rig.ts` and outlives any page.
+ */
+import type { SoundFile } from "./file-store";
 import type { InputGear } from "./gear";
 import type { PhraseId } from "./phrases";
 
@@ -47,6 +48,8 @@ export type LiveState = {
   phraseLoading: boolean;
   calibrating: CalibrationStep | null;
   calibrated: CalibrationResult | null;
+  /** The player's own cabinet impulse. */
+  cabinet: SoundFile | null;
 };
 
 export type LiveStore = {
@@ -72,6 +75,7 @@ export const INITIAL_STATE: LiveState = {
   phraseLoading: false,
   calibrating: null,
   calibrated: null,
+  cabinet: null,
 };
 
 function createStore(): LiveStore {

@@ -3,6 +3,7 @@
 import type { FxSlot } from "@chordtune/audio";
 import { useDeferredValue, useMemo } from "react";
 
+import type { SoundFile } from "./file-store";
 import { frequencyResponse, hzPosition } from "./response";
 
 const WIDTH = 400;
@@ -12,11 +13,13 @@ const round = (value: number) => Math.round(value * 10) / 10;
 /** What the device does to the sound from bass on the left to treble on the right. */
 export function ResponseCurve({
   slot,
+  cabinet = null,
   top,
   bottom,
   className,
 }: {
   slot: FxSlot;
+  cabinet?: SoundFile | null;
   /** dB at the edges of the drawing. */
   top: number;
   bottom: number;
@@ -28,10 +31,10 @@ export function ResponseCurve({
       round(
         Math.min(1.05, Math.max(-0.05, (top - db) / (top - bottom))) * HEIGHT,
       );
-    return frequencyResponse(settled)
+    return frequencyResponse(settled, cabinet)
       .map(({ at, db }, i) => `${i ? "L" : "M"}${round(at * WIDTH)} ${y(db)}`)
       .join("");
-  }, [settled, top, bottom]);
+  }, [settled, cabinet, top, bottom]);
   const zero = (top / (top - bottom)) * HEIGHT;
   return (
     <svg

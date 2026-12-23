@@ -14,7 +14,7 @@ import {
 } from "@chordtune/audio";
 import { ChevronLeft, ChevronRight, FileAudio, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import { useToast } from "@/components/toast";
 import { cn } from "@/lib/utils";
@@ -27,9 +27,10 @@ import { openCabinet } from "./live-rig";
 import { ResponseCurve } from "./response-curve";
 import { SpeakerMic } from "./speaker-mic";
 import { toneActions } from "./tone-store";
+import { useLiveState } from "./use-live";
 
 const actionClass =
-  "data-move:max-[345px]:hidden grid size-10 place-items-center rounded-full outline-none transition-colors hover:bg-current/10 focus-visible:ring-3 focus-visible:ring-current/45 disabled:pointer-events-none disabled:opacity-25 [&_svg]:size-5";
+  "data-move:max-[345px]:hidden grid size-9 md:size-10 place-items-center rounded-full outline-none transition-colors hover:bg-current/10 focus-visible:ring-3 focus-visible:ring-current/45 disabled:pointer-events-none disabled:opacity-25 [&_svg]:size-5";
 
 /** The open device: its knobs at full size on its own colour. */
 export function DevicePanel({
@@ -62,7 +63,7 @@ export function DevicePanel({
       }
       className="rounded-[1.75rem] bg-(--a) p-4 pt-2 text-(--ink) transition-colors duration-200 md:p-6 md:pt-5"
     >
-      <header className="flex items-center gap-1">
+      <header className="flex items-center md:gap-1">
         <h2 className="min-w-0 flex-1 truncate font-semibold text-xl tracking-tight md:text-2xl">
           {name}
         </h2>
@@ -211,10 +212,23 @@ export function Choice({
 }) {
   const text = useDeviceText();
   const value = (slot.params as Record<string, FxParamValue>)[param.id];
+  const row = useRef<HTMLDivElement>(null);
+  // A phone shows a part of the row: the chosen one has to be in it.
+  useEffect(() => {
+    const chosen = row.current?.querySelector<HTMLElement>(
+      "[aria-pressed=true]",
+    );
+    if (!row.current || !chosen) return;
+    row.current.scrollLeft =
+      chosen.offsetLeft - (row.current.clientWidth - chosen.offsetWidth) / 2;
+  }, [value]);
   return (
     <fieldset className="-mx-4 min-w-0 md:mx-0">
       <legend className="sr-only">{text.param(param)}</legend>
-      <div className="flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] md:flex-wrap md:px-0">
+      <div
+        ref={row}
+        className="relative flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] md:flex-wrap md:px-0"
+      >
         {param.options.map((option) => (
           <button
             key={option.value}
@@ -351,6 +365,7 @@ function CabinetControls({ slot }: { slot: FxSlot<"cabinet"> }) {
   const t = useTranslations("processor");
   const toast = useToast();
   const { cab, mic } = slot.params;
+  const { cabinet } = useLiveState();
   const micParam = FX_MODULES.cabinet.params.mic;
   const hasSpeaker =
     cab !== "direct" && cab !== "user" && cab !== "acoustic-body";
@@ -358,26 +373,36 @@ function CabinetControls({ slot }: { slot: FxSlot<"cabinet"> }) {
     <>
       <Choices slot={slot} />
       {cab === "user" && (
-        <label className="flex h-11 w-fit cursor-pointer items-center gap-2 rounded-full bg-(--ink) px-5 font-semibold text-(--a) text-sm focus-within:ring-3 focus-within:ring-current/45">
-          <FileAudio className="size-4" />
-          {t("openImpulse")}
-          <input
-            type="file"
-            accept="audio/*,.wav"
-            className="sr-only"
-            onChange={(event) => {
-              const [file] = event.target.files ?? [];
-              event.target.value = "";
-              if (!file) return;
-              openCabinet(file).then(
-                (name) => toast(t("impulseOpened", { name })),
-                () => toast(t("badFile"), "error"),
-              );
-            }}
-          />
-        </label>
+        <div className="flex min-w-0 items-center gap-3">
+          <label className="flex shrink-0 h-11 w-fit cursor-pointer items-center gap-2 rounded-full bg-(--ink) px-5 font-semibold text-(--a) text-sm focus-within:ring-3 focus-within:ring-current/45">
+            <FileAudio className="size-4" />
+            {t("openImpulse")}
+            <input
+              type="file"
+              accept="audio/*,.wav"
+              className="sr-only"
+              onChange={(event) => {
+                const [file] = event.target.files ?? [];
+                event.target.value = "";
+                if (!file) return;
+                openCabinet(file).then(
+                  (name) => toast(t("impulseOpened", { name })),
+                  () => toast(t("badFile"), "error"),
+                );
+              }}
+            />
+          </label>
+          {cabinet && (
+            <span className="min-w-0 truncate text-sm">{cabinet.name}</span>
+          )}
+        </div>
       )}
-      <div className="grid gap-5 md:grid-cols-[auto_1fr] md:items-center md:gap-8">
+      <div
+        className={cn(
+          "grid gap-5 md:items-center md:gap-8",
+          hasSpeaker && "md:grid-cols-[auto_1fr]",
+        )}
+      >
         {hasSpeaker && (
           <SpeakerMic
             value={mic}
@@ -388,6 +413,7 @@ function CabinetControls({ slot }: { slot: FxSlot<"cabinet"> }) {
         <div className="flex min-w-0 flex-col gap-4">
           <ResponseCurve
             slot={slot}
+            cabinet={cabinet}
             top={14}
             bottom={-34}
             className="h-16 w-full rounded-2xl bg-current/8"
