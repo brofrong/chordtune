@@ -16,7 +16,8 @@ import { cn } from "@/lib/utils";
 
 import { DraftPreview } from "./draft-preview";
 import { faultText } from "./fault";
-import { fileKind, importFile, type LocalImport, NoNotes } from "./import-file";
+import { fileKind, importFile, type LocalImport } from "./import-file";
+import { NoNotes } from "./midi";
 import { Progress } from "./progress";
 import { RecentList } from "./recent-list";
 import { TranscriptionView } from "./transcription-view";

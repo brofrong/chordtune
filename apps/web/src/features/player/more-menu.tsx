@@ -15,6 +15,7 @@ import { useTranslations } from "next-intl";
 import { useToast } from "@/components/toast";
 import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
+import { ExportSong } from "@/features/import/export-song";
 import { profileHref } from "@/features/profile/links";
 import { isCapacitor } from "@/features/song/links";
 import type { SongActionsState } from "@/features/song/use-song-actions";
@@ -208,6 +209,8 @@ export function SongMenu({
         </Action>
       </div>
       <Rule />
+      {/* The app's web view has nowhere to download to. */}
+      {!isCapacitor && <ExportSong arrangement={arrangement} />}
       <div className="flex items-center gap-1 px-1 pt-1 text-muted-foreground text-xs">
         <span className="min-w-0 flex-1 truncate px-2">
           {author?.username ? (

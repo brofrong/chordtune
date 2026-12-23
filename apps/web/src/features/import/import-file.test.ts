@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
+import { songMidi } from "@chordtune/audio";
 import {
   type DraftedSong,
   parse,
   parsePart,
   partBeats,
+  songTuning,
   timeline,
 } from "@chordtune/chord-sheet";
 import * as alphaTab from "@coderline/alphatab/core";
@@ -223,6 +225,37 @@ describe("a MIDI file", () => {
   test("without notes is an error", async () => {
     await expect(importFile(midiFile([]))).rejects.toThrow();
   });
+});
+
+test("a song saved as MIDI reads back with the same bars and notes", async () => {
+  const { song } = await importFile(guitarPro(BAND));
+  const bytes = songMidi(
+    {
+      doc: parse(song.content).doc,
+      rhythms: song.rhythms,
+      parts: song.parts,
+      bpm: song.tempo,
+      sound: { capo: song.capo, tuning: songTuning(song.tuning), voicings: {} },
+    },
+    { title: "Band - Song", chords: "Chords" },
+  );
+  const { song: again } = await importFile(
+    new File([bytes], "Band - Song.mid"),
+  );
+  expect(checkedBars(again)).toBe(checkedBars(song));
+  expect(again).toMatchObject({ title: "Song", artist: "Band", tempo: 100 });
+  // The chorus is faster, and still is.
+  expect(again.content).toContain("[Chorus] 140bpm");
+  const hits = ({ parts }: DraftedSong, instrument: string) =>
+    parts
+      .filter((part) => part.instrument === instrument)
+      .flatMap((part) => parsePart(part).block.bars)
+      .flatMap((bar) => bar.beats)
+      .flatMap((beat) => beat.notes)
+      .filter((note) => !note.tie).length;
+  for (const instrument of ["guitar", "bass", "drums"]) {
+    expect(hits(again, instrument)).toBe(hits(song, instrument));
+  }
 });
 
 test("tells files apart by name and type", () => {

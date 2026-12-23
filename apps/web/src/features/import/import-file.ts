@@ -8,7 +8,7 @@ import {
 } from "@chordtune/chord-sheet";
 
 import { keyOf } from "./key";
-import { midiDraft } from "./midi";
+import { midiDraft, NoNotes } from "./midi";
 
 /** Guitar Pro 3–8, and what its importer reads besides. */
 const SCORE_RE = /\.(gp[345678x]?|gpx|gtp|musicxml|mxl|xml|cap|capx)$/i;
@@ -39,22 +39,24 @@ export type LocalImport = {
   skipped: string[];
 };
 
-/** The file was read, but nobody plays anything in it. */
-export class NoNotes extends Error {}
-
 /** Turns a score or a MIDI file into a song right here; nothing is sent anywhere. */
 export async function importFile(file: File): Promise<LocalImport> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const named = guessName(file.name);
   if (fileKind(file) === "midi") {
-    const draft = midiDraft(bytes);
+    const { draft, tempos } = midiDraft(bytes);
+    const song = songFromDraft(
+      { ...draft, ...named, title: named.title || draft.title },
+      { exactBars: true },
+    );
+    const usual = Math.round(median(tempos) ?? song.tempo);
+    const tempo = isTempo(usual) ? usual : song.tempo;
     return {
-      song: withoutRecording(
-        songFromDraft(
-          { ...draft, ...named, title: named.title || draft.title },
-          { exactBars: true },
-        ),
-      ),
+      song: withoutRecording({
+        ...song,
+        tempo,
+        content: withTempos(song, tempos, tempo),
+      }),
       skipped: [],
     };
   }
@@ -97,6 +99,9 @@ function withoutRecording(song: DraftedSong): DraftedSong {
   return { ...song, recording: { ...song.recording, barStarts: [] } };
 }
 
+const median = (values: readonly number[]) =>
+  values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)];
+
 /** Sections that go at another tempo than the song say so in their headers. */
 function withTempos(
   { content, rhythms }: Pick<DraftedSong, "content" | "rhythms">,
@@ -116,8 +121,7 @@ function withTempos(
       return;
     }
     const next = [...starts.values()].find((start) => start > from);
-    const own = tempos.slice(from, next).sort((a, b) => a - b);
-    const middle = Math.round(own[Math.floor(own.length / 2)] ?? tempo);
+    const middle = Math.round(median(tempos.slice(from, next)) ?? tempo);
     if (isTempo(middle) && Math.abs(middle - tempo) > tempo * 0.03) {
       section.tempo = middle;
     }

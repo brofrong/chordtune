@@ -677,6 +677,9 @@
       "bad-score": "Could not read this file",
       "failed": "That did not work, try again",
       "no-notes": "There are no notes in this file"
-    }
+    },
+    "export": "Download",
+    "asText": "Text",
+    "strumming": "Chords"
   }
 }

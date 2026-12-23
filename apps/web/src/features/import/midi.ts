@@ -217,8 +217,15 @@ function instrumentOf({ channel, program, name }: RawTrack): PartInstrument {
   return program >= 52 && program <= 54 ? "vocals" : "other";
 }
 
+/** The file was read, but nobody plays anything in it. */
+export class NoNotes extends Error {}
+
 /** A Standard MIDI File as the draft of a song. Its bars are exact. */
-export function midiDraft(bytes: Uint8Array): ScoreDraft {
+export function midiDraft(bytes: Uint8Array): {
+  draft: ScoreDraft;
+  /** Quarter notes a minute, bar by bar. */
+  tempos: number[];
+} {
   const raw = readMidi(bytes);
   const { division } = raw;
   const tracks = raw.tracks.filter((track) => track.notes.length >= MIN_NOTES);
@@ -227,15 +234,15 @@ export function midiDraft(bytes: Uint8Array): ScoreDraft {
     ...tracks.flatMap((track) => track.notes.map((note) => note.end)),
   );
   if (length === 0) {
-    throw new Error("No notes in the MIDI file");
+    throw new NoNotes();
   }
 
-  const tempos = [...raw.tempos].sort((a, b) => a.tick - b.tick);
+  const changes = [...raw.tempos].sort((a, b) => a.tick - b.tick);
   const secAt = (tick: number) => {
     let sec = 0;
     let from = 0;
     let bpm = 120;
-    for (const change of tempos) {
+    for (const change of changes) {
       if (change.tick >= tick) {
         break;
       }
@@ -329,32 +336,40 @@ export function midiDraft(bytes: Uint8Array): ScoreDraft {
   const duration = secAt(length);
   const quarterBpm = ((length / division) * 60) / duration;
   const markers = raw.markers.filter(({ tick }) => tick < length);
+  const tempos = downbeats.map((beat, bar) => {
+    const from = beatTicks[beat] ?? 0;
+    const to = beatTicks[downbeats[bar + 1] ?? beatTicks.length - 1] ?? length;
+    return (((to - from) / division) * 60) / (secAt(to) - secAt(from));
+  });
   return {
-    version: 1,
-    title: raw.title,
-    artist: null,
-    duration,
-    tempo: timeSignature === "6/8" ? quarterBpm * 2 : quarterBpm,
-    timeSignature,
-    key: keyOf(drafted),
-    beats: beatTicks.map(secAt),
-    downbeats,
-    chords: [],
-    sections: markers.map(({ tick, text }, i) => {
-      const end = markers[i + 1]?.tick ?? length;
-      return {
-        label: text.slice(0, 60),
-        start: secAt(tick),
-        end: secAt(end),
-        startBeat: beatAt(tick),
-        endBeat: beatAt(end),
-      };
-    }),
-    lyrics: lyricLines(raw, secAt),
-    language: null,
-    tracks: drafted,
-    stems: {},
-    warnings: [],
+    tempos,
+    draft: {
+      version: 1,
+      title: raw.title,
+      artist: null,
+      duration,
+      tempo: timeSignature === "6/8" ? quarterBpm * 2 : quarterBpm,
+      timeSignature,
+      key: keyOf(drafted),
+      beats: beatTicks.map(secAt),
+      downbeats,
+      chords: [],
+      sections: markers.map(({ tick, text }, i) => {
+        const end = markers[i + 1]?.tick ?? length;
+        return {
+          label: text.slice(0, 60),
+          start: secAt(tick),
+          end: secAt(end),
+          startBeat: beatAt(tick),
+          endBeat: beatAt(end),
+        };
+      }),
+      lyrics: lyricLines(raw, secAt),
+      language: null,
+      tracks: drafted,
+      stems: {},
+      warnings: [],
+    },
   };
 }
 
