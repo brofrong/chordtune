@@ -1,5 +1,6 @@
 import { parseAlphaTex } from "./alphatex";
 import { isChord } from "./chord";
+import { NO_CHORD } from "./harmony";
 import { isTempo, MAX_TEMPO, MIN_TEMPO } from "./tempo";
 import type { Diagnostic, Item, Line, Section, SongDoc } from "./types";
 
@@ -183,7 +184,7 @@ function parseItems(
       if (repeat) {
         items.push({ type: "repeat", times: Number(repeat[1]) });
       } else {
-        if (!isChord(inner)) {
+        if (!isChord(inner) && inner !== NO_CHORD) {
           diagnostics.push({
             line: lineNo,
             col: i + 1,

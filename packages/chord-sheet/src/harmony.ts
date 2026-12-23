@@ -18,7 +18,7 @@ const TRIADS = [
 /** A seventh must earn its place: the plain chord is the default. */
 const SEVENTH_PENALTY = 0.08;
 const OUTSIDE_WEIGHT = 0.6;
-const BASS_BONUS = 0.24;
+const BASS_BONUS = 0.18;
 const MIN_FIT = 0.35;
 const MIN_POWER_FIT = 0.8;
 /** Two chords in a bar must explain it this much better than one. */

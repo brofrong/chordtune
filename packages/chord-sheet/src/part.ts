@@ -9,6 +9,19 @@ export const PART_INSTRUMENTS = [
 ] as const;
 export type PartInstrument = (typeof PART_INSTRUMENTS)[number];
 
+/** What a part is called and played with until someone says otherwise. */
+export const PART_DEFAULTS: Record<
+  PartInstrument,
+  { name: string; program: number }
+> = {
+  guitar: { name: "Гитара", program: 25 },
+  bass: { name: "Бас", program: 33 },
+  drums: { name: "Ударные", program: 0 },
+  piano: { name: "Клавиши", program: 0 },
+  vocals: { name: "Вокал", program: 53 },
+  other: { name: "Другое", program: 48 },
+};
+
 /** How the source of a part reads: frets on strings, note names, or drum names. */
 export type PartNotation = "frets" | "pitches" | "drums";
 

@@ -1,4 +1,4 @@
-import { BASS_STRINGS, MAX_PARTS, type SongPart } from "../part";
+import { BASS_STRINGS, MAX_PARTS, PART_DEFAULTS, type SongPart } from "../part";
 import { serializePart } from "../part-source";
 import type { DraftNote, DraftTrack } from "../score-draft";
 import type { TabBlock, TabNote } from "../tab";
@@ -22,14 +22,6 @@ const DRUM_ALIASES: Record<number, number> = {
   57: 49,
   53: 51,
   59: 51,
-};
-const NAMES: Record<SongPart["instrument"], string> = {
-  guitar: "Гитара",
-  bass: "Бас",
-  drums: "Ударные",
-  piano: "Клавиши",
-  vocals: "Голос",
-  other: "Ещё",
 };
 const MIX: Record<SongPart["instrument"], { volume: number; pan: number }> = {
   guitar: { volume: 0.8, pan: -0.2 },
@@ -299,7 +291,7 @@ export function partsOfTracks(
       taken.add(id);
       return {
         id,
-        name: track.name.trim().slice(0, 60) || NAMES[instrument],
+        name: track.name.trim().slice(0, 60) || PART_DEFAULTS[instrument].name,
         instrument,
         program: Math.min(127, Math.max(0, track.program)),
         strings,

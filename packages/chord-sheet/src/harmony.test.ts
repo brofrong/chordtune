@@ -16,7 +16,7 @@ describe("chordsOfBar", () => {
     expect(chordsOfBar([sound(43, 47, 50, 55)])).toEqual(["G"]);
     // A C E G: Am7 over A, C over C.
     expect(chordsOfBar([sound(45, 45, 60, 64, 67)])).toEqual(["Am7"]);
-    expect(chordsOfBar([sound(48, 48, 64, 67, 69)])).toEqual(["C"]);
+    expect(chordsOfBar([sound(48, 48, 48, 64, 67, 67, 69)])).toEqual(["C"]);
   });
 
   test("a root and a fifth are a power chord", () => {

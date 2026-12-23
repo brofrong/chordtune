@@ -129,9 +129,7 @@ function expectSameBars(input: ScoreDraft, exactBars = false) {
   }
   expect(isSongRecording(song.recording)).toBe(true);
   expect(validate(doc, song.rhythms)).toEqual([]);
-  expect(
-    diagnostics.filter(({ message }) => !message.includes("N.C.")),
-  ).toEqual([]);
+  expect(diagnostics).toEqual([]);
   return { song, bars };
 }
 

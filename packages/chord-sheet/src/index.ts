@@ -22,6 +22,7 @@ export * from "./serialize";
 export * from "./shape";
 export * from "./simplify";
 export * from "./song-from-draft";
+export * from "./song-text";
 export * from "./tab";
 export * from "./tempo";
 export * from "./timeline";
