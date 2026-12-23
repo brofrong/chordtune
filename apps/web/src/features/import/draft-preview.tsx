@@ -29,6 +29,8 @@ export function DraftPreview({
   notes?: readonly string[];
 }) {
   const t = useTranslations("import");
+  const tSong = useTranslations("song");
+  const tTuner = useTranslations("tuner");
   const router = useRouter();
   const session = useSession();
   const openAuth = useAuthSheet();
@@ -50,6 +52,8 @@ export function DraftPreview({
   const facts = [
     song.key && t("key", { key: song.key }),
     t("tempo", { tempo: song.tempo }),
+    song.tuning !== "standard" &&
+      tSong("tuning", { name: tTuner(`tunings.guitar.${song.tuning}`) }),
     song.capo > 0 && t("capo", { fret: song.capo }),
   ].filter(Boolean);
 
