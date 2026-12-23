@@ -1,4 +1,5 @@
 import type { ArrangementView } from "@/lib/trpc";
+import { keepBandOffline } from "@/service-worker/register";
 
 import {
   getFile,
@@ -49,6 +50,7 @@ export async function keepSong(
   // Asked once a song is worth keeping: the browser then does not clear it to free space.
   void globalThis.navigator?.storage?.persist?.().catch(() => false);
   void keepPicture(arrangement.artist?.pictureSmallUrl);
+  keepBandOffline();
   await tell(arrangement.id, api?.save);
 }
 
@@ -102,6 +104,9 @@ export async function syncSaved(api: SavedSongsApi) {
 
   const since = Date.now();
   const queue = await reconcileOffline(await api.index(), since);
+  if (queue.length > 0) {
+    keepBandOffline();
+  }
   const download = async () => {
     for (let id = queue.shift(); id; id = queue.shift()) {
       try {

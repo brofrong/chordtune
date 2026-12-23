@@ -73,7 +73,7 @@ export function SongsBrowser() {
                   variant="link"
                   size="sm"
                   className="ml-auto h-auto p-0"
-                  onClick={() => void catalog.refetch()}
+                  onClick={catalog.retry}
                 >
                   {t("retry")}
                 </Button>

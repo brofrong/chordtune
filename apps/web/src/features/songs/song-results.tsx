@@ -62,12 +62,12 @@ export function SongResults({
           </li>
         ))}
       </ul>
-      {catalog.hasNextPage && (
+      {catalog.hasMore && (
         <Button
           variant="secondary"
           className="mt-1 self-center px-6"
-          disabled={catalog.isFetchingNextPage}
-          onClick={() => void catalog.fetchNextPage()}
+          disabled={catalog.isLoadingMore}
+          onClick={catalog.loadMore}
         >
           {t("more")}
         </Button>

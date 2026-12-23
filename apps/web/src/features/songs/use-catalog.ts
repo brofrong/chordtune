@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  keepPreviousData,
-  useInfiniteQuery,
-  type UseInfiniteQueryResult,
-} from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 
 import { useOnline } from "@/lib/network";
 import {
@@ -60,22 +56,18 @@ export function useCatalog({
     placeholderData: keepPreviousData,
     retry: false,
   });
-  const current: Pick<
-    UseInfiniteQueryResult,
-    | "isPending"
-    | "isError"
-    | "isPlaceholderData"
-    | "hasNextPage"
-    | "isFetchingNextPage"
-    | "fetchNextPage"
-    | "refetch"
-  > = searching ? found : charted;
-  const pages: { items: ArrangementListItem[] }[] | undefined = (
-    searching ? found : charted
-  ).data?.pages;
+  const current = searching ? found : charted;
+  const pages: { items: ArrangementListItem[] }[] | undefined =
+    current.data?.pages;
 
   return {
-    ...current,
+    isPending: current.isPending,
+    isError: current.isError,
+    isPlaceholderData: current.isPlaceholderData,
+    hasMore: current.hasNextPage,
+    isLoadingMore: current.isFetchingNextPage,
+    loadMore: () => void current.fetchNextPage(),
+    retry: () => void current.refetch(),
     query,
     searching,
     items: uniqueById(pages?.flatMap((page) => page.items)),

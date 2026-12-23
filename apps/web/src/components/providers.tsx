@@ -14,6 +14,7 @@ import { PasskeyOffer } from "@/features/auth/passkey-offer";
 import { OfflineSync } from "@/features/library/offline-sync";
 import { isCapacitor } from "@/features/song/links";
 import { makeQueryClient, makeTRPCClient, TRPCProvider } from "@/lib/trpc";
+import { ServiceWorker } from "@/service-worker/register";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(makeQueryClient);
@@ -35,7 +36,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
                   <PaletteSync />
                   <OfflineSync />
                   <PasskeyOffer />
-                  {isCapacitor && <NativeAuthLinks />}
+                  {isCapacitor ? <NativeAuthLinks /> : <ServiceWorker />}
                   {children}
                 </ToastProvider>
               </AuthSheetProvider>
