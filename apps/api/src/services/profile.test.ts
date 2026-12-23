@@ -43,13 +43,14 @@ describe("profileByUsername", () => {
   test("counts published arrangements and what others did with them", async () => {
     const first = await create("alice", "Гореть");
     const draft = await create("alice", "Черновик");
+    // Liked while everyone could see it.
+    await setLike(db, "bob", draft, true);
     await db
       .update(arrangement)
       .set({ status: "draft" })
       .where(eq(arrangement.id, draft));
     await setLike(db, "bob", first, true);
     await setSave(db, "bob", first, true);
-    await setLike(db, "bob", draft, true);
 
     const profile = await profileByUsername(db, "alice", "bob");
     expect(profile).toMatchObject({

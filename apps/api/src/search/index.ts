@@ -54,6 +54,7 @@ export const SEARCH_VERSION = 2;
 /** Search is a secondary index: Postgres is the source of truth and can rebuild it any time. */
 export type SearchIndex = {
   upsertArtist(doc: ArtistDoc): Promise<void>;
+  deleteArtist(id: string): Promise<void>;
   upsertArrangement(doc: ArrangementDoc): Promise<void>;
   deleteArrangement(id: string): Promise<void>;
   searchArtists(q: string, limit?: number): Promise<ArtistDoc[]>;
@@ -192,6 +193,10 @@ export function createMeiliSearch(host: string, apiKey?: string): SearchIndex {
       await artists.addDocuments([doc], { primaryKey: "id" });
     },
 
+    async deleteArtist(id) {
+      await artists.deleteDocument(id);
+    },
+
     async upsertArrangement(doc) {
       await ensureSettings();
       await arrangements.addDocuments([doc], { primaryKey: "id" });
@@ -283,6 +288,7 @@ export function createMeiliSearch(host: string, apiKey?: string): SearchIndex {
 /** For tests and for running without Meilisearch. */
 export const noopSearch: SearchIndex = {
   upsertArtist: async () => {},
+  deleteArtist: async () => {},
   upsertArrangement: async () => {},
   deleteArrangement: async () => {},
   searchArtists: async () => [],

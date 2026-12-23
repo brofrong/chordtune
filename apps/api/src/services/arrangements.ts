@@ -1,8 +1,15 @@
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, or } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
 
 import type { Database } from "../db";
-import { arrangement, arrangementLike, arrangementSave } from "../db/schema";
+import {
+  arrangement,
+  arrangementLike,
+  arrangementSave,
+  artist,
+  song,
+  user,
+} from "../db/schema";
 import { type ArrangementListItem, selectItems } from "./catalog";
 import { viewerState } from "./social";
 
@@ -26,6 +33,52 @@ async function findRows(db: Database, ids: string[]) {
 
 export type ArrangementRow = Awaited<ReturnType<typeof findRows>>[number];
 
+/** `yours` is the viewer's own arrangement of the song, maybe this very one. */
+type OtherVersions = { yours: string | null; others: number };
+
+/** What the viewer may see of a song: what is published, and all of their own. */
+const seenBy = (viewerId: string | undefined) =>
+  viewerId ? visibleTo(viewerId) : eq(arrangement.status, "published");
+
+/** The viewer's own arrangement of a song, the one they changed last. */
+async function ownVersion(
+  db: Database,
+  songId: string,
+  viewerId: string | undefined,
+): Promise<string | null> {
+  if (!viewerId) {
+    return null;
+  }
+  const [own] = await db
+    .select({ id: arrangement.id })
+    .from(arrangement)
+    .where(
+      and(eq(arrangement.songId, songId), eq(arrangement.authorId, viewerId)),
+    )
+    .orderBy(desc(arrangement.updatedAt), desc(arrangement.id))
+    .limit(1);
+  return own?.id ?? null;
+}
+
+async function otherVersions(
+  db: Database,
+  { id, songId }: { id: string; songId: string },
+  viewerId: string | undefined,
+): Promise<OtherVersions> {
+  const [yours, others] = await Promise.all([
+    ownVersion(db, songId, viewerId),
+    db.$count(
+      arrangement,
+      and(
+        eq(arrangement.songId, songId),
+        ne(arrangement.id, id),
+        seenBy(viewerId),
+      ),
+    ),
+  ]);
+  return { yours, others };
+}
+
 type ViewSummary = Pick<ArrangementListItem, "level" | "tabs" | "instruments">;
 
 /** The song page payload. Drafts are visible to their author only. */
@@ -40,7 +93,7 @@ export async function toView(
   const {
     song,
     author,
-    songId: _songId,
+    songId,
     authorId: _authorId,
     viewCount,
     likeCount,
@@ -56,14 +109,24 @@ export async function toView(
   // Optional: copies saved on devices before it existed and the editor's preview lack it.
   const summary: ViewSummary = { level, tabs, instruments };
   const { artist, artistId: _artistId, ...songFields } = song;
+  const [versions, me]: [
+    OtherVersions,
+    Awaited<ReturnType<typeof viewerState>>,
+  ] = await Promise.all([
+    otherVersions(db, { id: row.id, songId }, viewerId),
+    viewerState(db, viewerId ?? null, row.id),
+  ]);
   return {
     ...rest,
-    ...({ summary } as { summary?: ViewSummary }),
+    ...({ summary, versions } as {
+      summary?: ViewSummary;
+      versions?: OtherVersions;
+    }),
     author,
     song: songFields,
     artist,
     stats: { views: viewCount, likes: likeCount, saves: saveCount },
-    me: await viewerState(db, viewerId ?? null, row.id),
+    me,
   };
 }
 
@@ -76,6 +139,103 @@ export async function findView(
 ) {
   const [row] = await findRows(db, [id]);
   return toView(db, row, viewerId);
+}
+
+/** The song behind the id, as the viewer wants it: their own arrangement when they have one. */
+export async function findPreferred(
+  db: Database,
+  id: string,
+  viewerId: string | undefined,
+) {
+  const [row] = await db
+    .select({ songId: arrangement.songId })
+    .from(arrangement)
+    .where(eq(arrangement.id, id));
+  const own = row && (await ownVersion(db, row.songId, viewerId));
+  return findView(db, own ?? id, viewerId);
+}
+
+/**
+ * The song at `/songs/[artist]/[song]`: the asked `version`, else the viewer's own arrangement,
+ * else the best liked published one and the latest of them. Lists show that last one, see `listed`.
+ */
+export async function findBySlug(
+  db: Database,
+  {
+    artistSlug,
+    songSlug,
+    version,
+  }: { artistSlug: string; songSlug: string; version?: string },
+  viewerId: string | undefined,
+) {
+  const [found] = await db
+    .select({ id: song.id })
+    .from(song)
+    .innerJoin(artist, eq(artist.id, song.artistId))
+    .where(and(eq(artist.slug, artistSlug), eq(song.slug, songSlug)));
+  if (!found) {
+    throw new TRPCError({ code: "NOT_FOUND" });
+  }
+  const own = version ?? (await ownVersion(db, found.id, viewerId));
+  const row = await db.query.arrangement.findFirst({
+    where: own
+      ? { id: own, songId: found.id }
+      : { songId: found.id, status: "published" },
+    orderBy: {
+      likeCount: "desc",
+      saveCount: "desc",
+      createdAt: "desc",
+      id: "desc",
+    },
+    with: WITH_DETAILS,
+  });
+  return toView(db, row, viewerId);
+}
+
+const MAX_VERSIONS = 50;
+
+/** The other arrangements of the same song the viewer may see, the best liked first. */
+export async function versionsOf(
+  db: Database,
+  id: string,
+  viewerId: string | undefined,
+) {
+  const rows = await db
+    .select({
+      id: arrangement.id,
+      authorId: arrangement.authorId,
+      author: user.name,
+      username: user.username,
+      likes: arrangement.likeCount,
+      status: arrangement.status,
+    })
+    .from(arrangement)
+    .leftJoin(user, eq(user.id, arrangement.authorId))
+    .where(
+      and(
+        inArray(
+          arrangement.songId,
+          db
+            .select({ songId: arrangement.songId })
+            .from(arrangement)
+            .where(and(eq(arrangement.id, id), seenBy(viewerId))),
+        ),
+        ne(arrangement.id, id),
+        seenBy(viewerId),
+      ),
+    )
+    .orderBy(
+      desc(arrangement.likeCount),
+      desc(arrangement.saveCount),
+      desc(arrangement.createdAt),
+      desc(arrangement.id),
+    )
+    .limit(MAX_VERSIONS);
+  return rows.map(({ authorId, author, username, ...row }) => ({
+    ...row,
+    author: author || username,
+    yours: viewerId !== undefined && authorId === viewerId,
+  }));
 }
 
 /** Rows for ids in the given order, skipping ids that no longer exist. */
@@ -130,7 +290,7 @@ export function likedArrangements(db: Database, userId: string) {
 }
 
 export function myArrangements(db: Database, userId: string) {
-  return selectItems(db)
+  return selectItems(db, { status: arrangement.status })
     .where(eq(arrangement.authorId, userId))
     .orderBy(desc(arrangement.createdAt));
 }

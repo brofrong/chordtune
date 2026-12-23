@@ -105,7 +105,9 @@ describe("library", () => {
       instruments: [],
     };
     expect(await likedArrangements(db, bob)).toEqual([item]);
-    expect(await myArrangements(db, alice)).toEqual([item]);
+    expect(await myArrangements(db, alice)).toEqual([
+      { ...item, status: "published" },
+    ]);
     expect(await myArrangements(db, bob)).toEqual([]);
   });
 

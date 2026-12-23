@@ -20,15 +20,26 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { Database } from "../db";
-import { arrangement, artist, song } from "../db/schema";
+import {
+  arrangement,
+  ARRANGEMENT_STATUSES,
+  artist,
+  song,
+  transcription,
+} from "../db/schema";
 import { slugify } from "../lib/translit";
 import type { SearchIndex } from "../search";
-import { syncArrangement, syncArtist } from "../search/documents";
+import {
+  syncArrangement,
+  syncArtist,
+  syncArtistDoc,
+} from "../search/documents";
 import {
   type ArtistSources,
   type DeezerArtist,
   noArtistSources,
 } from "./artist-sources";
+import { dropEmptySong } from "./delete-arrangement";
 import { summarizeSong, SUMMARY_VERSION } from "./song-summary";
 
 export const MAX_CONTENT_LENGTH = 50_000;
@@ -92,6 +103,11 @@ export const arrangementInput = z.object({
     .custom<SongRecording>(isSongRecording, "Invalid recording")
     .nullable()
     .optional(),
+  /**
+   * `draft` is seen by its author only. Left out by app versions without the choice: a new song is
+   * for everyone, a saved one stays as it was.
+   */
+  status: z.enum(ARRANGEMENT_STATUSES).optional(),
 });
 
 export type ArrangementInput = z.infer<typeof arrangementInput>;
@@ -225,6 +241,24 @@ async function resolveSong(
   return created;
 }
 
+/** The instruments of a recording are heard only by who gave it: a copy goes without them. */
+async function ownRecording(
+  tx: Transaction,
+  recording: SongRecording | null,
+  userId: string,
+): Promise<SongRecording | null> {
+  const id = recording?.transcriptionId;
+  const owned =
+    id &&
+    (await tx.$count(
+      transcription,
+      and(eq(transcription.id, id), eq(transcription.userId, userId)),
+    ));
+  return recording && id && !owned
+    ? { ...recording, transcriptionId: null }
+    : recording;
+}
+
 /**
  * Creates or updates an arrangement, creating the artist and the song when they are new
  * (matched case-insensitively). An artist picked from Deezer is checked with Deezer and gets its
@@ -289,7 +323,10 @@ export async function saveArrangement(
       ),
       zenMode: input.zenMode,
       ...(input.parts && { parts: input.parts }),
-      ...(input.recording !== undefined && { recording: input.recording }),
+      ...(input.recording !== undefined && {
+        recording: await ownRecording(tx, input.recording, authorId),
+      }),
+      ...(input.status && { status: input.status }),
     };
 
     // Computed from what the row will hold: an app without parts leaves the stored ones in place.
@@ -299,6 +336,7 @@ export async function saveArrangement(
     });
 
     let id = arrangementId;
+    let leftArtistId: string | null = null;
     if (id) {
       const existing = await tx.query.arrangement.findFirst({ where: { id } });
       if (!existing) {
@@ -314,6 +352,15 @@ export async function saveArrangement(
         .update(arrangement)
         .set({ ...values, ...summary(input.parts ?? existing.parts) })
         .where(eq(arrangement.id, id));
+      // Renamed: the song it was under may have nothing else.
+      if (existing.songId !== songRow.id) {
+        const [left] = await tx
+          .select({ artistId: song.artistId })
+          .from(song)
+          .where(eq(song.id, existing.songId));
+        leftArtistId = left?.artistId ?? null;
+        await dropEmptySong(tx, existing.songId);
+      }
     } else {
       const [created] = await tx
         .insert(arrangement)
@@ -331,12 +378,16 @@ export async function saveArrangement(
       artistId: artistRow.id,
       artistEnriched: artistRow.enrichedAt !== null,
       artistLinked,
+      leftArtistId,
     };
   });
 
   await syncArrangement(db, search, saved.id);
   if (saved.artistLinked) {
     await syncArtist(db, search, saved.artistId);
+  }
+  if (saved.leftArtistId && saved.leftArtistId !== saved.artistId) {
+    await syncArtistDoc(db, search, saved.leftArtistId);
   }
   return saved;
 }

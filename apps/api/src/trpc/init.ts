@@ -12,6 +12,8 @@ import { transcriptions } from "../services/transcriptions-client";
 export async function createContext({ req }: { req: Request }) {
   const session: Session | null = await auth.api.getSession({
     headers: req.headers,
+    // The answer carries no cookie, so a session prolonged here would run out in the browser.
+    query: { disableRefresh: true },
   });
   return { db, search, artistSources, transcriptions, session };
 }

@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 
 import type { Database } from "../db";
 import {
@@ -12,11 +12,22 @@ import {
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
-async function ensureArrangement(tx: Transaction, id: string) {
+/** With `viewer`, a private arrangement is there for its author only. */
+async function ensureArrangement(tx: Transaction, id: string, viewer?: string) {
   const [found] = await tx
     .select({ id: arrangement.id })
     .from(arrangement)
-    .where(eq(arrangement.id, id));
+    .where(
+      and(
+        eq(arrangement.id, id),
+        viewer === undefined
+          ? undefined
+          : or(
+              eq(arrangement.status, "published"),
+              eq(arrangement.authorId, viewer),
+            ),
+      ),
+    );
   if (!found) {
     throw new TRPCError({
       code: "NOT_FOUND",
@@ -63,7 +74,7 @@ export async function recordView(
   day = today(),
 ) {
   return db.transaction(async (tx) => {
-    await ensureArrangement(tx, arrangementId);
+    await ensureArrangement(tx, arrangementId, viewerKey);
     const inserted = await tx
       .insert(arrangementView)
       .values({ arrangementId, viewerKey, day })
@@ -91,7 +102,8 @@ async function toggle(
   on: boolean,
 ): Promise<number> {
   return db.transaction(async (tx) => {
-    await ensureArrangement(tx, arrangementId);
+    // A like or a save of a song that went private since can still be taken back.
+    await ensureArrangement(tx, arrangementId, on ? userId : undefined);
     const changed = on
       ? await tx
           .insert(table)
@@ -157,7 +169,7 @@ export async function addPlays(
   times: number,
 ) {
   return db.transaction(async (tx) => {
-    await ensureArrangement(tx, arrangementId);
+    await ensureArrangement(tx, arrangementId, userId);
     const [row] = await tx
       .insert(arrangementPlay)
       .values({ userId, arrangementId, count: times })

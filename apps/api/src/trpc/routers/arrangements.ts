@@ -2,8 +2,14 @@ import { z } from "zod";
 
 import { syncArrangement } from "../../search/documents";
 import { createThrottle } from "../../search/throttle";
-import { findView, toView, WITH_DETAILS } from "../../services/arrangements";
+import {
+  findBySlug,
+  findPreferred,
+  findView,
+  versionsOf,
+} from "../../services/arrangements";
 import { enrichArtist } from "../../services/artist-profile";
+import { deleteArrangement } from "../../services/delete-arrangement";
 import {
   arrangementInput,
   saveArrangement,
@@ -52,40 +58,37 @@ async function withSync<T>(
 
 export const arrangementsRouter = router({
   byId: publicProcedure
-    .input(z.object({ id: z.string() }))
+    .input(
+      z.object({
+        id: z.string(),
+        /** The viewer's own arrangement of the same song in its place, if there is one. */
+        preferOwn: z.boolean().default(false),
+      }),
+    )
     .query(({ ctx, input }) =>
-      findView(ctx.db, input.id, ctx.session?.user.id),
+      (input.preferOwn ? findPreferred : findView)(
+        ctx.db,
+        input.id,
+        ctx.session?.user.id,
+      ),
     ),
 
-  /**
-   * The best liked published arrangement of a song, else the latest, for `/songs/[artist]/[song]`.
-   * Lists show the same one, see `listed`.
-   */
   bySlug: publicProcedure
-    .input(z.object({ artistSlug: z.string(), songSlug: z.string() }))
-    .query(async ({ ctx, input }) => {
-      const artist = await ctx.db.query.artist.findFirst({
-        where: { slug: input.artistSlug },
-      });
-      const song = artist
-        ? await ctx.db.query.song.findFirst({
-            where: { artistId: artist.id, slug: input.songSlug },
-          })
-        : undefined;
-      const row = song
-        ? await ctx.db.query.arrangement.findFirst({
-            where: { songId: song.id, status: "published" },
-            orderBy: {
-              likeCount: "desc",
-              saveCount: "desc",
-              createdAt: "desc",
-              id: "desc",
-            },
-            with: WITH_DETAILS,
-          })
-        : undefined;
-      return toView(ctx.db, row, ctx.session?.user.id);
-    }),
+    .input(
+      z.object({
+        artistSlug: z.string(),
+        songSlug: z.string(),
+        version: z.string().optional(),
+      }),
+    )
+    .query(({ ctx, input }) => findBySlug(ctx.db, input, ctx.session?.user.id)),
+
+  /** Other arrangements of the same song. */
+  versions: publicProcedure
+    .input(byId)
+    .query(({ ctx, input }) =>
+      versionsOf(ctx.db, input.id, ctx.session?.user.id),
+    ),
 
   create: protectedProcedure
     .input(arrangementInput)
@@ -114,6 +117,13 @@ export const arrangementsRouter = router({
         ),
       ),
     ),
+
+  delete: protectedProcedure.input(byId).mutation(({ ctx, input }) =>
+    deleteArrangement(ctx.db, ctx.search, {
+      id: input.id,
+      authorId: ctx.session.user.id,
+    }),
+  ),
 
   /** Anonymous viewers are counted by a device key, signed-in ones by their user id. */
   view: publicProcedure
