@@ -4,9 +4,14 @@ import {
   isChord,
   isRhythm,
   isShape,
+  isSongPart,
+  isSongRecording,
+  MAX_PARTS,
   parse,
   type Rhythm,
   SONG_TUNING_IDS,
+  type SongPart,
+  type SongRecording,
   validate,
   ZEN_MODES,
 } from "@chordtune/chord-sheet";
@@ -73,6 +78,19 @@ export const arrangementInput = z.object({
       message: `At most ${MAX_VOICINGS} voicings`,
     }),
   zenMode: z.enum(ZEN_MODES).nullable(),
+  /** Left out by app versions without parts: the stored ones stay. */
+  parts: z
+    .array(z.custom<SongPart>(isSongPart, "Invalid part"))
+    .max(MAX_PARTS)
+    .refine(
+      (parts) => new Set(parts.map((part) => part.id)).size === parts.length,
+      { message: "Part ids must be unique" },
+    )
+    .optional(),
+  recording: z
+    .custom<SongRecording>(isSongRecording, "Invalid recording")
+    .nullable()
+    .optional(),
 });
 
 export type ArrangementInput = z.infer<typeof arrangementInput>;
@@ -269,6 +287,8 @@ export async function saveArrangement(
         }),
       ),
       zenMode: input.zenMode,
+      ...(input.parts && { parts: input.parts }),
+      ...(input.recording !== undefined && { recording: input.recording }),
     };
 
     let id = arrangementId;

@@ -14,6 +14,10 @@ export type TabNote = {
   fret: number | "x";
   tie: boolean;
   effects: NoteEffects;
+  /**
+   * MIDI note (or General MIDI drum) in parts without strings; `string` and `fret` are then 0.
+   */
+  pitch?: number;
   /** Set when a capo leaves no fret for the note: `fret` is then outside 0–24 with this capo. */
   unreachable?: true;
 };

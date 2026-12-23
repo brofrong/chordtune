@@ -317,6 +317,8 @@ export function SongForm() {
     zenMode: fields.zenMode,
     tempo: fields.tempo,
     notes: fields.notes,
+    parts: [],
+    recording: null,
     status: "published",
     createdAt: new Date(0),
     updatedAt: new Date(0),

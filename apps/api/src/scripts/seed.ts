@@ -6,14 +6,13 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "../db";
 import { migrateDatabase } from "../db/migrate";
-import { artist, song } from "../db/schema";
+import { artist, song, user } from "../db/schema";
 import { noopSearch } from "../search";
 import { search } from "../search/client";
 import { reindexAll } from "../search/documents";
 import { saveArrangement } from "../services/save-arrangement";
 
 const DEMO_EMAIL = "demo@chordtune.local";
-const DEMO_PASSWORD = "demo-password-123";
 const DEFAULT_DIR = join(
   import.meta.dir,
   "../../../../packages/chord-sheet/fixtures/obsidian",
@@ -26,11 +25,19 @@ async function demoUserId(): Promise<string> {
   if (existing) {
     return existing.id;
   }
-  // Loaded lazily: `auth` reads its secret from a table that only exists after migrating.
-  const { auth } = await import("../auth");
-  const { user: created } = await auth.api.signUpEmail({
-    body: { email: DEMO_EMAIL, password: DEMO_PASSWORD, name: "Demo" },
-  });
+  const [created] = await db
+    .insert(user)
+    .values({
+      id: crypto.randomUUID(),
+      name: "Demo",
+      email: DEMO_EMAIL,
+      username: "demo",
+      emailVerified: true,
+    })
+    .returning();
+  if (!created) {
+    throw new Error("Demo user was not created");
+  }
   return created.id;
 }
 
@@ -87,5 +94,5 @@ const counts = await reindexAll(db, search);
 console.log(
   `Indexed ${counts.artists} artists and ${counts.arrangements} arrangements`,
 );
-console.log(`Demo user: ${DEMO_EMAIL} / ${DEMO_PASSWORD}`);
+console.log(`Demo user: ${DEMO_EMAIL}, sign in by email code`);
 process.exit(0);

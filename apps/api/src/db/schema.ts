@@ -1,5 +1,7 @@
 import type {
   Rhythm,
+  SongPart,
+  SongRecording,
   SongTuningId,
   Voicings,
   ZenModeId,
@@ -13,6 +15,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  real,
   text,
   timestamp,
   unique,
@@ -102,6 +105,10 @@ export const arrangement = pgTable(
     voicings: jsonb("voicings").$type<Voicings>().notNull().default({}),
     /** Zen view the author suggests; `null` lets the app pick. */
     zenMode: text("zen_mode").$type<ZenModeId>(),
+    /** The other instruments of the band, bar for bar with the song. */
+    parts: jsonb("parts").$type<SongPart[]>().notNull().default([]),
+    /** Bars of the song in its original recording; `null` when there is none. */
+    recording: jsonb("recording").$type<SongRecording>(),
     status: text("status", { enum: ARRANGEMENT_STATUSES })
       .notNull()
       .default("published"),
@@ -171,6 +178,41 @@ export const arrangementPlay = pgTable(
   (table) => [primaryKey({ columns: [table.userId, table.arrangementId] })],
 );
 
+export const TRANSCRIPTION_STATUSES = [
+  "queued",
+  "running",
+  "done",
+  "failed",
+] as const;
+
+/** A recording a user gave to be turned into a song. The audio stays with the transcriber. */
+export const transcription = pgTable(
+  "transcription",
+  {
+    id: id(),
+    userId: userRef(),
+    /** Job of the transcriber service. */
+    jobId: text("job_id"),
+    /** File name or the title behind the link. */
+    title: text("title").notNull(),
+    youtubeId: text("youtube_id"),
+    status: text("status", { enum: TRANSCRIPTION_STATUSES })
+      .notNull()
+      .default("queued"),
+    stage: text("stage"),
+    progress: real("progress").notNull().default(0),
+    error: text("error"),
+    /** What the transcriber heard, as `ScoreDraft`. */
+    draft: jsonb("draft"),
+    /** The song made from the draft. */
+    arrangementId: text("arrangement_id").references(() => arrangement.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [index("transcription_user_idx").on(table.userId)],
+);
+
 /** Server settings kept in the database rather than the environment, e.g. the auth secret. */
 export const appConfig = pgTable("app_config", {
   key: text("key").primaryKey(),
@@ -190,6 +232,7 @@ const appRelations = defineRelations(
     arrangementLike,
     arrangementSave,
     arrangementPlay,
+    transcription,
   },
   (r) => ({
     artist: {

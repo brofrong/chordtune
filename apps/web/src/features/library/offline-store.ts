@@ -13,7 +13,7 @@ interface OfflineSchema extends DBSchema {
 }
 
 /**
- * Copies saved before tunings and voicings existed lack those fields.
+ * Copies saved before tunings, voicings and parts existed lack those fields.
  *
  * `ArrangementView` declares `tuning`/`voicings`/`zenMode` as always present (Task 4 made them
  * required), so a copy of its properties ahead of the spread would make TS flag the leading
@@ -29,6 +29,8 @@ export function withSongDefaults(
     tuning: arrangement.tuning ?? "standard",
     voicings: arrangement.voicings ?? {},
     zenMode: arrangement.zenMode ?? null,
+    parts: arrangement.parts ?? [],
+    recording: arrangement.recording ?? null,
   };
 }
 
