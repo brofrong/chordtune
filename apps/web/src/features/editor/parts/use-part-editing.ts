@@ -76,6 +76,12 @@ const TRIPLET_SHIFT = 80;
 /** The end of a note that makes it longer, in pixels. */
 const GRIP = 9;
 
+/** The same place, or the start of the last bar when its own bar is gone. */
+export const inside = <T extends Place>(place: T, count: number): T =>
+  place.bar < count
+    ? place
+    : { ...place, bar: Math.max(0, count - 1), tick: 0 };
+
 export type PartEditing = ReturnType<typeof usePartEditing>;
 
 /** The cursor at the beginning of a bar, on its first note. */
@@ -116,8 +122,11 @@ export function usePartEditing({
   onRefuse: () => void;
 }) {
   const notation = partNotation(part);
-  const [cursor, setCursorState] = useState(() => startOf(part, start));
-  const [anchor, setAnchor] = useState<Place | null>(null);
+  const [chosen, setCursorState] = useState(() => startOf(part, start));
+  const [chosenAnchor, setAnchor] = useState<Place | null>(null);
+  // An undo or an edit of the words may have taken the bar away from under the cursor.
+  const cursor = inside(chosen, count);
+  const anchor = chosenAnchor && inside(chosenAnchor, count);
   const [extending, setExtending] = useState(false);
   const [tool, setTool] = useState<Tool>({
     duration: notation === "drums" ? 16 : 8,
