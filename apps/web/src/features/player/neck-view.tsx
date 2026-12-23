@@ -3,6 +3,7 @@
 import { barreOf } from "@chordtune/audio";
 import {
   type ChordEvent,
+  chordKey,
   noteName,
   type Shape,
   type TimelineEvent,
@@ -45,7 +46,6 @@ export function NeckView({
   strum,
   strings,
   shapeOf,
-  labelOf,
 }: {
   player: SongPlayer;
   sheet: Sheet;
@@ -57,7 +57,6 @@ export function NeckView({
   /** Open strings of what is on the neck, thickest first. */
   strings: readonly number[];
   shapeOf: (chord: string) => Shape | null;
-  labelOf: (chord: string) => string;
 }) {
   const t = useTranslations("player");
   const changes = useMemo(() => chordChanges(events), [events]);
@@ -123,7 +122,11 @@ export function NeckView({
             {section?.label}
           </p>
           <p className="truncate font-semibold text-[clamp(3.5rem,min(20vw,13dvh),7.5rem)] text-chord leading-none tracking-[-0.05em]">
-            {now ? labelOf(now.chord) : "—"}
+            {now && chordKey(now.chord) ? (
+              now.chord
+            ) : (
+              <span className="text-muted-foreground/40">–</span>
+            )}
           </p>
         </div>
         {next && (
@@ -131,7 +134,7 @@ export function NeckView({
             <p className="text-right low:text-left">
               <span className="block text-sm">{t("next")}</span>
               <span className="block font-semibold text-3xl text-foreground tracking-[-0.04em] md:text-5xl">
-                {labelOf(next.chord)}
+                {next.chord}
               </span>
             </p>
             {!score && nextShape && (

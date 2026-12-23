@@ -80,6 +80,10 @@ export function PlayerBar({
           : "bottom-0 md:bottom-5",
       )}
     >
+      {/* The song fades out under the floating bar instead of showing in the gap below it. */}
+      {!preview && (
+        <div className="-z-10 absolute inset-x-0 -bottom-5 h-28 bg-linear-to-t from-45% from-background to-transparent max-md:hidden" />
+      )}
       {away ? (
         <button
           type="button"

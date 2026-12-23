@@ -11,6 +11,7 @@ import {
   chordKey,
   chordList,
   chordSpellings,
+  isScoreDraft,
   parse,
   type Shape,
   simplifySong,
@@ -18,6 +19,7 @@ import {
   timeline,
   withCapo,
 } from "@chordtune/chord-sheet";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -37,7 +39,7 @@ import { useOfflineHooks } from "@/features/library/use-offline-hooks";
 import { useOfflineSong } from "@/features/library/use-offline-song";
 import { chordScore, partScore } from "@/features/player/ink";
 import { ownsSpaceKey } from "@/features/player/keys";
-import { MoreMenu, SongMenu } from "@/features/player/more-menu";
+import { MoreMenu, SongInfo, SongMenu } from "@/features/player/more-menu";
 import { NeckView } from "@/features/player/neck-view";
 import { PartMenu } from "@/features/player/part-menu";
 import { movedParts } from "@/features/player/parts";
@@ -47,6 +49,7 @@ import { nearestStart, songSheet } from "@/features/player/sheet";
 import { SheetView } from "@/features/player/sheet-view";
 import { usePlayerState, useSongPlayer } from "@/features/player/use-player";
 import { usePointer } from "@/features/player/use-pointer";
+import { usePrintLight } from "@/features/player/use-print-light";
 import { useReading } from "@/features/player/use-reading";
 import { useWakeLock } from "@/features/player/use-wake-lock";
 import { VideoBox } from "@/features/player/video-box";
@@ -61,11 +64,11 @@ import { RhythmStrip } from "@/features/rhythm/rhythm-strip";
 import { useStrumPlayer } from "@/features/rhythm/use-strum-player";
 import { Link, useRouter } from "@/i18n/navigation";
 import { API_URL } from "@/lib/api";
-import type { ArrangementView } from "@/lib/trpc";
+import { type ArrangementView, useTRPC } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 
 import { CapoPicker } from "./capo-picker";
-import { artistHref } from "./links";
+import { artistHref, isCapacitor } from "./links";
 import { useSongSettings } from "./song-settings";
 import { useSongActions } from "./use-song-actions";
 
@@ -83,6 +86,7 @@ export function SongView({
   const tTuner = useTranslations("tuner");
   const locale = useLocale() === "ru" ? "ru" : "en";
   const toast = useToast();
+  const trpc = useTRPC();
   const session = useSession();
   const offline = useOfflineHooks();
   const actions = useSongActions(
@@ -193,10 +197,38 @@ export function SongView({
   const playing = usePlayerState(player, (state) => state.playing);
   const finished = usePlayerState(player, (state) => state.finished);
   const onVideo = usePlayerState(player, (state) => state.source === "video");
+  const onRecording = usePlayerState(
+    player,
+    ({ source }) => source === "video" || source === "stems",
+  );
   useWakeLock(playing);
+  usePrintLight();
 
   const recording = arrangement.recording;
   const timed = (recording?.barStarts.length ?? 0) > 1;
+  const recordingTime = useMemo(() => {
+    const values = recording?.barStarts ?? [];
+    return { bars: values.map((_, bar) => bar), values };
+  }, [recording]);
+  const transcription = recording?.transcriptionId ?? "";
+  // Only the one who gave the recording may hear its instruments; the app has no cookie for them.
+  const { data: stemNames } = useQuery({
+    ...trpc.transcriptions.byId.queryOptions({ id: transcription }),
+    enabled: isAuthor && timed && transcription !== "" && !isCapacitor,
+    retry: false,
+    select: ({ draft }) => (isScoreDraft(draft) ? draft.stems : {}),
+  });
+  const stems = useMemo(() => {
+    const names = Object.entries(stemNames ?? {});
+    return names.length > 0
+      ? Object.fromEntries(
+          names.map(([name, file]) => [
+            name,
+            `${API_URL}/transcriptions/${transcription}/stems/${file}`,
+          ]),
+        )
+      : undefined;
+  }, [stemNames, transcription]);
   const bandSong = useMemo(
     () => ({
       doc: view,
@@ -205,17 +237,9 @@ export function SongView({
       bpm,
       sound: viewSound,
       recording,
-      stems:
-        isAuthor && recording?.transcriptionId
-          ? Object.fromEntries(
-              STEMS.map((name) => [
-                name,
-                `${API_URL}/transcriptions/${recording.transcriptionId}/stems/${name}.m4a`,
-              ]),
-            )
-          : undefined,
+      stems,
     }),
-    [view, rhythms, parts, bpm, viewSound, recording, isAuthor],
+    [view, rhythms, parts, bpm, viewSound, recording, stems],
   );
   useEffect(() => {
     player.load(bandSong, sheet.bars, part);
@@ -379,7 +403,7 @@ export function SongView({
           "flex items-center gap-1 md:gap-3",
           preview
             ? "justify-end pb-3 md:hidden"
-            : "-mx-4 sticky top-[env(safe-area-inset-top)] z-20 h-15 bg-background/90 pr-3 pl-1.5 backdrop-blur-xl md:static md:mx-0 md:h-auto md:bg-transparent md:px-0 md:pt-3 md:backdrop-blur-none low:pt-1 print:static",
+            : "-mx-4 sticky top-[env(safe-area-inset-top)] z-20 h-15 bg-background/90 pr-3 pl-1.5 backdrop-blur-xl md:static md:mx-0 md:h-auto md:bg-transparent md:px-0 md:pt-3 md:backdrop-blur-none low:pt-1 print:static print:mx-0 print:h-auto print:bg-transparent print:px-0",
         )}
       >
         {!preview && <BackButton label={t("back")} />}
@@ -463,7 +487,6 @@ export function SongView({
                       voicingFor(key, viewSound.tuning.strings))
                   : null;
               }}
-              labelOf={(chord) => chord}
             />
           ) : (
             // Taps are for the hand; the keyboard has the arrows and the position slider.
@@ -518,7 +541,7 @@ export function SongView({
       <PlayerBar
         player={player}
         sheet={sheet}
-        time={time}
+        time={onRecording ? recordingTime : time}
         preview={preview}
         away={away}
         onReturn={comeBack}
@@ -541,14 +564,7 @@ export function SongView({
         views={viewSwitch("border-0 bg-transparent p-0")}
         more={
           <>
-            {!preview && (
-              <SongMenu
-                arrangement={arrangement}
-                actions={actions}
-                copy={copy}
-                isAuthor={isAuthor}
-              />
-            )}
+            {!preview && <SongMenu actions={actions} copy={copy} />}
             <MoreMenu
               player={player}
               sheet={sheet}
@@ -592,6 +608,13 @@ export function SongView({
               textStep={reading.textStep}
               onTextStep={reading.setTextStep}
             />
+            {!preview && (
+              <SongInfo
+                arrangement={arrangement}
+                views={actions.stats.views}
+                isAuthor={isAuthor}
+              />
+            )}
           </>
         }
       />
@@ -614,8 +637,6 @@ export function SongView({
     </article>
   );
 }
-
-const STEMS = ["vocals", "drums", "bass", "guitar", "piano", "other"];
 
 /** Sounds of the amp that suit a part; only strings go through it. */
 function presetsOf(part: SongPart) {

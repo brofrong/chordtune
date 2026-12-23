@@ -71,7 +71,7 @@ export function Staff({
       )}
       <span
         className={cn(
-          "relative block",
+          "relative block [print-color-adjust:exact]",
           kind !== "strum" && "border-(--staff-line) border-x",
         )}
         style={{

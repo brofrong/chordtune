@@ -73,7 +73,8 @@ export function MoreMenu({
   };
 
   return (
-    <div className="flex flex-col py-1">
+    <div className="flex flex-col">
+      <Rule />
       {simple && (
         <Toggle
           label={t("simple")}
@@ -139,24 +140,19 @@ export function MoreMenu({
   );
 }
 
-/** Likes, saves and the link, then who wrote it: about the song, not about playing it. */
+/** Likes, saves, plays and the link. */
 export function SongMenu({
-  arrangement,
   actions,
   copy,
-  isAuthor,
 }: {
-  arrangement: ArrangementView;
   actions: SongActionsState;
   /** The song kept on this device. */
   copy: { saved: boolean; busy: boolean; toggle: () => Promise<boolean> };
-  isAuthor: boolean;
 }) {
   const t = useTranslations("song");
   const tPlayer = useTranslations("player");
   const toast = useToast();
   const { stats, me, pending, online } = actions;
-  const { author } = arrangement;
   return (
     <div className="flex flex-col">
       <div className="grid grid-cols-4 gap-1 pb-1">
@@ -208,6 +204,25 @@ export function SongMenu({
           <Link2 />
         </Action>
       </div>
+    </div>
+  );
+}
+
+/** Files of the song and who wrote it. */
+export function SongInfo({
+  arrangement,
+  views,
+  isAuthor,
+}: {
+  arrangement: ArrangementView;
+  views: number;
+  isAuthor: boolean;
+}) {
+  const t = useTranslations("song");
+  const tPlayer = useTranslations("player");
+  const { author } = arrangement;
+  return (
+    <div className="flex flex-col">
       <Rule />
       {/* The app's web view has nowhere to download to. */}
       {!isCapacitor && <ExportSong arrangement={arrangement} />}
@@ -225,7 +240,7 @@ export function SongMenu({
           )}
           <span className="tabular-nums">
             {" · "}
-            {tPlayer("viewCount", { count: stats.views })}
+            {tPlayer("viewCount", { count: views })}
           </span>
         </span>
         {!isCapacitor && (

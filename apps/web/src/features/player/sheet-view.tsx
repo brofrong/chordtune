@@ -100,10 +100,30 @@ function SectionView({
                 <RowView key={index} row={stream.row} />
               ),
             )
-          : block.rows.map((row, index) => <RowView key={index} row={row} />)}
+          : joined(block.rows).map((row, index) => (
+              // Index as key: lines are positional
+              <RowView key={index} row={row} />
+            ))}
       </div>
     </section>
   );
+}
+
+/** Lines of bars without words make one grid, however they were broken in the text. */
+function joined(rows: readonly Row[]): Row[] {
+  const result: Row[] = [];
+  for (const row of rows) {
+    const last = result.at(-1);
+    if (row.kind === "chords" && last?.kind === "chords") {
+      result[result.length - 1] = {
+        kind: "chords",
+        cells: [...last.cells, ...row.cells],
+      };
+    } else {
+      result.push(row);
+    }
+  }
+  return result;
 }
 
 /** A bar and the words sung in it before the next line begins. */
@@ -145,6 +165,16 @@ function streams(
   return result;
 }
 
+const isSilent = (ink: Ink | null) =>
+  ink !== null &&
+  ink.frets.length +
+    ink.drums.length +
+    ink.pitches.length +
+    ink.strokes.length ===
+    0;
+
+type InkedCell = StreamCell & { ink: Ink | null; repeats: boolean };
+
 function Stream({
   cells,
   score,
@@ -152,7 +182,52 @@ function Stream({
   cells: StreamCell[];
   score: Score | null;
 }) {
-  const inks = cells.map(({ cell }) => inkOf(cell, score));
+  // Where the part rests for long there is nothing to draw: only the words and the chords go on.
+  const runs: { silent: boolean; cells: InkedCell[] }[] = [];
+  let chord: string | null = null;
+  for (const { cell, tail } of cells) {
+    const ink = inkOf(cell, score);
+    const silent = score !== null && isSilent(ink);
+    const names = cell.pieces.flatMap((piece) => piece.chord ?? []);
+    const inked = {
+      cell,
+      tail,
+      ink,
+      repeats: names.length === 1 && names[0] === chord,
+    };
+    chord = names.at(-1) ?? chord;
+    const last = runs.at(-1);
+    if (last?.silent === silent) {
+      last.cells.push(inked);
+    } else {
+      runs.push({ silent, cells: [inked] });
+    }
+  }
+  const joinedRuns: typeof runs = [];
+  for (const run of runs) {
+    const last = joinedRuns.at(-1);
+    const short = run.silent && run.cells.length < 2;
+    if (last && !last.silent && (short || !run.silent)) {
+      last.cells.push(...run.cells);
+    } else {
+      joinedRuns.push({ silent: run.silent && !short, cells: [...run.cells] });
+    }
+  }
+  return joinedRuns.map((run, index) => (
+    // Index as key: runs are positional
+    <Run key={index} cells={run.cells} score={score} silent={run.silent} />
+  ));
+}
+
+function Run({
+  cells,
+  score,
+  silent,
+}: {
+  cells: InkedCell[];
+  score: Score | null;
+  silent: boolean;
+}) {
   const own = !score;
   const shown: Score = {
     ...(score ?? {
@@ -162,23 +237,31 @@ function Stream({
       bar: () => null,
     }),
     // Room over the staff only where something is written there.
-    marked: inks.some((ink) => ink !== null && ink.notes.length > 0),
+    marked: cells.some(({ ink }) => ink !== null && ink.notes.length > 0),
   };
-  const sung = inks.some((ink) => ink !== null && ink.sung.length > 0);
-  const worded = cells.some(({ cell }) =>
-    cell.pieces.some(({ text }) => text.trim()),
+  const sung = cells.some(({ ink }) => ink !== null && ink.sung.length > 0);
+  const worded = cells.some(
+    ({ cell, tail }) =>
+      tail.length > 0 || cell.pieces.some(({ text }) => text.trim()),
   );
   return (
-    <div className="flex flex-wrap items-stretch gap-y-[0.9em]">
-      {cells.map(({ cell, tail }, index) => (
+    <div
+      className={cn(
+        "flex flex-wrap items-stretch",
+        silent ? "gap-x-[0.8em]" : "gap-y-[0.9em]",
+      )}
+    >
+      {cells.map(({ cell, tail, ink, repeats }) => (
         <StaffCell
           key={cell.id}
           cell={cell}
           tail={tail}
-          score={own && !cell.tab ? null : shown}
-          ink={inks[index] ?? null}
+          score={silent || (own && !cell.tab) ? null : shown}
+          ink={ink}
           worded={worded}
           sung={sung}
+          silent={silent}
+          repeats={repeats}
         />
       ))}
     </div>
@@ -211,34 +294,83 @@ function RowView({ row }: { row: Row }) {
       );
     case "chords":
       return <ChordGrid cells={row.cells} />;
-    case "bars":
+    case "bars": {
+      const tail = tailOf(row.cells);
       return (
         <p className="text-balance leading-[2.5]">
-          {row.cells.map((cell) => (
-            <span key={cell.id} data-cell={cell.id} className="cursor-pointer">
-              <Pieces pieces={cell.pieces} />
-              <Times cell={cell} />
-            </span>
+          {row.cells.slice(0, tail).map((cell) => (
+            <TextCell key={cell.id} cell={cell} />
           ))}
+          {/* Words inside still wrap; the chords after them do not leave them. */}
+          <span className="whitespace-nowrap">
+            {row.cells.slice(tail).map((cell, index, { length }) => (
+              <TextCell key={cell.id} cell={kept(cell, index === length - 1)} />
+            ))}
+          </span>
         </p>
       );
+    }
   }
+}
+
+/** More chords than this after the last word may start a line of their own. */
+const MAX_GLUED = 3;
+
+/** The cell with the last words of a line: chords played after them stay on its row. */
+function tailOf(cells: readonly Cell[]): number {
+  const last = cells.findLastIndex(({ pieces }) =>
+    pieces.some(({ text }) => text.trim()),
+  );
+  return cells.length - 1 - last > MAX_GLUED ? cells.length : last;
+}
+
+/** A plain space would let the row break before the chord after it; the last one is not needed. */
+const kept = (cell: Cell, isLast: boolean): Cell => ({
+  ...cell,
+  pieces: cell.pieces
+    .map((piece, index) => ({
+      ...piece,
+      text: piece.text.replace(
+        /\s+$/,
+        isLast && index === cell.pieces.length - 1 ? "" : "\u00a0",
+      ),
+    }))
+    .filter(({ chord, text }) => chord || text),
+});
+
+function TextCell({ cell }: { cell: Cell }) {
+  return (
+    <span data-cell={cell.id} className="cursor-pointer">
+      <Pieces pieces={cell.pieces} />
+      <Times cell={cell} />
+    </span>
+  );
 }
 
 /** Bars without words, the way Chordify shows them: equal squares in a row of four. */
 function ChordGrid({ cells }: { cells: Cell[] }) {
+  const chordOf = (index: number, at: number) =>
+    cells[index]?.pieces.filter(({ chord }) => chord).at(at)?.chord;
   return (
-    <div className="grid max-w-3xl grid-cols-4 gap-1.5 sm:grid-cols-8">
-      {cells.map((cell) => (
+    <div className="mb-[0.9em] grid max-w-3xl grid-cols-4 gap-1.5 last:mb-0 sm:grid-cols-8">
+      {cells.map((cell, index) => (
         <div
           key={cell.id}
           data-cell={cell.id}
           className="relative flex h-[2.6em] cursor-pointer items-center justify-around overflow-hidden rounded-xl bg-surface-2/60"
         >
-          {cell.pieces.map((piece, index) =>
+          {cell.pieces.map((piece, at) =>
             piece.chord ? (
-              // Index as key: chords are positional
-              <ChordName key={index} chord={piece.chord} />
+              <ChordName
+                // Index as key: chords are positional
+                key={at}
+                chord={piece.chord}
+                className={cn(
+                  cell.pieces.length === 1 &&
+                    chordOf(index - 1, -1) === piece.chord &&
+                    "opacity-45",
+                )}
+              />
             ) : null,
           )}
           <Times cell={cell} />
@@ -255,6 +387,8 @@ function StaffCell({
   ink,
   worded,
   sung,
+  silent,
+  repeats,
 }: {
   cell: Cell;
   tail: Piece[];
@@ -263,6 +397,10 @@ function StaffCell({
   /** Somebody sings in this stretch: chords of silent bars stand level with the others. */
   worded: boolean;
   sung: boolean;
+  /** The part rests here and in the bars around. */
+  silent: boolean;
+  /** The chord of the bar before rings on. */
+  repeats: boolean;
 }) {
   // Words before the very first bar: the staff has not begun yet.
   const pickup = cell.spans.length === 0;
@@ -271,11 +409,14 @@ function StaffCell({
     <div
       data-cell={cell.id}
       className={cn(
-        "-ml-px relative flex min-w-0 max-w-full cursor-pointer flex-col justify-end",
-        pickup ? "grow-0" : "max-w-[26rem] grow",
+        "-ml-px relative flex min-w-0 break-inside-avoid max-w-full cursor-pointer flex-col justify-end",
+        pickup || silent ? "grow-0" : "max-w-[26rem] grow",
+        repeats && "[&_[data-chord]]:opacity-45",
       )}
       style={
-        pickup ? undefined : { minWidth: `min(100%, ${staffWidth(ink)}px)` }
+        pickup || silent
+          ? undefined
+          : { minWidth: `min(100%, ${staffWidth(ink)}px)` }
       }
     >
       {worded ? (
@@ -328,7 +469,11 @@ function Pieces({ pieces }: { pieces: Piece[] }) {
     <span
       // Index as key: words are positional
       key={index}
-      className="relative whitespace-pre-wrap"
+      className={cn(
+        "relative whitespace-pre-wrap",
+        // A chord without words is a box of its own: an empty line of text would always wrap.
+        !piece.text && "inline-block leading-[1.35]",
+      )}
       style={{ paddingRight: overhang(piece) }}
     >
       {piece.chord && (
@@ -337,7 +482,7 @@ function Pieces({ pieces }: { pieces: Piece[] }) {
           className="absolute bottom-full left-0"
         />
       )}
-      {piece.text}
+      {piece.text || "\u200b"}
     </span>
   ));
 }
@@ -376,6 +521,8 @@ function ChordName({
       {chord}
     </button>
   ) : (
-    <span className={classes}>{chord}</span>
+    <span className={cn(classes, "font-medium text-muted-foreground")}>
+      {chord}
+    </span>
   );
 }
