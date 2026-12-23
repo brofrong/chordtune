@@ -7,6 +7,7 @@ import {
 } from "@chordtune/audio";
 import {
   createRigNode,
+  getAudioContext,
   hasFeedbackRisk,
   listLiveInputs,
   type LiveDevice,
@@ -41,12 +42,13 @@ import {
 import { rigChanges } from "./tone";
 
 /*
- *   guitar ─ input.source ─ guitarGain ─┐
- *                                        ├─ rig ─ volume ─ speakers
- *   phrase or recording ─── phraseGain ─┘
+ *   input.source ─┬─────────── guitarGain ─┐
+ *                 │                         ├─ rig ─ volume ─ speakers
+ *                 │  phrase ─── phraseGain ─┘
+ *                 └─ clean ─ tuner, the ear that follows the song
  *
  * One graph for the whole visit, held by this module and not by a page: moving around the site
- * must not cut the guitar.
+ * must not cut the guitar. It lives in the site's own context, where the band plays too.
  */
 
 const FADE_SEC = 0.02;
@@ -65,6 +67,8 @@ type Graph = {
   context: AudioContext;
   node: RigNode;
   guitar: GainNode;
+  /** The guitar before the effects, at the level hard strums should have, heard or not. */
+  clean: GainNode;
   phrases: GainNode;
   volume: GainNode;
 };
@@ -136,6 +140,8 @@ function openGraph(): Promise<Graph> {
   clearTimeout(sleepTimer);
   if (graph) {
     const ready = graph;
+    // The same connection made twice is still one.
+    ready.volume.connect(ready.context.destination);
     return ready.context.state === "running"
       ? Promise.resolve(ready)
       : ready.context.resume().then(() => ready);
@@ -154,11 +160,14 @@ async function buildGraph(): Promise<Graph> {
   ) {
     throw new LiveInputError("unsupported");
   }
-  const context = new AudioContext({ latencyHint: "interactive" });
-  const resumed = context.resume();
+  const context = await getAudioContext();
+  if (!context) throw new LiveInputError("unsupported");
+  let built: RigNode | null = null;
   try {
     const node = await createRigNode(context, engineRig());
+    built = node;
     sent = engineRig();
+    const clean = context.createGain();
     const guitar = context.createGain();
     guitar.gain.value = 0;
     guitar.connect(node.input);
@@ -187,13 +196,12 @@ async function buildGraph(): Promise<Graph> {
     });
     const cabinet = get().cabinet ?? (await loadSound("cabinet"));
     if (cabinet) node.setImpulse(toBuffer(context, cabinet));
-    await resumed;
-    graph = { context, node, guitar, phrases, volume };
+    graph = { context, node, guitar, clean, phrases, volume };
     await sendTo(gearNow().outputId);
     syncRig();
     return graph;
   } catch (error) {
-    void context.close();
+    built?.dispose();
     throw error;
   }
 }
@@ -208,13 +216,16 @@ function glide(param: AudioParam, to: number, afterSec = 0) {
   param.setTargetAtTime(to, now + afterSec, FADE_SEC / 4);
 }
 
-/** With nothing playing the engine would go on computing silence and drain a phone. */
+/**
+ * With nothing playing the engine would go on computing silence and drain a phone. Off the
+ * speakers it stands still; the context itself may be playing the band.
+ */
 function sleepWhenIdle() {
   clearTimeout(sleepTimer);
   sleepTimer = setTimeout(() => {
     const state = get();
     if (graph && !isLive(state) && state.input !== "starting" && !playing) {
-      void graph.context.suspend();
+      graph.volume.disconnect();
     }
   }, SLEEP_AFTER_MS);
 }
@@ -253,6 +264,7 @@ function syncRig() {
   }
   const { phrase, gear: mine } = get();
   node.setInputGain(phrase ? 0 : mine.gainDb);
+  glide(graph.clean.gain, 10 ** (mine.gainDb / 20));
 }
 
 /** The rig heard from now on, live or later. */
@@ -376,7 +388,7 @@ async function openGuitarInput(keepMuted: MuteReason | null) {
   setAudioSession("play-and-record");
   let live: LiveInput | null = null;
   try {
-    const { context, guitar } = await opening;
+    const { context, guitar, clean } = await opening;
     live = await openBest(context);
     if (mine !== attempt) {
       live.stop();
@@ -390,6 +402,7 @@ async function openGuitarInput(keepMuted: MuteReason | null) {
     }
     input = live;
     live.source.connect(guitar);
+    live.source.connect(clean);
     const channel = Math.min(live.channels - 1, gearNow().channel ?? 0);
     const device = nameDevice(live.device, get().devices);
     if (get().phrase) stopPhrase();
@@ -865,6 +878,12 @@ export function readLevels(): Levels {
   };
 }
 
+/**
+ * The guitar before the effects, for whatever listens to it: also while it is muted. The same
+ * node for the whole visit, silent while nothing is plugged in; null before the first start.
+ */
+export const cleanGuitar = (): AudioNode | null => graph?.clean ?? null;
+
 /** Bare level of every socket, dB: where is the guitar plugged in. */
 export const readSockets = (): number[] => input?.peaks().map(toDb) ?? [];
 
@@ -877,18 +896,17 @@ export async function openTuner(
   const mine = ++tuning;
   if (get().muted !== "tuning") afterTuning = get().muted;
   if (!input) await startGuitar({ keepMuted: "tuning" });
-  if (!input || mine !== tuning) return () => {};
+  if (!input || !graph || mine !== tuning) return () => {};
   // A start that was already under way may have found speakers next to a microphone.
   const { muted } = get();
   if (muted && muted !== "tuning") afterTuning = muted;
   mute("tuning");
-  const live = input;
   let session: TunerSession | null = null;
   try {
     session = await startTunerSession({
       settings,
       onFrame,
-      source: live.source,
+      source: graph.clean,
     });
   } catch {
     // The needle stays still; the guitar itself is fine.

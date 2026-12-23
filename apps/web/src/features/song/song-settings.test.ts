@@ -19,6 +19,7 @@ describe("readSongSettings", () => {
           view: "neck",
           part: 5,
           zenMode: "strip",
+          tones: { lead: "kino-solo", bass: 4 },
         }),
       ),
     ).toEqual({
@@ -26,6 +27,7 @@ describe("readSongSettings", () => {
       capo: 3,
       simple: true,
       view: "neck",
+      tones: { lead: "kino-solo" },
     });
   });
 });

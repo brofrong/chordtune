@@ -17,6 +17,8 @@ export type SongSettings = {
   view: PlayerView | null;
   /** Id of the part on the screen; `chords` is the strumming. */
   part: string | null;
+  /** Tone of the listener's own guitar for a part: a preset's id or their own tone's. */
+  tones: Readonly<Record<string, string>>;
 };
 
 export const DEFAULT_SETTINGS: SongSettings = {
@@ -25,9 +27,17 @@ export const DEFAULT_SETTINGS: SongSettings = {
   simple: false,
   view: null,
   part: null,
+  tones: {},
 };
 
 export const songSettingsKey = (id: string) => `chordtune.song.${id}`;
+
+const readTones = (value: unknown): SongSettings["tones"] =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(
+        Object.entries(value).filter(([, id]) => typeof id === "string"),
+      )
+    : {};
 
 const isInt = (value: unknown, min: number, max: number): value is number =>
   Number.isInteger(value) &&
@@ -43,7 +53,7 @@ export function readSongSettings(raw: string | null): SongSettings {
     if (typeof data !== "object" || data === null || Array.isArray(data)) {
       return DEFAULT_SETTINGS;
     }
-    const { capo, transpose, simple, view, part } = data as Record<
+    const { capo, transpose, simple, view, part, tones } = data as Record<
       string,
       unknown
     >;
@@ -55,6 +65,7 @@ export function readSongSettings(raw: string | null): SongSettings {
       simple: simple === true,
       view: isPlayerView(view) ? view : null,
       part: typeof part === "string" ? part : null,
+      tones: readTones(tones),
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -74,9 +85,16 @@ export function useSongSettings(id: string) {
   }, [id]);
 
   const update = useCallback(
-    (patch: Partial<SongSettings>) => {
+    (
+      patch:
+        | Partial<SongSettings>
+        | ((current: SongSettings) => Partial<SongSettings>),
+    ) => {
       setSettings((current) => {
-        const next = { ...current, ...patch };
+        const next = {
+          ...current,
+          ...(typeof patch === "function" ? patch(current) : patch),
+        };
         try {
           localStorage.setItem(songSettingsKey(id), JSON.stringify(next));
         } catch {

@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Drum,
   Guitar,
+  GuitarElectric,
   KeyboardMusic,
   type LucideIcon,
   MicVocal,
@@ -15,6 +16,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 
 import {
   Popover,
@@ -22,10 +24,13 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 import type { SongPlayer } from "./engine";
+import { GuitarVolume } from "./guitar-strip";
+import type { PlayAlong } from "./play-along";
 import { barButton } from "./player-bar";
 import { usePlayerState } from "./use-player";
 
@@ -49,6 +54,8 @@ type Entry = {
   volume: number;
   preset: string | null;
   presets: PresetChoice[];
+  /** A guitar or a bass can take it over. */
+  playable: boolean;
 };
 
 /** «Гитара ▾»: which part is on the screen, and the mixer of all of them. */
@@ -59,6 +66,7 @@ export function PartMenu({
   player,
   presetsOf,
   songId,
+  guitar,
 }: {
   parts: readonly SongPart[];
   /** Id of a part, or `chords`. */
@@ -68,8 +76,11 @@ export function PartMenu({
   presetsOf: (part: SongPart) => PresetChoice[];
   /** The song a guitar can be plugged in for; an unsaved one has none. */
   songId: string | null;
+  /** The listener's own guitar in place of a part. */
+  guitar: PlayAlong;
 }) {
   const t = useTranslations("player");
+  const [open, setOpen] = useState(false);
   const tracks = usePlayerState(player, (state) => state.tracks);
   const source = usePlayerState(player, (state) => state.source);
   // The video is one sound for all; the tracks of the original have no strumming of ours.
@@ -84,6 +95,7 @@ export function PartMenu({
       volume: 1,
       preset: null,
       presets: [],
+      playable: true,
     },
     ...parts.map((part) => ({
       id: part.id,
@@ -93,15 +105,18 @@ export function PartMenu({
       volume: part.volume,
       preset: part.preset,
       presets: presetsOf(part),
+      playable: part.instrument === "guitar" || part.instrument === "bass",
     })),
   ];
   const current = entries.find(({ id }) => id === selected) ?? entries[0]!;
-  const soloed = entries.some(({ id }) => tracks[id]?.solo);
+  const { own } = guitar;
+  const soloed = entries.some(({ id }) => id !== own && tracks[id]?.solo);
   const heard = ({ id, on }: Entry) =>
-    soloed ? Boolean(tracks[id]?.solo) : !(tracks[id]?.muted ?? !on);
+    id === own ||
+    (soloed ? Boolean(tracks[id]?.solo) : !(tracks[id]?.muted ?? !on));
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         aria-label={t("part", { name: current.name })}
         className={cn(
@@ -121,7 +136,8 @@ export function PartMenu({
         {entries.map((entry) => {
           const active = entry.id === current.id;
           const on = heard(entry);
-          const Icon = entry.icon;
+          const mine = entry.id === own;
+          const Icon = mine ? GuitarElectric : entry.icon;
           const track = tracks[entry.id];
           return (
             <div
@@ -151,7 +167,7 @@ export function PartMenu({
                     {entry.name}
                   </span>
                 </button>
-                {mixed(entry.id) && (
+                {mixed(entry.id) && !mine && (
                   <button
                     type="button"
                     aria-pressed={!on}
@@ -169,7 +185,28 @@ export function PartMenu({
                   </button>
                 )}
               </div>
-              {active && mixed(entry.id) && (
+              {active &&
+                songId &&
+                entry.playable &&
+                (mixed(entry.id) || mine) && (
+                  <label className="flex h-11 cursor-pointer items-center justify-between gap-3 px-3">
+                    {t("playSelf")}
+                    <Switch
+                      checked={mine}
+                      onCheckedChange={(on) => {
+                        if (on) {
+                          guitar.start(entry.id);
+                          // Its tone and level are over the player now.
+                          setOpen(false);
+                        } else {
+                          guitar.stop();
+                        }
+                      }}
+                    />
+                  </label>
+                )}
+              {active && mine && <GuitarVolume className="px-3" />}
+              {active && !mine && mixed(entry.id) && (
                 <div className="flex flex-col gap-1.5 px-3 pb-2.5">
                   <div className="flex items-center gap-3">
                     <Slider

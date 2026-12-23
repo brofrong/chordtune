@@ -1,4 +1,9 @@
-import { type BandSong, barAtSec, secAtBar } from "@chordtune/audio";
+import {
+  type BandSong,
+  barAtSec,
+  CHORDS_TRACK,
+  secAtBar,
+} from "@chordtune/audio";
 import {
   type BandPlayer,
   createBandPlayer,
@@ -7,6 +12,7 @@ import {
 import type { SongPart } from "@chordtune/chord-sheet";
 
 import { followPlayer, type Heard, type MicFollower } from "./mic";
+import { Mix, stemOf } from "./mix";
 import { openVideo, type Video } from "./youtube";
 
 /** Where the time of the song comes from. */
@@ -23,6 +29,8 @@ export type PlayerState = {
   metronome: boolean;
   countIn: boolean;
   tracks: Record<string, TrackSettings>;
+  /** The part the listener plays: silent in the band and in the original's tracks. */
+  own: string | null;
   heard: Heard | null;
   /** Grows every time the song is played to its end. */
   finished: number;
@@ -40,6 +48,7 @@ const IDLE: PlayerState = {
   metronome: false,
   countIn: false,
   tracks: {},
+  own: null,
   heard: null,
   finished: 0,
   stemsLost: 0,
@@ -60,6 +69,11 @@ export class SongPlayer {
   private band: BandPlayer | null = null;
   private video: Video | null = null;
   private mic: MicFollower | null = null;
+  /** A guitar that is already open: the song follows it instead of the microphone. */
+  private guitar: AudioNode | null = null;
+  private readonly mix = new Mix((id, settings) =>
+    this.band?.setTrack(id, settings),
+  );
   private song: BandSong | null = null;
   private part: SongPart | null = null;
   private place = 0;
@@ -175,6 +189,7 @@ export class SongPlayer {
     this.part = part;
     this.bars = bars;
     this.place = Math.min(this.place, bars);
+    this.setOwn(this.state.own);
     if (same || !this.band) {
       return;
     }
@@ -194,26 +209,24 @@ export class SongPlayer {
       return;
     }
     await band.load(this.song);
+    this.mix.start(band.state.tracks);
     const { speed, loop, metronome, countIn, tracks } = this.state;
     band.setSpeed(speed);
     band.setLoop(loop);
     band.setMetronome(metronome);
     band.setCountIn(countIn ? 1 : 0);
     for (const [id, settings] of Object.entries(tracks)) {
-      this.mix(band, id, settings);
+      this.mixPart(id, settings);
     }
   }
 
   /** A part and the same instrument of the original are one line of the mixer. */
-  private mix(
-    band: BandPlayer,
-    id: string,
-    { preset, ...rest }: TrackSettings,
-  ) {
-    band.setTrack(id, preset === undefined ? rest : { ...rest, preset });
-    const part = this.song?.parts.find((other) => other.id === id);
-    if (part) {
-      band.setTrack(`stem:${part.instrument}`, rest);
+  private mixPart(id: string, { preset, ...rest }: TrackSettings) {
+    this.mix.set(id, preset === undefined ? rest : { ...rest, preset });
+    const stem =
+      id === CHORDS_TRACK ? null : stemOf(this.song?.parts ?? [], id);
+    if (stem) {
+      this.mix.set(stem, rest);
     }
   }
 
@@ -354,6 +367,7 @@ export class SongPlayer {
         this.part,
         this.place,
         (heard) => this.set({ heard }),
+        this.guitar,
       );
       if (turn !== this.turn) {
         mic.stop();
@@ -400,7 +414,32 @@ export class SongPlayer {
     const { tracks } = this.state;
     this.set({ tracks: { ...tracks, [id]: { ...tracks[id], ...patch } } });
     if (this.band) {
-      this.mix(this.band, id, patch);
+      this.mixPart(id, patch);
+    }
+  }
+
+  /** Takes a part out of the band while the listener plays it; `null` gives it back. */
+  setOwn(id: string | null) {
+    this.set({ own: id });
+    const stem = id && stemOf(this.song?.parts ?? [], id);
+    this.mix.silence(id ? [id, ...(stem ? [stem] : [])] : []);
+  }
+
+  /**
+   * What the song follows from now on. A guitar plugged in while it follows the microphone takes
+   * its place; one that is switched off stops the song.
+   */
+  setGuitar(guitar: AudioNode | null) {
+    if (guitar === this.guitar) {
+      return;
+    }
+    const followed =
+      this.state.source === "mic" && (this.state.playing || this.state.loading);
+    this.guitar = guitar;
+    if (followed && guitar) {
+      void this.listen(true).catch(() => {});
+    } else if (followed) {
+      this.pause();
     }
   }
 

@@ -24,6 +24,7 @@ import { ChevronLeft } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   type CSSProperties,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -37,12 +38,14 @@ import { ChordCard } from "@/features/chords/chord-card";
 import { useChordBrowser } from "@/features/chords/chord-panel";
 import { useOfflineHooks } from "@/features/library/use-offline-hooks";
 import { useOfflineSong } from "@/features/library/use-offline-song";
+import { GuitarStrip } from "@/features/player/guitar-strip";
 import { chordScore, partScore } from "@/features/player/ink";
 import { ownsSpaceKey } from "@/features/player/keys";
 import { MoreMenu, SongInfo, SongMenu } from "@/features/player/more-menu";
 import { NeckView } from "@/features/player/neck-view";
 import { PartMenu } from "@/features/player/part-menu";
 import { movedParts } from "@/features/player/parts";
+import { usePlayAlong } from "@/features/player/play-along";
 import { PlayerBar } from "@/features/player/player-bar";
 import { ShapeRail } from "@/features/player/shape-rail";
 import { nearestStart, songSheet } from "@/features/player/sheet";
@@ -231,6 +234,20 @@ export function SongView({
       : undefined;
   }, [stemNames, transcription]);
   const rigs = useRigs();
+  const rememberTone = useCallback(
+    (of: string, tone: string) =>
+      updateSettings(({ tones }) => ({ tones: { ...tones, [of]: tone } })),
+    [updateSettings],
+  );
+  const guitar = usePlayAlong({
+    player,
+    arrangement,
+    enabled: !preview,
+    part: part === null || takesAmp(part) ? partId : CHORDS_TRACK,
+    remembered: settings.tones,
+    onRemember: rememberTone,
+    ownTones: rigs.tones,
+  });
   const bandSong = useMemo(
     () => ({
       doc: view,
@@ -597,8 +614,12 @@ export function SongView({
                   : []
               }
               songId={preview ? null : arrangement.id}
+              guitar={guitar}
             />
           ) : null
+        }
+        guitar={
+          guitar.shown ? <GuitarStrip guitar={guitar} player={player} /> : null
         }
         views={viewSwitch("border-0 bg-transparent p-0")}
         more={

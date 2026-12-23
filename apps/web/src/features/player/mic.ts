@@ -34,6 +34,8 @@ export async function followPlayer(
   part: SongPart | null,
   fromBar: number,
   onHeard: (heard: Heard) => void,
+  /** A guitar that is already open; the microphone otherwise. */
+  source: AudioNode | null = null,
 ): Promise<MicFollower> {
   const { events, scale, mode } = listenTo(song, part);
   let target = fromBar;
@@ -68,6 +70,7 @@ export async function followPlayer(
         : song.sound.tuning.strings,
     bpm: song.bpm,
     onState: update,
+    ...(source && { source }),
   });
   const seek = (bar: number) => {
     const beat = fromBars(scale, bar) + 1e-6;

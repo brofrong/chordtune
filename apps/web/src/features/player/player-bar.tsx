@@ -34,6 +34,7 @@ export function PlayerBar({
   time,
   parts,
   views,
+  guitar,
   more,
   away,
   onReturn,
@@ -45,6 +46,8 @@ export function PlayerBar({
   /** The part chooser; none when there is nothing to choose. */
   parts: React.ReactNode;
   views: React.ReactNode;
+  /** The live guitar, while it is on. */
+  guitar: React.ReactNode;
   /** What «⋯» opens. */
   more: React.ReactNode;
   /** The song went on out of sight. */
@@ -96,6 +99,7 @@ export function PlayerBar({
       ) : (
         listening && <HeardLine player={player} />
       )}
+      {guitar}
       <div
         className={cn(
           "pointer-events-auto grid w-full max-w-5xl grid-cols-[1fr_auto_1fr] items-center gap-x-1 border-border border-t bg-popover/92 px-3 pt-0.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] backdrop-blur-xl md:flex md:rounded-full md:border md:px-2 md:py-1.5 md:shadow-lg",

@@ -1,5 +1,5 @@
 import type { AnalyzerSettings, TunerFrame } from "../analyzer";
-import { CAPTURE_PROCESSOR_NAME, captureWorkletUrl } from "./capture-worklet";
+import { CAPTURE_PROCESSOR_NAME, loadCapture } from "./capture-worklet";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
 
 export type TunerErrorCode =
@@ -36,15 +36,6 @@ export type StartTunerOptions = {
   /** The microphone went away by itself: unplugged, or taken back by the system. */
   onEnd?: () => void;
 };
-
-const loaded = new WeakSet<BaseAudioContext>();
-
-/** A context that lives on after the tuner must not register the same processor twice. */
-async function loadCapture(context: BaseAudioContext, url: string) {
-  if (loaded.has(context)) return;
-  await context.audioWorklet.addModule(url);
-  loaded.add(context);
-}
 
 export async function startTunerSession({
   settings,
@@ -83,7 +74,6 @@ export async function startTunerSession({
   const worker = new Worker(new URL("./tuner.worker.ts", import.meta.url), {
     type: "module",
   });
-  const workletUrl = captureWorkletUrl();
 
   const stop = () => {
     for (const track of stream?.getTracks() ?? []) {
@@ -94,14 +84,13 @@ export async function startTunerSession({
       capture.disconnect();
     }
     worker.terminate();
-    URL.revokeObjectURL(workletUrl);
     if (!given && context.state !== "closed") {
       void context.close();
     }
   };
 
   try {
-    await loadCapture(context, workletUrl);
+    await loadCapture(context);
     if (context.state === "suspended") {
       // Without a gesture the promise stays pending instead of failing.
       await Promise.race([

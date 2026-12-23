@@ -72,7 +72,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
           <div className="ml-auto flex items-center gap-2">
-            <LiveBadge />
+            {/* A song shows the guitar next to its own controls. */}
+            <LiveBadge className="group-has-data-player/shell:hidden" />
             <AccountButton />
           </div>
         </div>

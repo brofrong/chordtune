@@ -71,6 +71,15 @@ export function songTones(
 
 const TAKEN_KEY = "chordtune.processor.song";
 
+/** The song page has put a tone on for this part: the processor opens with it as it is. */
+export function keepSongTone({ id, part }: Pick<SongTones, "id" | "part">) {
+  try {
+    sessionStorage.setItem(TAKEN_KEY, `${id}/${part}`);
+  } catch {
+    // Then the processor takes the best one again.
+  }
+}
+
 /**
  * The song from `/processor?song=…&part=…`. Its best preset is put on once for the visit: coming
  * back or reloading must not throw away what has been turned since.

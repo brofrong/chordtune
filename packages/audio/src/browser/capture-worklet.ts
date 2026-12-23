@@ -36,8 +36,20 @@ class CaptureProcessor extends AudioWorkletProcessor {
 registerProcessor('${CAPTURE_PROCESSOR_NAME}', CaptureProcessor);
 `;
 
-export function captureWorkletUrl(): string {
-  return URL.createObjectURL(
-    new Blob([source], { type: "application/javascript" }),
-  );
+const loaded = new WeakMap<BaseAudioContext, Promise<void>>();
+
+/** Once for a context: the same processor cannot be registered twice. */
+export function loadCapture(context: BaseAudioContext): Promise<void> {
+  let loading = loaded.get(context);
+  if (!loading) {
+    const url = URL.createObjectURL(
+      new Blob([source], { type: "application/javascript" }),
+    );
+    loading = context.audioWorklet
+      .addModule(url)
+      .finally(() => URL.revokeObjectURL(url));
+    loaded.set(context, loading);
+    loading.catch(() => loaded.delete(context));
+  }
+  return loading;
 }

@@ -28,6 +28,7 @@ import { TonePicker } from "./tone-picker";
 import { toneActions, wakeTone } from "./tone-store";
 import { readShared } from "./tone-text";
 import { TryOut } from "./try-out";
+import { TunerIcon } from "./tuner-icon";
 import { TunerSheet } from "./tuner-sheet";
 import { useLiveState } from "./use-live";
 import { isTouched, useToneHistory, useToneName } from "./use-tone";
@@ -204,23 +205,5 @@ export function ProcessorScreen() {
       />
       <TunerSheet open={tuning} onOpenChange={setTuning} />
     </div>
-  );
-}
-
-/** A tuning fork. */
-function TunerIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-      className="size-6"
-    >
-      <path d="M8 3v7a4 4 0 0 0 8 0V3M12 14v7" />
-    </svg>
   );
 }

@@ -42,6 +42,8 @@ const actions = {
  *   const rig = useLiveRig();
  *   <button onClick={() => rig.live ? rig.stop() : rig.start({ artist, title, part })}>
  *
+ * The song page joins it with the band in `player/play-along.ts`.
+ *
  * `start` has to run right in a tap. With a song it takes the best preset for it first; without
  * one the tone of last time sounds.
  */
