@@ -51,6 +51,20 @@ select the App target → Signing & Capabilities → "+ Capability" → Associat
 the placeholder host in `apps/web/ios/App/App/App.entitlements` with the real domain (see the
 comment there — a free personal Apple team cannot sign this capability at all).
 
+## Import
+
+`/songs/import` makes a song out of a link or a file:
+
+- MIDI and Guitar Pro (3 to 8) are read in the browser, nothing is uploaded. Guitar Pro needs
+  [alphaTab](https://alphatab.net) (MPL-2.0, used unmodified), about 320 KB gzipped, loaded only when
+  such a file is picked.
+- YouTube links and recordings go through the API to the transcriber (`apps/transcriber`). Set
+  `TRANSCRIBER_URL` and, unless it is on the same machine, `TRANSCRIBER_TOKEN`; without them the page
+  takes only MIDI and Guitar Pro. A user may have two transcriptions at a time and twenty a day.
+- Uploads are up to 200 MB: a reverse proxy in front of the app has to let them through.
+
+The song is public. The recording and its stems are served only to the one who brought them.
+
 ## Checks
 
 ```sh

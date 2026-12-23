@@ -22,6 +22,8 @@ export function withPresets(
     byProgram,
   }: { artist: string; title: string; byProgram: boolean },
 ): SongPart[] {
+  // A band that is loud elsewhere plays its ballads without drums and on a plain guitar.
+  const loud = parts.some((part) => part.instrument === "drums");
   return parts.map((part) => {
     if (part.instrument !== "guitar" && part.instrument !== "bass") {
       return part;
@@ -36,7 +38,7 @@ export function withPresets(
       1,
     );
     const preset =
-      best && best.reason !== "instrument"
+      best?.reason === "song" || (best?.reason === "artist" && loud)
         ? best.preset.id
         : byProgram && part.instrument === "guitar"
           ? (BY_PROGRAM[part.program] ?? null)
