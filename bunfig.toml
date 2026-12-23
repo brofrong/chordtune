@@ -10,6 +10,8 @@ ignorePatterns = [
   "**/drizzle",
   "**/fixtures",
   "**/next-env.d.ts",
+  # Written by the transcriber itself.
+  "apps/transcriber/schema.json",
 ]
 
 [lint.categories]
