@@ -1,128 +1,42 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { Bookmark, CloudCheck, Heart, LibraryBig, Music } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { useTranslations } from "next-intl";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bookmark, Heart, Music, X } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { PageTitle, SectionTitle } from "@/components/headings";
+import { PageTitle } from "@/components/headings";
+import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { useAuthSheet } from "@/features/auth/auth-sheet";
 import { useSession } from "@/features/auth/use-session";
-import { isCapacitor } from "@/features/song/links";
 import {
   SongCard,
   songListClass,
   SongListSkeleton,
 } from "@/features/songs/song-card";
 import { Link } from "@/i18n/navigation";
-import { spring } from "@/lib/motion";
-import {
-  type ArrangementListItem,
-  type ArrangementView,
-  useTRPC,
-} from "@/lib/trpc";
+import { useOnline } from "@/lib/network";
+import { type ArrangementListItem, useTRPC } from "@/lib/trpc";
 
-import { listOffline, OFFLINE_SONGS_KEY } from "./offline-store";
+import { formatSize } from "./format-size";
+import { toListItem } from "./list-item";
+import { OFFLINE_SONGS_KEY, type SavedSong } from "./offline-store";
+import { dropSong } from "./saved-songs";
+import { useSavedSongs } from "./use-device-songs";
+import { useSavedSongsApi } from "./use-saved-songs-api";
 
 const TABS = ["saved", "liked", "mine"] as const;
 type Tab = (typeof TABS)[number];
 
-function toListItem(view: ArrangementView): ArrangementListItem {
-  return {
-    id: view.id,
-    artist: view.artist.name,
-    artistSlug: view.artist.slug,
-    artistPictureSmallUrl: view.artist.pictureSmallUrl,
-    title: view.song.title,
-    songSlug: view.song.slug,
-    views: view.stats.views,
-    likes: view.stats.likes,
-    chords: view.chords,
-    level: view.summary?.level ?? null,
-    tabs: view.summary?.tabs ?? false,
-    instruments: view.summary?.instruments ?? [],
-  };
-}
-
+/** «Моё»: songs on this device, which need neither an account nor a network, then liked and own. */
 export function LibraryView() {
   const t = useTranslations("library");
-  const trpc = useTRPC();
-  const session = useSession();
-  const openAuth = useAuthSheet();
   const [tab, setTab] = useState<Tab>("saved");
-  const signedIn = Boolean(session.data?.user);
-
-  // In the app the saved list comes from the device, so it works offline.
-  const savedOffline = useQuery({
-    queryKey: OFFLINE_SONGS_KEY,
-    queryFn: listOffline,
-    enabled: isCapacitor,
-  });
-  const savedRemote = useQuery({
-    ...trpc.library.saved.queryOptions(),
-    enabled: signedIn && !isCapacitor,
-  });
-  const liked = useQuery({
-    ...trpc.library.liked.queryOptions(),
-    enabled: signedIn && tab === "liked",
-  });
-  const mine = useQuery({
-    ...trpc.library.mine.queryOptions(),
-    enabled: signedIn && tab === "mine",
-  });
-
-  const saved = isCapacitor ? savedOffline : savedRemote;
-  const current =
-    tab === "saved"
-      ? { ...saved, data: saved.data?.map(toListItem) }
-      : tab === "liked"
-        ? liked
-        : mine;
-
-  if (
-    !session.isPending &&
-    !signedIn &&
-    !(isCapacitor && savedOffline.data?.length)
-  ) {
-    return (
-      <Shell>
-        <Empty
-          icon={LibraryBig}
-          title={t("signInTitle")}
-          hint={t("signInHint")}
-        >
-          <Button onClick={() => openAuth()}>{t("signIn")}</Button>
-        </Empty>
-      </Shell>
-    );
-  }
-
-  const empty = {
-    saved: {
-      icon: Bookmark,
-      text: t("emptySaved"),
-      link: "/songs",
-      action: t("browse"),
-    },
-    liked: {
-      icon: Heart,
-      text: t("emptyLiked"),
-      link: "/songs",
-      action: t("browse"),
-    },
-    mine: {
-      icon: Music,
-      text: t("emptyMine"),
-      link: "/songs/new",
-      action: t("add"),
-    },
-  }[tab];
-
   return (
-    <Shell>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-5 pb-6 md:gap-7 md:px-8 md:pt-10">
+      <PageTitle className="max-md:sr-only">{t("title")}</PageTitle>
       <Segmented
         label={t("show")}
         options={TABS.map((id) => ({ id, label: t(id) }))}
@@ -131,97 +45,214 @@ export function LibraryView() {
         // The names differ in length, so each takes its own width.
         className="max-sm:w-full max-sm:[&>button]:px-3"
       />
-
-      {current.isPending &&
-      (current.fetchStatus !== "idle" || session.isPending || isCapacitor) ? (
-        <SongListSkeleton />
-      ) : current.isError ? (
-        <p className="text-muted-foreground text-sm">{t("loadFailed")}</p>
-      ) : !current.data?.length ? (
-        <Empty icon={empty.icon} title={empty.text}>
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={<Link href={empty.link} />}
-          >
-            {empty.action}
-          </Button>
-        </Empty>
-      ) : (
-        <section className="flex flex-col gap-3">
-          <SectionTitle>
-            {t("count", { count: current.data.length })}
-          </SectionTitle>
-          <ul className={songListClass}>
-            <AnimatePresence mode="popLayout" initial={true}>
-              {current.data.map((item, index) => (
-                <motion.li
-                  key={`${tab}:${item.id}`}
-                  layout
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.96 }}
-                  transition={{ ...spring.soft, delay: index * 0.045 }}
-                >
-                  <SongCard
-                    item={item}
-                    badge={
-                      tab === "saved" && isCapacitor ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-saved/15 px-1.5 text-saved text-xs">
-                          <CloudCheck className="size-3" />
-                          {t("offline")}
-                        </span>
-                      ) : null
-                    }
-                  />
-                </motion.li>
-              ))}
-            </AnimatePresence>
-          </ul>
-        </section>
-      )}
-    </Shell>
+      {tab === "saved" ? <Saved /> : <Account key={tab} tab={tab} />}
+    </div>
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Saved() {
+  const t = useTranslations("library");
+  const locale = useLocale();
+  const openAuth = useAuthSheet();
+  const session = useSession();
+  const online = useOnline();
+  const saved = useSavedSongs();
+  const [editing, setEditing] = useState(false);
+
+  if (saved.isPending) {
+    return <SongListSkeleton />;
+  }
+  if (!saved.data?.length) {
+    return (
+      <Empty icon={Bookmark} title={t("emptySaved")}>
+        <Browse />
+      </Empty>
+    );
+  }
+  const size = saved.data.reduce((sum, song) => sum + song.size, 0);
+  // Known for sure to be a guest: without a network the session can't be asked for.
+  const guest = online && !session.isPending && !session.data?.user;
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-3 text-muted-foreground text-sm">
+        <p>
+          {t("onDevice", {
+            count: saved.data.length,
+            size: formatSize(size, locale),
+          })}
+        </p>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-mr-3"
+          onClick={() => setEditing(!editing)}
+        >
+          {editing ? t("done") : t("edit")}
+        </Button>
+      </div>
+      <ul className={songListClass}>
+        {saved.data.map((song) => (
+          <li key={song.arrangement.id} className="flex items-center">
+            <div className="min-w-0 flex-1">
+              <SongCard item={toListItem(song.arrangement)} />
+            </div>
+            {editing && <RemoveButton song={song} />}
+          </li>
+        ))}
+      </ul>
+      {guest && (
+        <p className="mt-3 text-muted-foreground text-sm">
+          {t.rich("guestHint", {
+            link: (text) => (
+              <Button
+                variant="link"
+                className="h-auto p-0"
+                onClick={() => openAuth()}
+              >
+                {text}
+              </Button>
+            ),
+          })}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function RemoveButton({ song }: { song: SavedSong }) {
+  const t = useTranslations("library");
+  const locale = useLocale();
+  const api = useSavedSongsApi();
+  const trpc = useTRPC();
+  const online = useOnline();
+  const toast = useToast();
+  const signedIn = Boolean(useSession().data?.user);
+  const queryClient = useQueryClient();
+  const { arrangement, size } = song;
+  return (
+    <span className="flex shrink-0 items-center gap-1 pl-1 text-muted-foreground text-xs tabular-nums">
+      {formatSize(size, locale)}
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={t("remove", { title: arrangement.song.title })}
+        onClick={async () => {
+          try {
+            await dropSong(arrangement.id, signedIn && online ? api : null);
+          } catch {
+            toast(t("removeFailed"), "error");
+          }
+          void queryClient.invalidateQueries({ queryKey: OFFLINE_SONGS_KEY });
+          void queryClient.invalidateQueries(trpc.library.pathFilter());
+        }}
+      >
+        <X />
+      </Button>
+    </span>
+  );
+}
+
+function Account({ tab }: { tab: "liked" | "mine" }) {
+  const t = useTranslations("library");
+  const trpc = useTRPC();
+  const session = useSession();
+  const online = useOnline();
+  const openAuth = useAuthSheet();
+  const signedIn = Boolean(session.data?.user);
+  const liked = useQuery({
+    ...trpc.library.liked.queryOptions(),
+    enabled: signedIn && tab === "liked",
+  });
+  const mine = useQuery({
+    ...trpc.library.mine.queryOptions(),
+    enabled: signedIn && tab === "mine",
+  });
+  const songs = tab === "liked" ? liked : mine;
+  const icon = tab === "liked" ? Heart : Music;
+
+  if (songs.data?.length) {
+    return <Songs items={songs.data} />;
+  }
+  if (!online) {
+    return <Empty icon={icon} title={t("needNetwork")} />;
+  }
+  if (session.isPending || (signedIn && songs.isPending)) {
+    return <SongListSkeleton />;
+  }
+  if (!signedIn) {
+    return (
+      <Empty icon={icon} title={t("signInTitle")}>
+        <Button onClick={() => openAuth()}>{t("signIn")}</Button>
+      </Empty>
+    );
+  }
+  if (songs.isError) {
+    return (
+      <Empty icon={icon} title={t("loadFailed")}>
+        <Button variant="outline" onClick={() => void songs.refetch()}>
+          {t("retry")}
+        </Button>
+      </Empty>
+    );
+  }
+  return tab === "liked" ? (
+    <Empty icon={Heart} title={t("emptyLiked")}>
+      <Browse />
+    </Empty>
+  ) : (
+    <Empty icon={Music} title={t("emptyMine")}>
+      <Button
+        variant="outline"
+        nativeButton={false}
+        render={<Link href="/songs/new" />}
+      >
+        {t("add")}
+      </Button>
+    </Empty>
+  );
+}
+
+function Songs({ items }: { items: ArrangementListItem[] }) {
+  return (
+    <ul className={songListClass}>
+      {items.map((item) => (
+        <li key={item.id}>
+          <SongCard item={item} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Browse() {
   const t = useTranslations("library");
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-5 pb-6 md:gap-7 md:px-8 md:pt-10">
-      <PageTitle>{t("title")}</PageTitle>
-      {children}
-    </div>
+    <Button
+      variant="outline"
+      nativeButton={false}
+      render={<Link href="/songs" />}
+    >
+      {t("browse")}
+    </Button>
   );
 }
 
 function Empty({
   icon: Icon,
   title,
-  hint,
   children,
 }: {
   icon: typeof Bookmark;
   title: string;
-  hint?: string;
   children?: React.ReactNode;
 }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={spring.soft}
-      className="flex flex-col items-center gap-2 px-4 py-14 text-center md:py-20"
-    >
+    <div className="flex flex-col items-center gap-2 px-4 py-14 text-center md:py-20">
       <span className="mb-2 flex size-14 items-center justify-center rounded-[18px] bg-tile-2 text-on-pastel">
         <Icon className="size-6" />
       </span>
       <p className="max-w-xs text-balance font-medium">{title}</p>
-      {hint && (
-        <p className="max-w-xs text-balance text-muted-foreground text-sm">
-          {hint}
-        </p>
-      )}
       <div className="mt-3">{children}</div>
-    </motion.div>
+    </div>
   );
 }

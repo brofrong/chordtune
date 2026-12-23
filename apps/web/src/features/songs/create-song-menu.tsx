@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardPaste, PenLine, Plus } from "lucide-react";
+import { AudioLines, ClipboardPaste, PenLine, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -49,6 +49,14 @@ export function CreateSongMenu() {
               tone="bg-tile-1"
               title={t("write")}
               hint={t("writeHint")}
+            />
+          </Link>
+          <Link href="/songs/import" className={optionClass}>
+            <OptionBody
+              icon={AudioLines}
+              tone="bg-tile-3"
+              title={t("import")}
+              hint={t("importHint")}
             />
           </Link>
           <button

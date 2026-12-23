@@ -1,17 +1,23 @@
 "use client";
 
-import { Eye, Heart } from "lucide-react";
-import { useState } from "react";
+import { ArrowDownToLine } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
 
+import { getFile } from "@/features/library/offline-store";
+import { useIsSaved } from "@/features/library/use-device-songs";
 import { songHref } from "@/features/song/links";
 import { Link } from "@/i18n/navigation";
-import { formatCount } from "@/lib/format";
 import type { ArrangementListItem } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 
+import { chordPreview } from "./chord-preview";
 import { coverColors, initials } from "./cover";
 
-/** The artist's picture over its initials cover, which stays when there is none or it fails to load. */
+/**
+ * The artist's picture over its initials cover, which stays when there is none. Without a network
+ * the picture comes from the device, where saved songs keep it.
+ */
 export function ArtistCover({
   artist,
   picture,
@@ -23,6 +29,32 @@ export function ArtistCover({
 }) {
   const [from, to] = coverColors(artist);
   const [failed, setFailed] = useState<string | null>(null);
+  const [copy, setCopy] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!failed) {
+      return;
+    }
+    let url: string | null = null;
+    let left = false;
+    getFile(failed)
+      .then((blob) => {
+        if (blob && !left) {
+          url = URL.createObjectURL(blob);
+          setCopy(url);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      left = true;
+      setCopy(null);
+      if (url) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [failed]);
+
+  const source = failed === picture ? copy : picture;
   return (
     <span
       aria-hidden
@@ -33,14 +65,14 @@ export function ArtistCover({
       style={{ backgroundImage: `linear-gradient(135deg, ${from}, ${to})` }}
     >
       {initials(artist)}
-      {picture && failed !== picture && (
+      {source && (
         // A plain img: the static Capacitor export has no image optimizer.
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={picture}
+          src={source}
           alt=""
           loading="lazy"
-          onError={() => setFailed(picture)}
+          onError={() => source === picture && setFailed(picture)}
           className="absolute inset-0 size-full object-cover"
         />
       )}
@@ -49,50 +81,78 @@ export function ArtistCover({
 }
 
 /** Lists of songs: one column on phones, two from tablets up. */
-export const songListClass = "grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-3";
+export const songListClass =
+  "-mx-2 grid grid-cols-1 gap-x-6 gap-y-0.5 md:grid-cols-2";
 
 export function SongListSkeleton() {
   return (
     <ul className={songListClass}>
       {[0, 1, 2, 3, 4, 5].map((index) => (
-        <li
-          key={index}
-          className="h-[74px] animate-pulse rounded-2xl bg-surface-2/60"
-        />
+        <li key={index} className="flex h-17 items-center gap-3 p-2">
+          <span className="size-13 animate-pulse rounded-[14px] bg-surface-2" />
+          <span className="h-4 w-40 animate-pulse rounded-full bg-surface-2" />
+        </li>
       ))}
     </ul>
   );
 }
 
-/** A song in a list: cover, title, artist and compact counters — no chords. */
+/** A song in a list: what it is on the left, what it takes to play it on the right. */
 export function SongCard({
   item,
+  rank,
   badge,
 }: {
   item: ArrangementListItem;
+  /** Its place in a chart. */
+  rank?: number;
   badge?: React.ReactNode;
 }) {
+  const t = useTranslations("songs");
+  const saved = useIsSaved(item.id);
+  const { shown, more } = chordPreview(item.chords);
+  const facts = [
+    item.level && t(`level.${item.level}`),
+    (item.tabs || item.instruments.length > 0) && t("tabsMark"),
+  ].filter(Boolean);
   return (
     <Link
       href={songHref(item)}
-      className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-2.5 pr-4 outline-none transition-[background-color,transform] hover:bg-surface-2 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.99]"
+      className="flex h-17 items-center gap-3 rounded-2xl p-2 outline-none transition-[background-color,transform] hover:bg-surface focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.99] active:bg-surface"
     >
+      {rank !== undefined && (
+        <span className="w-5 shrink-0 text-center text-muted-foreground text-sm tabular-nums">
+          {rank}
+        </span>
+      )}
       <ArtistCover artist={item.artist} picture={item.artistPictureSmallUrl} />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{item.title}</span>
-        <span className="flex items-center gap-2 text-muted-foreground text-sm">
-          <span className="truncate">{item.artist}</span>
+        <span className="flex items-center gap-1.5 text-muted-foreground text-sm">
+          {saved && (
+            <ArrowDownToLine
+              role="img"
+              aria-label={t("onDevice")}
+              className="size-3.5 shrink-0 text-saved"
+            />
+          )}
+          <span className="truncate">
+            {item.artist}
+            {item.line && ` · «${item.line}»`}
+          </span>
           {badge}
         </span>
       </span>
-      <span className="flex shrink-0 items-center gap-3 text-muted-foreground text-xs tabular-nums max-[359px]:flex-col max-[359px]:items-start max-[359px]:gap-1">
-        <span className="inline-flex items-center gap-1">
-          <Heart className="size-3.5" />
-          {formatCount(item.likes)}
+      <span
+        // The line that was found needs the room more.
+        className={cn("shrink-0 text-right", item.line && "max-sm:hidden")}
+      >
+        <span className="block font-medium text-chord text-sm">
+          {shown.join(" ")}
+          {more > 0 && <span className="text-muted-foreground"> +{more}</span>}
         </span>
-        <span className="inline-flex min-w-11 items-center gap-1">
-          <Eye className="size-3.5" />
-          {formatCount(item.views)}
+        <span className="block text-muted-foreground text-xs leading-5">
+          {facts.join(" · ")}
         </span>
       </span>
     </Link>
