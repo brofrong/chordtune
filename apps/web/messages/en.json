@@ -1159,5 +1159,47 @@
       "title": "A–Z"
     },
     "noNetwork": "No connection, the collection can't load"
+  },
+  "lab": {
+    "title": "Lab",
+    "back": "Back to songs",
+    "song": "Song",
+    "view": "View",
+    "missing": "No such song",
+    "play": "Play",
+    "pause": "Pause",
+    "part": "Part",
+    "strum": "Strumming",
+    "views": {
+      "river": "River",
+      "circle": "Circle",
+      "score": "Band",
+      "words": "Words",
+      "change": "Change"
+    },
+    "about": {
+      "river": "To play something new at first sight: press what reaches the line. Fingers:",
+      "circle": "To know the song by heart: a section folded into a circle, the hand inside heads for the next chord early.",
+      "score": "To find your place: bars that repeat what you play light up, a tap takes you there.",
+      "words": "To sing and play at once: words you can read from afar with the strumming under them.",
+      "change": "To get past a stumble: the hardest chord change round and round, a little faster every time."
+    },
+    "noChanges": "Nothing to practise here: the chords do not change",
+    "listen": "Listen to me",
+    "stopListening": "Enough",
+    "micDenied": "No access to the microphone",
+    "micFailed": "The microphone did not start",
+    "playIt": "play",
+    "seconds": "{sec} s",
+    "asked": "The song gives a chord {sec} s",
+    "ready": "You are in time. Play it in the song.",
+    "moves": {
+      "stay": "hold",
+      "slide": "slide to fret {fret}",
+      "move": "string {string}, fret {fret}",
+      "land": "string {string}, fret {fret}",
+      "lift": "lift",
+      "barre": "barre at fret {fret}"
+    }
   }
 }
