@@ -209,6 +209,10 @@ export const transcription = pgTable(
       onDelete: "set null",
     }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
+    /** The last sign of life from the transcriber; a job without one for long has failed. */
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    /** Removed by the user: hidden, but still counted in the daily limit. */
+    removedAt: timestamp("removed_at"),
   },
   (table) => [index("transcription_user_idx").on(table.userId)],
 );
