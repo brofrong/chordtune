@@ -3,6 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "./src/browser/*worker.ts",
+    "./src/browser/fx-processor.ts"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./browser": "./src/browser/index.ts",
