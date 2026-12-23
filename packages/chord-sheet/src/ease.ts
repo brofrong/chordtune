@@ -1,5 +1,5 @@
 import { chordTones, parseChord } from "./chord";
-import { chordFamily } from "./draft/harmony";
+import { chordFamily } from "./harmony";
 import { transposeChord } from "./transpose";
 
 export const MAX_EASY_CAPO = 7;

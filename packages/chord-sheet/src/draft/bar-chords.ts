@@ -1,13 +1,16 @@
 import { isChord, parseChord, pitchClass } from "../chord";
-import type { DraftChord, DraftTrack } from "../score-draft";
-import type { Grid } from "./grid";
 import {
+  addNote,
   chordFamily,
-  chordOfNotes,
+  chordsOfBar,
   type Chroma,
   emptyChroma,
+  emptyHarmony,
+  type Harmony,
   NO_CHORD,
-} from "./harmony";
+} from "../harmony";
+import type { DraftChord, DraftTrack } from "../score-draft";
+import type { Grid } from "./grid";
 
 /** What a change of chord inside a bar costs, in beats of surely heard chords it must explain. */
 const SPLIT_COST: Record<number, number> = { 1: 0, 2: 0.8, 3: 1.8, 4: 2.2 };
@@ -115,32 +118,31 @@ function inKey(
   }));
 }
 
-/** Weight of the pitch classes and the lowest note between two beats. */
+/** What the band but the singer and the drummer plays between two beats. */
 function notesBetween(
   tracks: readonly DraftTrack[],
   from: number,
   to: number,
-): { chroma: Chroma; bass: number | null } {
-  const chroma = emptyChroma();
-  const lows = emptyChroma();
-  for (const track of tracks) {
-    if (track.instrument === "drums" || track.instrument === "vocals") {
+): Harmony {
+  const harmony = emptyHarmony();
+  for (const { instrument, notes } of tracks) {
+    if (instrument === "drums" || instrument === "vocals") {
       continue;
     }
-    for (const note of track.notes) {
+    for (const note of notes) {
       const length =
         Math.min(note.endBeat, to) - Math.max(note.startBeat, from);
       if (length > 0) {
-        const pc = note.pitch % 12;
-        chroma[pc] = (chroma[pc] ?? 0) + length * note.velocity;
-        if (track.instrument === "bass" || note.pitch < 48) {
-          lows[pc] = (lows[pc] ?? 0) + length * note.velocity;
-        }
+        addNote(
+          harmony,
+          note.pitch,
+          length * note.velocity,
+          instrument === "bass" || undefined,
+        );
       }
     }
   }
-  const loudest = Math.max(...lows);
-  return { chroma, bass: loudest > 0 ? lows.indexOf(loudest) : null };
+  return harmony;
 }
 
 /**
@@ -200,18 +202,21 @@ export function barChords(
     const silent = beats.filter((beat) => beat === null).length;
     let chosen: string[];
     if (silent > beats.length / 2) {
-      const { chroma, bass } = notesBetween(
-        tracks,
-        bar.from,
-        bar.from + bar.beats,
+      const halves = bar.beats % 2 === 0 ? 2 : 1;
+      const size = bar.beats / halves;
+      const harmony = Array.from({ length: halves }, (_, i) =>
+        notesBetween(tracks, bar.from + i * size, bar.from + (i + 1) * size),
       );
-      const outlined = chordOfNotes(chroma, bass);
-      const isEmpty = chroma.every((weight) => weight === 0);
+      const isEmpty = harmony.every(({ chroma }) =>
+        chroma.every((weight) => weight === 0),
+      );
       const near = beats.find((beat) => beat !== null)?.chord;
       // A lone unclear bar goes on with the chord it stands in.
-      chosen = [
-        near ?? outlined ?? (isEmpty ? NO_CHORD : (previous ?? NO_CHORD)),
-      ];
+      chosen = near
+        ? [near]
+        : (chordsOfBar(harmony) ?? [
+            isEmpty ? NO_CHORD : (previous ?? NO_CHORD),
+          ]);
     } else {
       chosen = spread(beats, divisions(bar.beats), strictness, previous);
     }
@@ -253,7 +258,7 @@ function spread(
         (a, b) => b[1] + pull(b[0]) - a[1] - pull(a[0]),
       );
       chords.push(top?.[0] ?? chords.at(-1) ?? "");
-      cost += total - (top?.[1] ?? 0);
+      cost += Math.min(total / 2, total - (top?.[1] ?? 0));
     }
     if (chords.includes("")) {
       continue;

@@ -1,12 +1,12 @@
 import { barChords } from "./draft/bar-chords";
 import { draftGrid, type Grid } from "./draft/grid";
-import { NO_CHORD } from "./draft/harmony";
 import { sungText } from "./draft/lyrics";
 import { hitsOfBars } from "./draft/quantise";
 import { commonStrum, guessRhythm } from "./draft/rhythm-guess";
 import { writeSheet } from "./draft/sheet";
 import { lowestPitch, onStrings, partsOfTracks } from "./draft/tracks";
 import { capoCosts, easiestCapo } from "./ease";
+import { NO_CHORD } from "./harmony";
 import { MAX_BARS, type SongPart, type SongRecording } from "./part";
 import type { Rhythm } from "./rhythm";
 import type { DraftNote, ScoreDraft } from "./score-draft";
