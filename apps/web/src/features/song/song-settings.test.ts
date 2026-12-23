@@ -1,36 +1,31 @@
-/// <reference types="bun" />
-
 import { describe, expect, test } from "bun:test";
 
-import { readSongSettings, songSettingsKey } from "./song-settings";
+import { DEFAULT_SETTINGS, readSongSettings } from "./song-settings";
 
 describe("readSongSettings", () => {
-  test("valid values", () => {
-    expect(readSongSettings('{"capo":3,"zenMode":"strip"}')).toEqual({
+  test("nothing saved or broken storage is the author's version", () => {
+    for (const raw of [null, "", "{", "[]", "7", "null"]) {
+      expect(readSongSettings(raw)).toEqual(DEFAULT_SETTINGS);
+    }
+  });
+
+  test("keeps what is valid and drops the rest", () => {
+    expect(
+      readSongSettings(
+        JSON.stringify({
+          capo: 3,
+          transpose: 40,
+          simple: true,
+          view: "neck",
+          part: 5,
+          zenMode: "strip",
+        }),
+      ),
+    ).toEqual({
+      ...DEFAULT_SETTINGS,
       capo: 3,
-      zenMode: "strip",
+      simple: true,
+      view: "neck",
     });
-    expect(readSongSettings('{"capo":0,"zenMode":null}')).toEqual({
-      capo: 0,
-      zenMode: null,
-    });
-  });
-
-  test("missing, broken or invalid values read as null", () => {
-    expect(readSongSettings(null)).toEqual({ capo: null, zenMode: null });
-    expect(readSongSettings("{oops")).toEqual({ capo: null, zenMode: null });
-    expect(readSongSettings('{"capo":13,"zenMode":"auto"}')).toEqual({
-      capo: null,
-      zenMode: null,
-    });
-    expect(readSongSettings('{"capo":2.5}')).toEqual({
-      capo: null,
-      zenMode: null,
-    });
-    expect(readSongSettings("[1]")).toEqual({ capo: null, zenMode: null });
-  });
-
-  test("key per arrangement", () => {
-    expect(songSettingsKey("abc")).toBe("chordtune.song.abc");
   });
 });

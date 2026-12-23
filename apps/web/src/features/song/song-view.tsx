@@ -1,500 +1,601 @@
 "use client";
 
-import { capoHints } from "@chordtune/audio";
+import {
+  capoHints,
+  CHORDS_TRACK,
+  eventSeconds,
+  RIG_PRESETS,
+  voicingFor,
+} from "@chordtune/audio";
 import {
   chordKey,
   chordList,
   chordSpellings,
-  countUnreachable,
   parse,
   type Shape,
-  type SongDoc,
+  simplifySong,
+  type SongPart,
   timeline,
   withCapo,
-  type ZenModeId,
 } from "@chordtune/chord-sheet";
-import { Play, Square } from "lucide-react";
-import { AnimatePresence } from "motion/react";
-import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
-
-import { PageTitle, SectionTitle } from "@/components/headings";
-import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent } from "@/components/ui/popover";
-import { ChordCard } from "@/features/chords/chord-card";
+import { ChevronLeft } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import {
-  ChordSidebar,
-  ChordStrip,
-  useChordBrowser,
-} from "@/features/chords/chord-panel";
-import { useChordPanelOpen } from "@/features/chords/use-chord-panel";
+  type CSSProperties,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import { useToast } from "@/components/toast";
+import { Popover, PopoverContent } from "@/components/ui/popover";
+import { useSession } from "@/features/auth/use-session";
+import { ChordCard } from "@/features/chords/chord-card";
+import { useChordBrowser } from "@/features/chords/chord-panel";
 import { useOfflineHooks } from "@/features/library/use-offline-hooks";
-import { profileHref } from "@/features/profile/links";
+import { useOfflineSong } from "@/features/library/use-offline-song";
+import { chordScore, partScore } from "@/features/player/ink";
+import { ownsSpaceKey } from "@/features/player/keys";
+import { MoreMenu, SongMenu } from "@/features/player/more-menu";
+import { NeckView } from "@/features/player/neck-view";
+import { PartMenu } from "@/features/player/part-menu";
+import { movedParts } from "@/features/player/parts";
+import { PlayerBar } from "@/features/player/player-bar";
+import { ShapeRail } from "@/features/player/shape-rail";
+import { nearestStart, songSheet } from "@/features/player/sheet";
+import { SheetView } from "@/features/player/sheet-view";
+import { usePlayerState, useSongPlayer } from "@/features/player/use-player";
+import { usePointer } from "@/features/player/use-pointer";
+import { useReading } from "@/features/player/use-reading";
+import { useWakeLock } from "@/features/player/use-wake-lock";
+import { VideoBox } from "@/features/player/video-box";
+import { ViewSwitch } from "@/features/player/view-switch";
+import type { PlayerView } from "@/features/player/views";
 import {
   DEFAULT_BPM,
-  patternPlayback,
-  type PlayingAt,
-  playingAt,
-  sectionPlayback,
   shapePlayback,
-  songPlayback,
   songSound,
 } from "@/features/rhythm/playback";
-import { RhythmBadge } from "@/features/rhythm/rhythm-badge";
+import { RhythmStrip } from "@/features/rhythm/rhythm-strip";
 import { useStrumPlayer } from "@/features/rhythm/use-strum-player";
-import { ArtistCover } from "@/features/songs/song-card";
-import { TabStaff } from "@/features/tab/tab-staff";
-import { type PlayerView, prepareScore } from "@/features/zen/breakdown";
-import { ZenMode } from "@/features/zen/zen-mode";
-import { resolveZenMode } from "@/features/zen/zen-view";
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
+import { API_URL } from "@/lib/api";
 import type { ArrangementView } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 
 import { CapoPicker } from "./capo-picker";
-import { LineView, TabView } from "./line-view";
 import { artistHref } from "./links";
-import { SongActions } from "./song-actions";
-import { SongDock } from "./song-dock";
-import { SongHeader } from "./song-header";
-import { Fact, PlayButtons, ViewTiles } from "./song-hero";
 import { useSongSettings } from "./song-settings";
-import { type SongActionHooks, useSongActions } from "./use-song-actions";
+import { useSongActions } from "./use-song-actions";
 
+/** The song and its player in one: the text by bars, and a bar with everything to play it. */
 export function SongView({
   arrangement,
-  hooks,
   preview = false,
 }: {
   arrangement: ArrangementView;
-  /** Shown inside the editor: no header, actions or counting; the dock sits above the editor's. */
+  /** Shown inside the editor: no header, actions or counting; the bar sits above the editor's. */
   preview?: boolean;
-  /** Offline storage and play queue, wired in by the pages that support them. */
-  hooks?: SongActionHooks;
 }) {
   const t = useTranslations("song");
+  const tPlayer = useTranslations("player");
   const tTuner = useTranslations("tuner");
+  const locale = useLocale() === "ru" ? "ru" : "en";
+  const toast = useToast();
+  const session = useSession();
   const offline = useOfflineHooks();
   const actions = useSongActions(
     arrangement,
-    preview ? { preview: true, online: false } : (hooks ?? offline),
+    preview ? { preview: true, online: false } : offline,
   );
+  const copy = useOfflineSong(arrangement, { preview });
+  const isAuthor =
+    !preview &&
+    Boolean(arrangement.author) &&
+    session.data?.user.id === arrangement.author?.id;
+
+  const [saved, updateSettings] = useSongSettings(arrangement.id);
+  // The editor shows the author's version, whatever this device chose for the song.
+  const [draftView, setDraftView] = useState<Partial<typeof saved>>({});
+  const settings = preview
+    ? {
+        ...saved,
+        capo: null,
+        transpose: 0,
+        simple: false,
+        view: null,
+        part: null,
+        ...draftView,
+      }
+    : saved;
+  const change = (patch: Partial<typeof saved>) =>
+    preview
+      ? setDraftView((current) => ({ ...current, ...patch }))
+      : updateSettings(patch);
+  const reading = useReading();
+
+  // The song as the listener wants it: easier, capo, key.
   const doc = useMemo(
     () => parse(arrangement.content).doc,
     [arrangement.content],
   );
   const bpm = arrangement.tempo ?? DEFAULT_BPM;
-  const [speed, setSpeed] = useState(1);
   const sound = useMemo(() => songSound(arrangement), [arrangement]);
-  const player = useStrumPlayer();
-  const { rhythms } = arrangement;
-
-  const [settings, updateSettings] = useSongSettings(arrangement.id);
   const authorCapo = arrangement.capo ?? 0;
-  const capo = preview ? authorCapo : (settings.capo ?? authorCapo);
+  const { simple } = settings;
+  const written = useMemo(() => {
+    const { rhythms, parts, tempo } = arrangement;
+    const song = { doc, rhythms, capo: authorCapo };
+    return simple
+      ? simplifySong({ ...song, parts, tempo, strings: sound.tuning.strings })
+      : song;
+  }, [simple, doc, arrangement, authorCapo, sound.tuning.strings]);
+  const { rhythms } = written;
+  const capo = settings.capo ?? written.capo;
+  const { transpose } = settings;
   const view = useMemo(
-    () => withCapo(doc, sound.tuning.strings, authorCapo, capo).doc,
-    [doc, sound.tuning.strings, authorCapo, capo],
+    () =>
+      withCapo(
+        written.doc,
+        sound.tuning.strings,
+        written.capo + transpose,
+        capo,
+      ).doc,
+    [written, sound.tuning.strings, transpose, capo],
   );
-  // The author's shapes only fit their own capo.
+  const parts = useMemo(
+    () => movedParts(arrangement.parts, { authorCapo, capo, transpose }),
+    [arrangement.parts, authorCapo, capo, transpose],
+  );
+  // The author's shapes only fit the chords they were written for.
   const viewSound = useMemo(
     () => ({
       ...sound,
       capo,
-      voicings: capo === authorCapo ? sound.voicings : {},
+      voicings:
+        !simple && capo === authorCapo + transpose ? sound.voicings : {},
     }),
-    [sound, capo, authorCapo],
+    [sound, capo, authorCapo, transpose, simple],
   );
-  const options = { bpm, speed, ...viewSound };
 
+  const events = useMemo(() => timeline(view, rhythms), [view, rhythms]);
+  const sheet = useMemo(() => songSheet(view, rhythms), [view, rhythms]);
+  const time = useMemo(
+    () => ({
+      bars: [0, ...events.map(({ start, length }) => start + length)],
+      values: [0, ...eventSeconds(events, rhythms, bpm).map(({ end }) => end)],
+    }),
+    [events, rhythms, bpm],
+  );
+
+  // What is on the screen: a part of the band, or the chords with their rhythm.
+  const partId =
+    settings.part ??
+    (parts.find(({ instrument }) => instrument === "guitar") ?? parts[0])?.id ??
+    CHORDS_TRACK;
+  const part = parts.find(({ id }) => id === partId) ?? null;
+  const strum = useMemo(
+    () => chordScore(events, rhythms, bpm, viewSound),
+    [events, rhythms, bpm, viewSound],
+  );
+  const score = useMemo(() => (part ? partScore(part) : null), [part]);
+  const views: PlayerView[] = [
+    "text",
+    // Without a band the tabs of the author already stand in the text.
+    ...(parts.length > 0 ? (["tabs"] as const) : []),
+    ...(sheet.bars > 0 ? (["neck"] as const) : []),
+  ];
+  const wanted = settings.view ?? (parts.length > 0 ? "tabs" : "text");
+  const shown = views.includes(wanted) ? wanted : "text";
+
+  const player = useSongPlayer();
+  const playing = usePlayerState(player, (state) => state.playing);
+  const finished = usePlayerState(player, (state) => state.finished);
+  const onVideo = usePlayerState(player, (state) => state.source === "video");
+  useWakeLock(playing);
+
+  const recording = arrangement.recording;
+  const timed = (recording?.barStarts.length ?? 0) > 1;
+  const bandSong = useMemo(
+    () => ({
+      doc: view,
+      rhythms,
+      parts,
+      bpm,
+      sound: viewSound,
+      recording,
+      stems:
+        isAuthor && recording?.transcriptionId
+          ? Object.fromEntries(
+              STEMS.map((name) => [
+                name,
+                `${API_URL}/transcriptions/${recording.transcriptionId}/stems/${name}.m4a`,
+              ]),
+            )
+          : undefined,
+    }),
+    [view, rhythms, parts, bpm, viewSound, recording, isAuthor],
+  );
+  useEffect(() => {
+    player.load(bandSong, sheet.bars, part);
+  }, [player, bandSong, sheet.bars, part]);
+
+  // A song played to the end counts by itself.
+  const counted = useRef(0);
+  useEffect(() => {
+    if (finished > counted.current) {
+      counted.current = finished;
+      if (actions.signedIn) {
+        void actions.addPlayed(1);
+        toast(tPlayer("finished"));
+      }
+    }
+  }, [finished, actions, toast, tPlayer]);
+
+  // The page follows the song.
+  const root = useRef<HTMLDivElement>(null);
+  const light = useRef<HTMLDivElement>(null);
+  const line = useRef<HTMLDivElement>(null);
+  const layout = `${shown}:${partId}:${reading.textScale}:${reading.shapes}`;
+  const { away, comeBack } = usePointer({
+    rootRef: root,
+    lightRef: light,
+    lineRef: line,
+    player,
+    sheet,
+    layout,
+    playing: playing && shown !== "neck",
+  });
+
+  useEffect(() => {
+    let byHand = false;
+    const onPointer = () => {
+      byHand = true;
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Tab") {
+        byHand = false;
+      }
+      const target = event.target instanceof Element ? event.target : null;
+      if (
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        target?.closest('[data-slot="popover-content"], [role="slider"]')
+      ) {
+        return;
+      }
+      // A button pressed by hand keeps the focus: Space is for the song again.
+      const pressed = byHand && target?.closest("button, [role=radio]");
+      if (event.key === " " && (pressed || !ownsSpaceKey(target))) {
+        event.preventDefault();
+        if (pressed && target instanceof HTMLElement) {
+          target.blur();
+        }
+        player.toggle();
+      } else if (
+        (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
+        !target?.closest("input, textarea, select, [contenteditable]")
+      ) {
+        event.preventDefault();
+        const bar = Math.floor(player.position() + 1e-6);
+        const inside = player.position() - bar;
+        player.seek(
+          event.key === "ArrowRight" ? bar + 1 : inside > 0.3 ? bar : bar - 1,
+        );
+      }
+    };
+    window.addEventListener("pointerdown", onPointer, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [player]);
+
+  // Chord shapes: a tap on a chord, or the rail beside the song.
   const chords = useMemo(() => chordList(view), [view]);
   const spellings = useMemo(() => chordSpellings(view), [view]);
   const browser = useChordBrowser(chords, viewSound, spellings);
-  const [panelOpen, setPanelOpen] = useChordPanelOpen();
+  const strummer = useStrumPlayer();
+  const playShape = (shape: Shape) =>
+    void strummer.play("shape", shapePlayback(shape, viewSound));
   const [peek, setPeek] = useState<{
     chord: string;
-    anchor: HTMLElement;
+    anchor: Element;
   } | null>(null);
-  // An edit in the editor's live preview can remount the tapped chord and leave `peek.anchor`
-  // pointing at a detached node: close the popover the moment `view` changes, before that frame
-  // paints (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes).
-  const [peekDoc, setPeekDoc] = useState(view);
-  if (peekDoc !== view) {
-    setPeekDoc(view);
+  // An edit in the editor can remove the tapped chord: close its popover before that paints.
+  const [peekView, setPeekView] = useState(view);
+  if (peekView !== view) {
+    setPeekView(view);
     setPeek(null);
   }
-  const playShape = (shape: Shape) =>
-    void player.play("shape", shapePlayback(shape, viewSound));
-  const onChord = (raw: string, anchor: HTMLElement) => {
-    const chord = chordKey(raw);
-    if (chord) {
-      setPeek({ chord, anchor });
-    }
-  };
 
-  const [zen, setZen] = useState<{ view?: PlayerView } | null>(null);
-  // The editor preview never reads or writes the listener's saved settings (they are keyed by the
-  // arrangement, and every unsaved song shares one key): its view toggle lives only while zen is
-  // open, so the «Zen по умолчанию» field is what each preview starts from.
-  const [previewZenMode, setPreviewZenMode] = useState<ZenModeId | null>(null);
-
-  const playing = useMemo(() => {
-    const opts = { bpm, speed, ...viewSound };
-    if (player.playing === "song") {
-      return songPlayback(view, rhythms, opts);
-    }
-    const match = player.playing?.match(/^section:(\d+)$/);
-    return match
-      ? sectionPlayback(view, rhythms, Number(match[1]), opts)
-      : null;
-  }, [player.playing, view, rhythms, bpm, viewSound, speed]);
-
-  const active: PlayingAt | null = playing
-    ? playingAt(playing, player.position)
-    : null;
-
-  const changeSpeed = (next: number) => {
-    // Scheduled notes are fixed at their speed: stop instead of drifting.
-    player.stop();
-    setSpeed(next);
-  };
-
-  const firstRhythm = rhythms[0];
-  const rhythmHint = firstRhythm
-    ? `${firstRhythm.name} ${firstRhythm.key}`
-    : t("noRhythm");
-  const listenHint =
-    player.playing === "song" && active
-      ? [view.sections[active.section]?.label ?? rhythmHint]
-      : [rhythmHint, t("bpm", { bpm })];
-  const canPlay = useMemo(
-    () => timeline(view, rhythms).length > 0,
-    [view, rhythms],
-  );
-  // The same rule as in the player, so a tile never opens a view the player does not offer.
-  const hasBreakdown = useMemo(
-    () => !preview && prepareScore(view, rhythms, bpm, viewSound).available,
-    [preview, view, rhythms, bpm, viewSound],
-  );
-  const zenMode = resolveZenMode(
-    preview ? previewZenMode : settings.zenMode,
-    arrangement.zenMode,
-    view,
-  );
-
-  const playSection = (section: number) => {
-    const { notes } = sectionPlayback(view, rhythms, section, options);
-    player.toggle(`section:${section}`, notes);
-  };
-
-  const listen = () =>
-    player.toggle("song", songPlayback(view, rhythms, options).notes);
-  const openPlayer = (initial?: PlayerView) => {
-    player.stop();
-    setPreviewZenMode(null);
-    setZen({ view: initial });
-  };
-
-  // The buttons under the title scroll away: the floating bar takes over from there.
-  const playButtons = useRef<HTMLDivElement>(null);
-  const [buttonsInView, setButtonsInView] = useState(true);
-  useEffect(() => {
-    const element = playButtons.current;
-    if (!element) {
+  const onTap = (event: React.MouseEvent) => {
+    if (!(event.target instanceof Element)) {
       return;
     }
-    const observer = new IntersectionObserver(
-      ([entry]) => entry && setButtonsInView(entry.isIntersecting),
-      // Under the header or the phone tab bar is out of view too.
-      { rootMargin: "-64px 0px -88px 0px" },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
+    const chord = event.target.closest<HTMLElement>("[data-chord]");
+    const key = chordKey(chord?.dataset.chord ?? "");
+    if (chord && key) {
+      setPeek({ chord: key, anchor: chord });
+      return;
+    }
+    const id = event.target.closest<HTMLElement>("[data-cell]")?.dataset.cell;
+    if (id === undefined || window.getSelection()?.isCollapsed === false) {
+      return;
+    }
+    // Words before the first chord lead to the bar they lead to.
+    const cell = sheet.cells
+      .slice(Number(id))
+      .find((candidate) => candidate.spans.length > 0);
+    const to = cell ? nearestStart(cell, player.position()) : null;
+    if (to !== null) {
+      player.seek(to);
+      comeBack();
+    }
+  };
 
-  const { artist, author, song } = arrangement;
-  const hero = (
-    <header className="flex flex-col gap-4 md:gap-5">
-      <div className="flex items-end gap-4 md:gap-6">
+  const { artist, song } = arrangement;
+  const facts = [
+    arrangement.key && transpose === 0 ? arrangement.key : null,
+    arrangement.tempo ? t("bpm", { bpm: arrangement.tempo }) : null,
+    capo > 0 ? t("capo", { fret: capo }) : null,
+    sound.tuning.id !== "standard"
+      ? t("tuning", { name: tTuner(`tunings.guitar.${sound.tuning.id}`) })
+      : null,
+    // A tab drawn with letters cannot be moved: it stays for the capo it was written for.
+    capo !== written.capo + transpose &&
+    view.sections.some(({ lines }) => lines.some(({ type }) => type === "tab"))
+      ? t("asciiTabCapo", { fret: written.capo })
+      : null,
+  ].filter((fact) => fact !== null);
+
+  const viewSwitch = (className?: string) =>
+    views.length > 1 ? (
+      <ViewSwitch
+        views={views}
+        value={shown}
+        onChange={(next) => change({ view: next })}
+        className={className}
+      />
+    ) : null;
+
+  return (
+    <article
+      data-player={preview ? undefined : playing ? "playing" : "idle"}
+      style={{ "--text-scale": reading.textScale } as CSSProperties}
+      className={cn(
+        "mx-auto flex w-full flex-col",
+        preview
+          ? "pb-60"
+          : "max-w-6xl px-4 pb-36 md:px-8 md:pb-32 print:max-w-none print:p-0",
+      )}
+    >
+      <header
+        className={cn(
+          "flex items-center gap-1 md:gap-3",
+          preview
+            ? "justify-end pb-3 md:hidden"
+            : "-mx-4 sticky top-[env(safe-area-inset-top)] z-20 h-15 bg-background/90 pr-3 pl-1.5 backdrop-blur-xl md:static md:mx-0 md:h-auto md:bg-transparent md:px-0 md:pt-3 md:backdrop-blur-none low:pt-1 print:static",
+        )}
+      >
+        {!preview && <BackButton label={t("back")} />}
+        {/* The editor has the title right above. */}
         {!preview && (
-          <ArtistCover
-            artist={artist.name}
-            picture={artist.pictureSmallUrl}
-            className="size-22 rounded-[22px] text-2xl! md:size-33 md:text-4xl!"
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate font-semibold text-lg leading-tight tracking-[-0.03em] md:text-3xl md:tracking-[-0.04em] low:text-xl">
+              {song.title}
+            </h1>
+            {!artist.slug ? (
+              <p className="truncate text-muted-foreground text-sm">
+                {artist.name}
+              </p>
+            ) : (
+              <Link
+                href={artistHref(artist)}
+                className="relative block w-fit max-w-full truncate text-muted-foreground text-sm leading-tight outline-none transition-colors before:absolute before:-inset-1.5 hover:text-foreground focus-visible:underline md:text-base"
+              >
+                {artist.name}
+              </Link>
+            )}
+          </div>
+        )}
+        {viewSwitch("md:hidden print:hidden")}
+      </header>
+
+      <div className="flex gap-12">
+        <div className="min-w-0 flex-1">
+          {shown !== "neck" && (facts.length > 0 || rhythms.length > 0) && (
+            <p
+              className={cn(
+                "flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 pb-4 text-muted-foreground text-sm tabular-nums md:pt-3 md:pb-6",
+                !preview && "md:pl-14",
+              )}
+            >
+              {facts.map((fact) => (
+                <span key={fact}>{fact}</span>
+              ))}
+              {rhythms.map((rhythm) => (
+                <span
+                  key={rhythm.key}
+                  title={rhythm.name}
+                  className="inline-flex items-center gap-2"
+                >
+                  {rhythms.length > 1 && (
+                    <span className="font-semibold">{rhythm.key}</span>
+                  )}
+                  <RhythmStrip rhythm={rhythm} />
+                </span>
+              ))}
+            </p>
+          )}
+          {shown !== "neck" && facts.length === 0 && rhythms.length === 0 && (
+            <div className="h-3 md:h-8" />
+          )}
+          {reading.shapes && shown !== "neck" && (
+            <ShapeRail
+              browser={browser}
+              player={player}
+              events={events}
+              onPick={(chord, anchor) => setPeek({ chord, anchor })}
+              className="lg:hidden"
+            />
+          )}
+          {shown === "neck" ? (
+            <NeckView
+              player={player}
+              sheet={sheet}
+              events={events}
+              score={score}
+              strum={strum}
+              strings={
+                score?.kind === "frets" && part?.strings.length
+                  ? part.strings
+                  : viewSound.tuning.strings
+              }
+              shapeOf={(chord) => {
+                const key = chordKey(chord);
+                return key
+                  ? (browser.variants(key)[browser.index(key)] ??
+                      voicingFor(key, viewSound.tuning.strings))
+                  : null;
+              }}
+              labelOf={(chord) => chord}
+            />
+          ) : (
+            // Taps are for the hand; the keyboard has the arrows and the position slider.
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events
+            <div
+              ref={root}
+              onClick={onTap}
+              className={cn("relative", !preview && "md:pl-14 print:pl-0")}
+            >
+              <SheetView
+                sheet={sheet}
+                score={score ?? strum}
+                tabs={shown === "tabs"}
+                covered={part !== null}
+              />
+              <div
+                ref={light}
+                aria-hidden
+                className="pointer-events-none absolute top-0 left-0 rounded-xl bg-primary/12 opacity-0 transition-[transform,width,height] duration-300 ease-out motion-reduce:transition-none print:hidden"
+              />
+              <div
+                ref={line}
+                aria-hidden
+                className="pointer-events-none absolute top-0 left-0 w-0.5 rounded-full bg-chord opacity-0 will-change-transform print:hidden"
+              />
+            </div>
+          )}
+          {arrangement.notes && shown === "text" && (
+            <p
+              className={cn(
+                "mt-12 max-w-prose whitespace-pre-wrap text-muted-foreground text-sm",
+                !preview && "md:ml-14",
+              )}
+            >
+              {arrangement.notes}
+            </p>
+          )}
+        </div>
+        {reading.shapes && shown !== "neck" && !preview && (
+          <ShapeRail
+            browser={browser}
+            player={player}
+            events={events}
+            onPick={(chord, anchor) => setPeek({ chord, anchor })}
+            side
+            className="max-lg:hidden"
           />
         )}
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {preview || !artist.slug ? (
-            <p className="font-medium text-muted-foreground">{artist.name}</p>
-          ) : (
-            <Link
-              href={artistHref(artist)}
-              className="w-fit max-w-full truncate py-1 font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              {artist.name}
-            </Link>
-          )}
-          <PageTitle
-            className={cn(
-              "wrap-anywhere",
-              song.title.length > 16 && "text-3xl leading-[1.1]",
-              song.title.length > 32 && "text-2xl md:text-4xl",
-            )}
-          >
-            {song.title}
-          </PageTitle>
-        </div>
       </div>
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap gap-x-4 gap-y-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {arrangement.key && (
-              <Fact>
-                <span className="sr-only">
-                  {t("key", { key: arrangement.key })}
-                </span>
-                <span aria-hidden title={t("key", { key: arrangement.key })}>
-                  {arrangement.key}
-                </span>
-              </Fact>
-            )}
-            {arrangement.tempo && (
-              <Fact>{t("bpm", { bpm: arrangement.tempo })}</Fact>
-            )}
-            {preview ? (
-              arrangement.capo ? (
-                <Fact>{t("capo", { fret: arrangement.capo })}</Fact>
-              ) : null
-            ) : (
-              <CapoPicker
-                value={capo}
-                authorCapo={authorCapo}
-                followsAuthor={settings.capo === null}
-                hints={() => capoHints(doc, sound.tuning.strings, authorCapo)}
-                onChange={(next) => {
-                  player.stop();
-                  updateSettings({ capo: next });
-                }}
-                className="h-9 bg-surface-2 px-3.5 font-medium text-sm transition-colors hover:bg-foreground/15"
+
+      {timed && recording?.youtubeId && onVideo && <VideoBox player={player} />}
+      <PlayerBar
+        player={player}
+        sheet={sheet}
+        time={time}
+        preview={preview}
+        away={away}
+        onReturn={comeBack}
+        parts={
+          parts.length > 0 ? (
+            <PartMenu
+              parts={parts}
+              selected={partId}
+              onSelect={(next) => change({ part: next })}
+              player={player}
+              presetsOf={(of) =>
+                presetsOf(of).map(({ id, name }) => ({
+                  id,
+                  name: name[locale],
+                }))
+              }
+            />
+          ) : null
+        }
+        views={viewSwitch("border-0 bg-transparent p-0")}
+        more={
+          <>
+            {!preview && (
+              <SongMenu
+                arrangement={arrangement}
+                actions={actions}
+                copy={copy}
+                isAuthor={isAuthor}
               />
             )}
-            {sound.tuning.id !== "standard" && (
-              <Fact>
-                {t("tuning", {
-                  name: tTuner(`tunings.guitar.${sound.tuning.id}`),
-                })}
-              </Fact>
-            )}
-          </div>
-          {!preview && <SongActions actions={actions} />}
-        </div>
-        <p className="text-muted-foreground text-sm">
-          {author?.username ? (
-            <Link
-              href={profileHref(author.username)}
-              className="underline-offset-4 hover:underline"
-            >
-              {t("by", { name: author.name })}
-            </Link>
-          ) : (
-            t("by", { name: author?.name ?? t("anonymous") })
-          )}
-        </p>
-      </div>
-    </header>
-  );
-
-  const content = (
-    <>
-      <ChordStrip
-        browser={browser}
-        onPlay={playShape}
-        open={panelOpen}
-        onOpenChange={setPanelOpen}
-        className={preview ? undefined : "lg:hidden"}
+            <MoreMenu
+              player={player}
+              sheet={sheet}
+              sources={[
+                "band",
+                ...(timed && recording?.youtubeId ? (["video"] as const) : []),
+                ...(timed && bandSong.stems ? (["stems"] as const) : []),
+              ]}
+              simple={
+                preview
+                  ? null
+                  : {
+                      on: simple,
+                      // Strumming is for the hand; its own capo makes it easy.
+                      onChange: (on) =>
+                        change({
+                          simple: on,
+                          capo: null,
+                          part: on ? CHORDS_TRACK : null,
+                        }),
+                    }
+              }
+              capo={
+                preview ? null : (
+                  <CapoPicker
+                    value={capo}
+                    authorCapo={written.capo}
+                    followsAuthor={settings.capo === null}
+                    hints={() =>
+                      capoHints(written.doc, sound.tuning.strings, written.capo)
+                    }
+                    onChange={(next) => change({ capo: next })}
+                    className="min-h-9 rounded-full px-3 font-medium hover:bg-surface-2"
+                  />
+                )
+              }
+              transpose={transpose}
+              onTranspose={(next) => change({ transpose: next })}
+              shapes={reading.shapes}
+              onShapes={reading.setShapes}
+              textStep={reading.textStep}
+              onTextStep={reading.setTextStep}
+            />
+          </>
+        }
       />
 
-      {rhythms.length > 0 && (
-        <section className="flex flex-col gap-2.5">
-          <SectionTitle>{t("rhythm")}</SectionTitle>
-          <div className="divide-y divide-border rounded-2xl border border-border bg-surface">
-            {rhythms.map((rhythm) => {
-              const id = `rhythm:${rhythm.key}`;
-              return (
-                <div
-                  key={rhythm.key}
-                  className="flex items-center gap-2 py-1.5 pr-1.5 pl-3"
-                >
-                  <RhythmBadge
-                    rhythmKey={rhythm.key}
-                    rhythm={rhythm}
-                    showPattern
-                    className="min-w-0 flex-1"
-                  />
-                  <PlayButton
-                    playing={player.playing === id}
-                    label={t("play")}
-                    onClick={() => {
-                      const { notes, loopSec } = patternPlayback(
-                        rhythm,
-                        firstChord(view),
-                        options,
-                      );
-                      player.toggle(id, notes, { loopSec });
-                    }}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      <div className="flex flex-col gap-7">
-        {view.sections.map((section, sectionIndex) => (
-          <section
-            // Index as key: sections are positional
-            key={sectionIndex}
-            className="flex flex-col gap-2.5 text-[17px] md:gap-3 md:text-xl"
-          >
-            {section.label !== null && (
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <h2 className="font-semibold text-lg tracking-tight">
-                  {section.label}
-                </h2>
-                {section.rhythm && (
-                  <RhythmBadge
-                    rhythmKey={section.rhythm}
-                    rhythm={rhythms.find((r) => r.key === section.rhythm)}
-                    showName
-                  />
-                )}
-                {section.tempo && (
-                  <span className="inline-flex h-6 items-center rounded-full bg-surface-2 px-2.5 font-medium text-muted-foreground text-xs tabular-nums">
-                    {t("bpm", { bpm: section.tempo })}
-                  </span>
-                )}
-                <PlayButton
-                  playing={player.playing === `section:${sectionIndex}`}
-                  label={t("playSection")}
-                  onClick={() => playSection(sectionIndex)}
-                />
-              </div>
-            )}
-            {section.lines.map((line, lineIndex) => {
-              const here =
-                active?.section === sectionIndex && active.line === lineIndex;
-              if (line.type === "tab") {
-                return (
-                  // Index as key: lines are positional
-                  <div key={lineIndex} className="flex flex-col gap-1">
-                    {capo !== authorCapo && (
-                      <p className="text-muted-foreground text-xs">
-                        {t("asciiTabCapo", { fret: authorCapo })}
-                      </p>
-                    )}
-                    <TabView lines={line.lines} />
-                  </div>
-                );
-              }
-              if (line.type === "alphatex") {
-                const lost = countUnreachable(line.block);
-                return (
-                  // Index as key: lines are positional
-                  <div key={lineIndex} className="flex flex-col gap-1">
-                    {lost > 0 && (
-                      <p className="rounded-xl bg-destructive/10 px-3 py-1.5 text-destructive text-xs">
-                        {t("unreachable", { count: lost, fret: capo })}
-                      </p>
-                    )}
-                    <TabStaff
-                      block={line.block}
-                      activeBeat={here ? active.beat : null}
-                      className="py-1"
-                    />
-                  </div>
-                );
-              }
-              return (
-                <LineView
-                  // Index as key: lines are positional
-                  key={lineIndex}
-                  items={line.items}
-                  activeItem={here ? active.item : null}
-                  onChord={onChord}
-                />
-              );
-            })}
-          </section>
-        ))}
-      </div>
-
-      {arrangement.notes && (
-        <section className="flex flex-col gap-2">
-          <SectionTitle>{t("notes")}</SectionTitle>
-          <p className="whitespace-pre-wrap text-muted-foreground text-sm">
-            {arrangement.notes}
-          </p>
-        </section>
-      )}
-    </>
-  );
-
-  const layers = (
-    <>
-      <AnimatePresence>
-        {(preview || !buttonsInView) && (
-          <SongDock
-            preview={preview}
-            listening={player.playing === "song"}
-            listenHint={listenHint.join(" · ")}
-            onListen={listen}
-            speed={speed}
-            onSpeedChange={changeSpeed}
-            canPlay={canPlay}
-            onPlay={() => openPlayer()}
-          />
-        )}
-      </AnimatePresence>
-      <AnimatePresence>
-        {zen && canPlay && (
-          <ZenMode
-            initialView={zen.view}
-            doc={view}
-            rhythms={rhythms}
-            bpm={bpm}
-            speed={speed}
-            onSpeedChange={setSpeed}
-            mode={zenMode}
-            onModeChange={(next) =>
-              preview
-                ? setPreviewZenMode(next)
-                : updateSettings({ zenMode: next })
-            }
-            sound={viewSound}
-            capoControl={
-              // The preview pins the author's capo, like the page header above. The list opens
-              // above zen (z-[60]) and below the toast (z-[70]).
-              preview ? undefined : (
-                <CapoPicker
-                  value={capo}
-                  authorCapo={authorCapo}
-                  followsAuthor={settings.capo === null}
-                  hints={() => capoHints(doc, sound.tuning.strings, authorCapo)}
-                  onChange={(next) => updateSettings({ capo: next })}
-                  layerClassName="z-[65]"
-                />
-              )
-            }
-            title={arrangement.song.title}
-            artist={arrangement.artist.name}
-            songKey={arrangement.key}
-            played={actions.me.played}
-            onFinished={() => void actions.addPlayed(1)}
-            onClose={() => setZen(null)}
-          />
-        )}
-      </AnimatePresence>
       <Popover
         open={peek !== null}
         onOpenChange={(open) => !open && setPeek(null)}
@@ -510,89 +611,35 @@ export function SongView({
           )}
         </PopoverContent>
       </Popover>
-    </>
-  );
-
-  if (preview) {
-    return (
-      // The padding keeps the end of the song above the floating bar.
-      <article className="flex w-full flex-col gap-7 pb-[8.25rem]">
-        {hero}
-        {content}
-        {layers}
-      </article>
-    );
-  }
-  return (
-    <article className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-2 pb-20 md:gap-5 md:px-8 md:pt-4">
-      <SongHeader arrangement={arrangement} />
-      {hero}
-      <div className="flex gap-10 xl:gap-12">
-        <div className="flex min-w-0 flex-1 flex-col gap-7">
-          <div className="flex flex-col gap-3 pt-1">
-            <div ref={playButtons}>
-              <PlayButtons
-                listening={player.playing === "song"}
-                listenHint={listenHint}
-                onListen={listen}
-                speed={speed}
-                onSpeedChange={changeSpeed}
-                canPlay={canPlay}
-                onPlay={() => openPlayer()}
-              />
-            </div>
-            <ViewTiles
-              breakdown={hasBreakdown}
-              canPlay={canPlay}
-              onOpen={openPlayer}
-            />
-          </div>
-          {content}
-        </div>
-        <ChordSidebar
-          browser={browser}
-          onPlay={playShape}
-          open={panelOpen}
-          onOpenChange={setPanelOpen}
-        />
-      </div>
-      {layers}
     </article>
   );
 }
 
-function firstChord(doc: SongDoc): string {
-  for (const section of doc.sections) {
-    for (const line of section.lines) {
-      if (line.type === "line") {
-        const chord = line.items.find((item) => item.type === "chord");
-        if (chord?.type === "chord") {
-          return chord.chord;
-        }
-      }
-    }
+const STEMS = ["vocals", "drums", "bass", "guitar", "piano", "other"];
+
+/** Sounds of the amp that suit a part; only strings go through it. */
+function presetsOf(part: SongPart) {
+  if (part.instrument !== "guitar" && part.instrument !== "bass") {
+    return [];
   }
-  return "Am";
+  return RIG_PRESETS.filter(
+    ({ instrument, group }) =>
+      instrument === part.instrument && group !== "song",
+  );
 }
 
-export function PlayButton({
-  playing,
-  label,
-  onClick,
-}: {
-  playing: boolean;
-  label: string;
-  onClick: () => void;
-}) {
+function BackButton({ label }: { label: string }) {
+  const router = useRouter();
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
+    <button
+      type="button"
       aria-label={label}
-      aria-pressed={playing}
-      onClick={onClick}
+      onClick={() =>
+        window.history.length > 1 ? router.back() : router.push("/songs")
+      }
+      className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-surface-2 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring print:hidden"
     >
-      {playing ? <Square className="fill-current" /> : <Play />}
-    </Button>
+      <ChevronLeft className="size-6" />
+    </button>
   );
 }

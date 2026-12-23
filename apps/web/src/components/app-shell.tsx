@@ -28,8 +28,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         (href === "/songs" && pathname === "/song");
 
   return (
-    <div className="flex min-h-dvh flex-col pt-[env(safe-area-inset-top)]">
-      <header className="sticky top-0 z-30 bg-background/85 backdrop-blur-xl">
+    <div className="group/shell flex min-h-dvh flex-col pt-[env(safe-area-inset-top)]">
+      {/* A song has its own header on a phone and leaves nothing but itself on the screen while it plays. */}
+      <header className="sticky top-0 z-30 bg-background/85 backdrop-blur-xl transition-transform duration-300 group-has-data-[player=playing]/shell:-translate-y-full max-md:group-has-data-player/shell:hidden low:group-has-data-player/shell:hidden motion-reduce:transition-none print:hidden">
         <div className="mx-auto flex h-15 max-w-6xl items-center gap-6 px-4 md:h-18 md:px-8">
           <Link href="/" className="font-bold text-xl tracking-[-0.04em]">
             {t("name")}
@@ -65,11 +66,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="flex flex-1 flex-col pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-10">
+      <main className="flex flex-1 flex-col pb-[calc(6rem+env(safe-area-inset-bottom))] group-has-data-player/shell:pb-0 md:pb-10">
         {children}
       </main>
 
-      <nav className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 md:hidden">
+      <nav className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 group-has-data-player/shell:hidden md:hidden print:hidden">
         <div className="grid h-17 grid-cols-4 rounded-3xl border border-border bg-popover/85 p-1.5 shadow-lg backdrop-blur-xl">
           {TABS.map((tab) => {
             const Icon = tab.icon;

@@ -3,11 +3,9 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
-/* The player: small phones, then phones on their side. */
+/* Small phones, then phones on their side. */
 @custom-variant short (@media (max-height: 700px));
 @custom-variant low (@media (max-height: 480px) and (min-width: 560px));
-/* The player on a tablet or a computer: the header has room for the view switch. */
-@custom-variant wide (@media (min-width: 900px) and (min-height: 481px));
 
 @theme inline {
   --font-heading: var(--font-geist-sans);
@@ -17,6 +15,7 @@
   --color-tile-2: var(--tile-2);
   --color-tile-3: var(--tile-3);
   --color-on-pastel: var(--on-pastel);
+  --color-led: var(--led);
   --color-neck: var(--neck);
   --color-neck-string: var(--neck-string);
   --color-sun: var(--sun);
@@ -209,6 +208,8 @@
   --radius: 0.875rem;
   /* Dark text that reads on every pastel: tiles and artist covers. */
   --on-pastel: #2a2422;
+  /* The lamp of a pedal that is switched on. */
+  --led: #e2483d;
   /* Artist cover gradients, the same in every scheme. */
   --cover-1-a: #ffc9a8;
   --cover-1-b: #f39b8b;
@@ -337,13 +338,6 @@
   --tune-in: #a5ddb9;
   --tune-near: #f8d58a;
   --tune-off: #ff9f98;
-}
-
-/* The player stays in the evening whatever the theme; use it together with `dark`. */
-.zen-player {
-  /* Resolved where it is used, against the player's own container. */
-  --pad: clamp(16px, 4cqw, 32px);
-  color-scheme: dark;
 }
 
 @layer base {

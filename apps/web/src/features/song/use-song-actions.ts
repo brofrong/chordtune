@@ -18,8 +18,6 @@ type Stats = ArrangementView["stats"];
 type Me = NonNullable<ArrangementView["me"]>;
 
 export type SongActionHooks = {
-  onSaved?: (arrangement: ArrangementView) => void;
-  onUnsaved?: (id: string) => void;
   /** Called instead of the server when a play can't be sent (offline). */
   queuePlayed?: (id: string, times: number) => Promise<void>;
   online?: boolean;
@@ -30,7 +28,7 @@ export type SongActionHooks = {
 const EMPTY_ME: Me = { liked: false, saved: false, played: 0 };
 
 /**
- * Likes, saves and plays with optimistic counters: the number changes at once, a failed
+ * Likes and plays with optimistic counters: the number changes at once, a failed
  * request puts it back and shows a toast. Guests get the sign-in sheet instead.
  */
 export function useSongActions(
@@ -45,7 +43,7 @@ export function useSongActions(
   const queryClient = useQueryClient();
   const [stats, setStats] = useState<Stats>(arrangement.stats);
   const [me, setMe] = useState<Me>(arrangement.me ?? EMPTY_ME);
-  const [pending, setPending] = useState<"like" | "save" | null>(null);
+  const [pending, setPending] = useState(false);
   const signedIn = Boolean(session.data?.user);
   const online = hooks.online ?? true;
 
@@ -69,8 +67,6 @@ export function useSongActions(
   const view = useMutation(trpc.arrangements.view.mutationOptions());
   const like = useMutation(trpc.arrangements.like.mutationOptions());
   const unlike = useMutation(trpc.arrangements.unlike.mutationOptions());
-  const save = useMutation(trpc.arrangements.save.mutationOptions());
-  const unsave = useMutation(trpc.arrangements.unsave.mutationOptions());
   const played = useMutation(trpc.arrangements.played.mutationOptions());
 
   /** Keep the cached song page and library in step, so coming back doesn't undo an action. */
@@ -116,7 +112,7 @@ export function useSongActions(
     }
     const next = !me.liked;
     tapHaptic();
-    setPending("like");
+    setPending(true);
     setMe((current) => ({ ...current, liked: next }));
     setStats((current) => ({
       ...current,
@@ -136,45 +132,8 @@ export function useSongActions(
       }));
       toast(t("actionFailed"), "error");
     } finally {
-      setPending(null);
+      setPending(false);
     }
-  };
-
-  const toggleSave = async () => {
-    if (!requireUser() || pending) {
-      return;
-    }
-    const next = !me.saved;
-    tapHaptic();
-    setPending("save");
-    setMe((current) => ({ ...current, saved: next }));
-    setStats((current) => ({
-      ...current,
-      saves: current.saves + (next ? 1 : -1),
-    }));
-    try {
-      const result = await (next ? save : unsave).mutateAsync({
-        id: arrangement.id,
-      });
-      setStats((current) => ({ ...current, saves: result.saves }));
-      remember({ stats: { saves: result.saves }, me: { saved: next } });
-      if (next) {
-        hooks.onSaved?.({ ...arrangement, me: { ...me, saved: true } });
-      } else {
-        hooks.onUnsaved?.(arrangement.id);
-      }
-    } catch {
-      setMe((current) => ({ ...current, saved: !next }));
-      setStats((current) => ({
-        ...current,
-        saves: current.saves + (next ? -1 : 1),
-      }));
-      toast(t("actionFailed"), "error");
-      return false;
-    } finally {
-      setPending(null);
-    }
-    return next;
   };
 
   const addPlayed = async (times = 1) => {
@@ -222,7 +181,8 @@ export function useSongActions(
     signedIn,
     online,
     toggleLike,
-    toggleSave,
     addPlayed,
   };
 }
+
+export type SongActionsState = ReturnType<typeof useSongActions>;

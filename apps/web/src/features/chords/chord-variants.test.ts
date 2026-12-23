@@ -5,7 +5,6 @@ import { describe, expect, test } from "bun:test";
 import { GUITAR_TUNINGS } from "@chordtune/chord-sheet";
 
 import { chordVariants } from "./chord-variants";
-import { readPanelOpen } from "./use-chord-panel";
 
 const STANDARD = GUITAR_TUNINGS.standard;
 
@@ -31,14 +30,5 @@ describe("chordVariants", () => {
 
   test("not a chord: nothing", () => {
     expect(chordVariants("Куплет", STANDARD)).toEqual([]);
-  });
-});
-
-describe("readPanelOpen", () => {
-  test("open unless hidden", () => {
-    expect(readPanelOpen(null)).toBe(true);
-    expect(readPanelOpen("open")).toBe(true);
-    expect(readPanelOpen("hidden")).toBe(false);
-    expect(readPanelOpen("garbage")).toBe(true);
   });
 });

@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/select";
 import type { PlayingAt, SongSound } from "@/features/rhythm/playback";
 import type { StrumPlayerControls } from "@/features/rhythm/use-strum-player";
-import { TabView } from "@/features/song/line-view";
+import { TabView } from "@/features/song/tab-view";
 import { MarkChip } from "@/features/song/mark-chip";
 import { TabEditorSheet } from "@/features/tab/tab-editor-sheet";
 import { TabStaff } from "@/features/tab/tab-staff";
