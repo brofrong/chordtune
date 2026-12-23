@@ -55,6 +55,11 @@ export type LiveInput = {
   /** An open microphone next to speakers: it started muted, or it would howl. */
   readonly feedbackRisk: boolean;
   readonly muted: boolean;
+  /**
+   * Loudest sample of every socket in the last few hundredths of a second, also of those not
+   * chosen: shows where the guitar is plugged in.
+   */
+  peaks(): number[];
   /** Play through a rig to the speakers, in place of the rig connected before. */
   connect(rig: RigNode): void;
   setMuted(muted: boolean): void;
@@ -66,6 +71,9 @@ export type LiveInput = {
 
 const MUTE_SEC = 0.02;
 const MOST_CHANNELS = 32;
+/** Sockets watched by `peaks`: an interface with more has its instrument sockets first. */
+const WATCHED_CHANNELS = 8;
+const PEAK_WINDOW = 2048;
 
 // A label like "Microphone (Scarlett Solo USB)" is an interface, so these are looked at first.
 const INSTRUMENT =
@@ -176,6 +184,17 @@ export async function openLiveInput({
     monitor.gain.value = feedbackRisk ? 0 : 1;
     monitor.connect(context.destination);
 
+    const watchers = Array.from(
+      { length: Math.min(channels, WATCHED_CHANNELS) },
+      (_, index) => {
+        const watcher = context.createAnalyser();
+        watcher.fftSize = PEAK_WINDOW;
+        sockets.connect(watcher, index);
+        return watcher;
+      },
+    );
+    const heard = new Float32Array(PEAK_WINDOW);
+
     let socket = -1;
     const setChannel = (next: number) => {
       const wanted = Math.min(channels - 1, Math.max(0, Math.trunc(next) || 0));
@@ -209,6 +228,14 @@ export async function openLiveInput({
       channels,
       source,
       feedbackRisk,
+      peaks() {
+        return watchers.map((watcher) => {
+          watcher.getFloatTimeDomainData(heard);
+          let peak = 0;
+          for (const x of heard) peak = Math.max(peak, x, -x);
+          return peak;
+        });
+      },
       get muted() {
         return muted;
       },
@@ -247,6 +274,7 @@ export async function openLiveInput({
       stop() {
         disconnect();
         microphone.disconnect();
+        sockets.disconnect();
         source.disconnect();
         monitor.disconnect();
         release();

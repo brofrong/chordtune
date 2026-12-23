@@ -24,11 +24,23 @@ export type TunerSession = {
 export type StartTunerOptions = {
   settings: AnalyzerSettings;
   onFrame: (frame: TunerFrame) => void;
+  /** Listen to a guitar that is already open instead of asking for the microphone again. */
+  source?: AudioNode;
 };
+
+const loaded = new WeakSet<BaseAudioContext>();
+
+/** A context that lives on after the tuner must not register the same processor twice. */
+async function loadCapture(context: BaseAudioContext, url: string) {
+  if (loaded.has(context)) return;
+  await context.audioWorklet.addModule(url);
+  loaded.add(context);
+}
 
 export async function startTunerSession({
   settings,
   onFrame,
+  source: given,
 }: StartTunerOptions): Promise<TunerSession> {
   if (
     typeof window === "undefined" ||
@@ -38,45 +50,54 @@ export async function startTunerSession({
     throw new TunerError("unsupported");
   }
 
-  let stream: MediaStream;
+  let stream: MediaStream | null = null;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
-        channelCount: 1,
-      },
-    });
+    stream = given
+      ? null
+      : await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+            channelCount: 1,
+          },
+        });
   } catch (error) {
     throw toTunerError(error);
   }
 
-  const context = new AudioContext({ latencyHint: "interactive" });
+  const context =
+    (given?.context as AudioContext | undefined) ??
+    new AudioContext({ latencyHint: "interactive" });
+  let capture: AudioWorkletNode | null = null;
   const worker = new Worker(new URL("./tuner.worker.ts", import.meta.url), {
     type: "module",
   });
   const workletUrl = captureWorkletUrl();
 
   const stop = () => {
-    for (const track of stream.getTracks()) {
+    for (const track of stream?.getTracks() ?? []) {
       track.stop();
+    }
+    if (capture) {
+      given?.disconnect(capture);
+      capture.disconnect();
     }
     worker.terminate();
     URL.revokeObjectURL(workletUrl);
-    if (context.state !== "closed") {
+    if (!given && context.state !== "closed") {
       void context.close();
     }
   };
 
   try {
-    await context.audioWorklet.addModule(workletUrl);
+    await loadCapture(context, workletUrl);
     if (context.state === "suspended") {
       await context.resume();
     }
 
-    const source = context.createMediaStreamSource(stream);
-    const capture = new AudioWorkletNode(context, CAPTURE_PROCESSOR_NAME, {
+    const source = given ?? context.createMediaStreamSource(stream!);
+    capture = new AudioWorkletNode(context, CAPTURE_PROCESSOR_NAME, {
       numberOfInputs: 1,
       numberOfOutputs: 1,
       channelCount: 1,
