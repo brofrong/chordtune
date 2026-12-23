@@ -9,8 +9,10 @@ export type SoundId =
   | "bass-synth"
   | "contrabass"
   | "drums"
+  | "drums-rock"
   | "piano"
   | "epiano"
+  | "clavinet"
   | "mallets"
   | "plucked"
   | "organ"
@@ -31,7 +33,7 @@ const DISTORTED = 30;
 const PROGRAMS: readonly (readonly [number, SoundId])[] = [
   [0, "piano"],
   [4, "epiano"],
-  [6, "plucked"],
+  [6, "clavinet"],
   [8, "mallets"],
   [15, "plucked"],
   [16, "organ"],

@@ -9,32 +9,43 @@ export type MixSettings = {
   rigInputDb: number;
 };
 
+/** Presets are as loud as a finished guitar; in a band they stand further back. */
+export const RIG_LEVEL = 0.62;
+
 const mix = (trim: number, room: number, rigInputDb = 0): MixSettings => ({
   trim,
   room,
   rigInputDb,
 });
 
+/** Measured on plain phrases at the default volume; the whole band comes to about −15 LUFS. */
 export const MIX: Record<SoundId, MixSettings> = {
-  guitar: mix(1.2, 0.12),
-  electric: mix(1.2, 0.12),
-  bass: mix(1.4, 0.02),
-  "bass-pick": mix(1.4, 0.02),
-  "bass-synth": mix(1.4, 0.02),
-  contrabass: mix(1.4, 0.05),
-  drums: mix(1.2, 0.1),
-  piano: mix(0.8, 0.14),
-  epiano: mix(0.8, 0.14),
-  mallets: mix(0.8, 0.2),
-  plucked: mix(0.8, 0.15),
-  organ: mix(0.5, 0.15),
-  accordion: mix(0.6, 0.15),
-  harmonica: mix(0.7, 0.2),
-  strings: mix(0.5, 0.25),
-  voice: mix(0.8, 0.25),
+  guitar: mix(1.97, 0.12),
+  electric: mix(1.62, 0.12, -5),
+  bass: mix(1.5, 0.02),
+  "bass-pick": mix(1.48, 0.02),
+  "bass-synth": mix(0.99, 0.02),
+  contrabass: mix(1.43, 0.05),
+  drums: mix(1.43, 0.1),
+  "drums-rock": mix(1.43, 0.1),
+  piano: mix(1.3, 0.14),
+  epiano: mix(1.34, 0.14),
+  clavinet: mix(0.79, 0.1),
+  mallets: mix(1.12, 0.2),
+  plucked: mix(1.44, 0.15),
+  organ: mix(0.71, 0.15),
+  accordion: mix(0.96, 0.15),
+  harmonica: mix(1.19, 0.2),
+  strings: mix(0.49, 0.25),
+  voice: mix(1.58, 0.25),
   brass: mix(0.7, 0.18),
-  reed: mix(0.7, 0.18),
-  flute: mix(0.7, 0.22),
-  lead: mix(0.6, 0.18),
-  pad: mix(0.45, 0.25),
+  reed: mix(1.45, 0.18),
+  flute: mix(1.1, 0.22),
+  lead: mix(1.04, 0.18),
+  pad: mix(0.61, 0.25),
 };
+
+/** Volume as the ear takes it: half way is clearly quieter, not half as loud a wave. */
+export function volumeGain(volume: number): number {
+  return volume ** 1.7;
+}

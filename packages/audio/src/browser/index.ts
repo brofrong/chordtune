@@ -8,6 +8,7 @@ export {
   createBandPlayer,
   type TrackSettings,
 } from "./band-player";
+export { bandSoundUrls, keepBandSounds } from "./band-sounds";
 export {
   type FollowSession,
   startFollowing,

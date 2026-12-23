@@ -1,3 +1,4 @@
+import { RIG_LEVEL } from "../band/mix";
 import type { Instrument } from "../band/tone";
 import type { BandNote } from "../band/types";
 import { rigPreset } from "../fx/presets";
@@ -17,6 +18,10 @@ const GLIDE_SEC = 0.012;
 const RIG_FADE_SEC = 0.04;
 /** The master leaves this much room before the limiter works. */
 const LIMIT_DB = -5;
+/** What the browser's compressor adds by itself at these settings. */
+const LIMIT_MAKEUP = 10 ** (2 / 20);
+/** Leaves six or seven loud parts at about −14 LUFS. */
+const MASTER = 0.8;
 const CLIP_HEADROOM = 4;
 const CLIP_POINTS = 4097;
 const ROOM_SEC = 1.3;
@@ -78,7 +83,7 @@ export function createBandMixer(context: BaseAudioContext): BandMixer {
   limiter.attack.value = 0.002;
   limiter.release.value = 0.12;
   const scale = context.createGain();
-  scale.gain.value = 1 / CLIP_HEADROOM;
+  scale.gain.value = MASTER / CLIP_HEADROOM / LIMIT_MAKEUP;
   const clip = context.createWaveShaper();
   clip.curve = Float32Array.from({ length: CLIP_POINTS }, (_, i) =>
     softClip(((2 * i) / (CLIP_POINTS - 1) - 1) * CLIP_HEADROOM),
@@ -172,14 +177,23 @@ function createTrack(
       }
     }
   };
+  /** Until the first note there is nothing to glide from. */
+  let started = false;
+  const turn = (param: AudioParam, to: number, glideSec: number) => {
+    if (started) {
+      param.setTargetAtTime(to, context.currentTime, glideSec);
+    } else {
+      param.value = to;
+    }
+  };
   const mix = (withRig: boolean) => {
-    const now = context.currentTime;
-    dry.gain.setTargetAtTime(withRig ? 0 : trim, now, RIG_FADE_SEC / 4);
-    wet.gain.setTargetAtTime(withRig ? 1 : 0, now, RIG_FADE_SEC / 4);
+    turn(dry.gain, withRig ? 0 : trim, RIG_FADE_SEC / 4);
+    turn(wet.gain, withRig ? RIG_LEVEL : 0, RIG_FADE_SEC / 4);
   };
 
   return {
     play(note, hit, time) {
+      started = true;
       for (const tone of instrument.tones(note, hit)) {
         if (tone.choke) {
           choked.get(tone.choke)?.cut(time.when, CHOKE_SEC);
@@ -210,7 +224,7 @@ function createTrack(
       return worked;
     },
     setGain(gain) {
-      level.gain.setTargetAtTime(gain, context.currentTime, GLIDE_SEC);
+      turn(level.gain, gain, GLIDE_SEC);
     },
     async setRig(id) {
       wanted = id;

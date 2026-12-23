@@ -52,17 +52,18 @@ export const electricGuitar: Instrument = {
   tones(note, hit) {
     const touch = touchOf(note);
     const take = hit % 2;
+    // Neighbouring frets share a string: half the work and half the memory.
+    const midi = note.midi & ~1;
     return [
       {
         ...PLAIN,
         sample: {
-          key: `electric:${note.midi}:${touch}:${take}`,
+          key: `electric:${midi}:${touch}:${take}`,
           rate: ELECTRIC_RATE,
           loop: null,
-          read: () =>
-            renderElectricString(midiToHz(note.midi), { touch, take }),
+          read: () => renderElectricString(midiToHz(midi), { touch, take }),
         },
-        rate: 1,
+        rate: 2 ** ((note.midi - midi) / 12),
         gain: note.gain,
         attack: 0,
         release: 0.025,
@@ -123,7 +124,7 @@ const WAVES = {
   pad: {
     harmonic: (h, hz) => h ** -1.5 * rolloff(hz, 2200),
     spread: 20,
-    attack: 0.25,
+    attack: 0.12,
     release: 0.6,
   },
   organ: {
@@ -276,6 +277,7 @@ export function synthInstrument(sound: SoundId): Instrument {
     case "electric":
       return electricGuitar;
     case "drums":
+    case "drums-rock":
       return synthDrums;
     case "bass":
     case "bass-pick":
@@ -287,6 +289,6 @@ export function synthInstrument(sound: SoundId): Instrument {
   if (wave) {
     return held(sound, wave);
   }
-  const hit = STRUCK[sound];
+  const hit = STRUCK[sound === "clavinet" ? "plucked" : sound];
   return hit ? struck(sound, hit) : held("lead", WAVES.lead as Wave);
 }

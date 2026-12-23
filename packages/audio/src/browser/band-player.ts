@@ -1,6 +1,6 @@
 import { arrange, type ArrangedTrack, type Arrangement } from "../band/arrange";
 import { type BandClock, clicks } from "../band/clock";
-import { MIX } from "../band/mix";
+import { MIX, volumeGain } from "../band/mix";
 import type { SoundId } from "../band/sounds";
 import type { Instrument } from "../band/tone";
 import { songSecAt, stretches, type Transport } from "../band/transport";
@@ -222,6 +222,7 @@ export function createBandPlayer(): BandPlayer {
         instrument,
         pan: arranged.pan,
         ...MIX[arranged.sound],
+        trim: MIX[arranged.sound].trim * arranged.level,
       });
       track.channel.setGain(0);
     }
@@ -235,7 +236,7 @@ export function createBandPlayer(): BandPlayer {
     const rigs: Promise<void>[] = [];
     for (const track of loaded?.tracks ?? []) {
       const on = audible(track);
-      const gain = on ? loudness(track.volume) : 0;
+      const gain = on ? volumeGain(track.volume) : 0;
       if (track.arranged) {
         track.channel?.setGain(gain);
         if (track.channel) {
@@ -806,11 +807,6 @@ export function createBandPlayer(): BandPlayer {
     run(at, sec);
     tick();
   }
-}
-
-/** Volume as the ear takes it: half way is clearly quieter, not half as loud a wave. */
-function loudness(volume: number): number {
-  return volume ** 1.7;
 }
 
 /** Index of the first note at or after `sec`. */

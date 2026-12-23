@@ -1,11 +1,13 @@
 import { mulberry32 } from "../random";
 import type { StringTouch } from "../string-synth";
 
-export const ELECTRIC_RATE = 32000;
-export const ELECTRIC_RING_SEC = 5;
+export const ELECTRIC_RATE = 24000;
+export const ELECTRIC_RING_SEC = 4;
 
 const LEVEL = 0.07;
 const TOP_HZ = 7500;
+/** Where a partial is given up, against `LEVEL`: −70 dB. */
+const SILENCE = 2e-5;
 /** From the bridge, as shares of the string: a pick over the neck pickup's edge. */
 const PICK_AT = 0.13;
 const PICKUP_AT = 0.21;
@@ -74,7 +76,7 @@ function ring(
 ) {
   const length = Math.min(
     out.length,
-    Math.ceil(decay * Math.log(amp / 1e-5) * ELECTRIC_RATE),
+    Math.ceil(decay * Math.log(amp / SILENCE) * ELECTRIC_RATE),
   );
   const step = (2 * Math.PI * hz) / ELECTRIC_RATE;
   const fade = Math.exp(-1 / (decay * ELECTRIC_RATE));

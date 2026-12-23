@@ -25,6 +25,8 @@ export type ArrangedTrack = {
   volume: number;
   pan: number;
   preset: string | null;
+  /** Evens out chords and single notes, which would otherwise be far apart in loudness. */
+  level: number;
   muted: boolean;
   /** Sorted by time, in seconds of the song's own clock. */
   notes: BandNote[];
@@ -61,6 +63,8 @@ export function arrange(song: BandSong): Arrangement {
   const strummed = chordNotes(events, song, clock);
   const barStarts = song.recording?.barStarts ?? [];
 
+  const rock = song.parts.some((part) => defaultPreset(part) !== null);
+
   return {
     time,
     recording:
@@ -78,6 +82,7 @@ export function arrange(song: BandSong): Arrangement {
               volume: DEFAULT_VOLUME,
               pan: 0,
               preset: null,
+              level: chordLevel(strummed),
               muted: parts.some(
                 ({ part, block }) =>
                   part.instrument === "guitar" && block.bars.length > 0,
@@ -87,8 +92,13 @@ export function arrange(song: BandSong): Arrangement {
           ]
         : []),
       ...parts.map(({ part, block }) => {
-        const sound = soundOf(part);
+        const plain = soundOf(part);
+        const sound = plain === "drums" && rock ? "drums-rock" : plain;
         const preset = part.preset ?? defaultPreset(part);
+        const notes = partNotes(part, block, clock, {
+          // Chords through a distorted amp turn to mud when they run into each other.
+          ring: sound === "guitar" || (sound === "electric" && !preset),
+        });
         return {
           id: part.id,
           instrument: part.instrument,
@@ -97,15 +107,30 @@ export function arrange(song: BandSong): Arrangement {
           volume: part.volume,
           pan: part.pan,
           preset,
+          level: part.instrument === "drums" ? 1 : chordLevel(notes),
           muted: false,
-          notes: partNotes(part, block, clock, {
-            // Chords through a distorted amp turn to mud when they run into each other.
-            ring: sound === "guitar" || (sound === "electric" && !preset),
-          }),
+          notes,
         };
       }),
     ],
   };
+}
+
+/** Notes of a strum count as one hit. */
+const TOGETHER_SEC = 0.02;
+/** Three notes at once are quieter than three times one, but not by all of it. */
+const CROWD = 0.3;
+
+function chordLevel(notes: readonly BandNote[]): number {
+  let hits = 0;
+  let last = -Infinity;
+  for (const { time } of notes) {
+    if (time - last > TOGETHER_SEC) {
+      hits++;
+    }
+    last = time;
+  }
+  return hits ? (notes.length / hits) ** -CROWD : 1;
 }
 
 function oddBars(block: TabBlock | null) {
