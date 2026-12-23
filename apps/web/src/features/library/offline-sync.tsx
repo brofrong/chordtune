@@ -6,11 +6,11 @@ import { useEffect } from "react";
 import { useSession } from "@/features/auth/use-session";
 import { isNetworkError } from "@/features/song/play-route";
 import { useOnline } from "@/lib/network";
-import { useTRPCClient } from "@/lib/trpc";
+import { useTRPC, useTRPCClient } from "@/lib/trpc";
 
-import { flushQueue, reconcileOffline } from "./offline-store";
-
-export const OFFLINE_SONGS_KEY = ["offline-songs"];
+import { flushQueue, OFFLINE_SONGS_KEY } from "./offline-store";
+import { syncSaved } from "./saved-songs";
+import { useSavedSongsApi } from "./use-saved-songs-api";
 
 function isUnauthorized(error: unknown): boolean {
   return (
@@ -20,11 +20,13 @@ function isUnauthorized(error: unknown): boolean {
 }
 
 /**
- * Whenever the app starts or the connection comes back: send plays queued offline, then make
- * the saved songs on this device match the account (download new, drop unsaved).
+ * Whenever the app starts, the connection comes back or a guest signs in: send plays queued
+ * offline, then bring the saved songs of the device and the account together.
  */
 export function OfflineSync() {
   const client = useTRPCClient();
+  const trpc = useTRPC();
+  const api = useSavedSongsApi();
   const queryClient = useQueryClient();
   const online = useOnline();
   const userId = useSession().data?.user.id;
@@ -42,19 +44,21 @@ export function OfflineSync() {
       },
       { drop: (error) => !isNetworkError(error) && !isUnauthorized(error) },
     );
-    client.library.saved
-      .query()
-      .then(async (saved) => {
-        if (!cancelled) {
-          await reconcileOffline(saved);
-          await queryClient.invalidateQueries({ queryKey: OFFLINE_SONGS_KEY });
-        }
+    syncSaved(api)
+      .catch((error: unknown) => {
+        // Whatever is left is picked up on the next start or connection.
+        console.warn("Saved songs are not in step yet", error);
       })
-      .catch(() => {});
+      .finally(() => {
+        if (!cancelled) {
+          void queryClient.invalidateQueries({ queryKey: OFFLINE_SONGS_KEY });
+          void queryClient.invalidateQueries(trpc.library.pathFilter());
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [online, userId, client, queryClient]);
+  }, [online, userId, api, client, queryClient, trpc]);
 
   return null;
 }

@@ -6,8 +6,12 @@ import { useMemo } from "react";
 import type { SongActionHooks } from "@/features/song/use-song-actions";
 import { useOnline } from "@/lib/network";
 
-import { enqueuePlayed, removeOffline, saveOffline } from "./offline-store";
-import { OFFLINE_SONGS_KEY } from "./offline-sync";
+import {
+  enqueuePlayed,
+  OFFLINE_SONGS_KEY,
+  removeOffline,
+  saveOffline,
+} from "./offline-store";
 
 /** Saving keeps a copy on the device; plays made offline wait in a queue. */
 export function useOfflineHooks(): SongActionHooks {

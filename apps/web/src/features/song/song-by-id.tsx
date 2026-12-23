@@ -4,52 +4,67 @@ import { useQuery } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { useEffect } from "react";
 
-import { getOffline, saveOffline } from "@/features/library/offline-store";
+import {
+  findOnDevice,
+  type SongAddress,
+} from "@/features/library/offline-store";
 import { useOnline } from "@/lib/network";
 import { useTRPC } from "@/lib/trpc";
 
 import { SongView } from "./song-view";
 
 /**
- * Song page of the static Capacitor build: `/song?id=…`. Shows the copy saved on the device at
- * once, then the fresh one from the server; without a connection the saved copy is enough.
+ * The song page that needs no server to render: `/song?id=…` in the app, `/song?artist=…&song=…`
+ * where the service worker sends a song's address without a network. Shows the copy on the device
+ * at once and the fresh one after it; when the server can't be asked the copy is enough.
  */
 export function SongById() {
   const t = useTranslations("song");
   const trpc = useTRPC();
   const online = useOnline();
-  const id = useSearchParams().get("id") ?? "";
+  const params = useSearchParams();
+  const id = params.get("id");
+  const artist = params.get("artist");
+  const song = params.get("song");
+  const address: SongAddress | null = id
+    ? { id }
+    : artist && song
+      ? { artist, song }
+      : null;
+
   const local = useQuery({
-    queryKey: ["offline-song", id],
-    queryFn: () => getOffline(id),
-    enabled: id !== "",
+    queryKey: ["offline-song", address],
+    queryFn: () => (address ? findOnDevice(address) : null),
+    enabled: address !== null,
+    networkMode: "always",
   });
-  const remote = useQuery({
-    ...trpc.arrangements.byId.queryOptions({ id }),
-    enabled: id !== "" && online,
+  const byId = useQuery({
+    ...trpc.arrangements.byId.queryOptions({ id: id ?? "" }),
+    enabled: id !== null && online,
     retry: false,
   });
-
-  // Keep the saved copy fresh.
-  useEffect(() => {
-    if (remote.data?.me?.saved) {
-      void saveOffline(remote.data);
-    }
-  }, [remote.data]);
+  const bySlug = useQuery({
+    ...trpc.arrangements.bySlug.queryOptions({
+      artistSlug: artist ?? "",
+      songSlug: song ?? "",
+    }),
+    enabled: id === null && address !== null && online,
+    retry: false,
+  });
+  const remote = id ? byId : bySlug;
 
   const arrangement = remote.data ?? local.data;
   if (arrangement) {
     return (
       <>
-        {!remote.data && (
+        {!remote.data && (!online || remote.isError) && (
           <p className="mx-auto mt-3 flex w-fit items-center gap-2 rounded-full bg-surface-2 px-3 py-1 text-muted-foreground text-xs">
             <CloudOff className="size-3.5" />
             {t("offlineBanner")}
           </p>
         )}
-        {/* Keyed by id: speed (`useState` in SongView) must reset when `?id=` switches songs. */}
+        {/* Keyed by id: the state of the page must reset when the address switches songs. */}
         <SongView key={arrangement.id} arrangement={arrangement} />
       </>
     );
@@ -57,11 +72,11 @@ export function SongById() {
   const waiting = local.isPending || (online && remote.isPending);
   return (
     <p className="mx-auto w-full max-w-2xl px-4 py-8 text-muted-foreground">
-      {!id
+      {!address
         ? t("notFound")
         : waiting
           ? t("loading")
-          : online
+          : online && remote.error?.data
             ? t("notFound")
             : t("noNetwork")}
     </p>

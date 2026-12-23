@@ -4,13 +4,51 @@ import type { ArrangementView } from "@/lib/trpc";
 
 const DB_NAME = "chordtune";
 
-type StoredSong = { id: string; arrangement: ArrangementView; savedAt: number };
+/** Query keys of what is read from here; invalidate them after a change. */
+export const OFFLINE_SONGS_KEY = ["offline-songs"];
+export const VISITED_SONGS_KEY = ["visited-songs"];
+
+type StoredSong = {
+  id: string;
+  arrangement: ArrangementView;
+  savedAt: number;
+  /** Bytes on the device; missing in copies saved before it was counted. */
+  size?: number;
+  /** Saved here only, by a guest or offline: the account does not know yet. */
+  pending?: boolean;
+};
 type QueuedPlay = { key?: number; arrangementId: string; times: number };
+type VisitedSong = {
+  id: string;
+  arrangement: ArrangementView;
+  visitedAt: number;
+};
+type StoredFile = {
+  /** An address or another unique name. */
+  key: string;
+  blob: Blob;
+  /** The song the file is kept for; `null` when several may share it. */
+  songId: string | null;
+};
 
 interface OfflineSchema extends DBSchema {
   songs: { key: string; value: StoredSong };
   queue: { key: number; value: QueuedPlay };
+  /** Songs taken off this device while the account could not be told. */
+  removed: { key: string; value: { id: string } };
+  /** Songs opened lately: they open again without a network, and head the songs page. */
+  visited: {
+    key: string;
+    value: VisitedSong;
+    indexes: { visitedAt: number };
+  };
+  /** Pictures of artists and the original sound of the owner's own songs. */
+  files: { key: string; value: StoredFile; indexes: { songId: string } };
 }
+
+const DB_VERSION = 2;
+/** How many opened songs the device remembers without being asked to save them. */
+const MAX_VISITED = 30;
 
 /**
  * Copies saved before tunings, voicings and parts existed lack those fields.
@@ -37,14 +75,38 @@ export function withSongDefaults(
 let connection: Promise<IDBPDatabase<OfflineSchema>> | null = null;
 
 function db() {
-  connection ??= openDB<OfflineSchema>(DB_NAME, 1, {
-    upgrade(database) {
-      database.createObjectStore("songs", { keyPath: "id" });
-      database.createObjectStore("queue", {
-        keyPath: "key",
-        autoIncrement: true,
-      });
+  connection ??= openDB<OfflineSchema>(DB_NAME, DB_VERSION, {
+    // Steps run one after another, so any older version ends up here with its songs in place.
+    upgrade(database, oldVersion) {
+      if (oldVersion < 1) {
+        database.createObjectStore("songs", { keyPath: "id" });
+        database.createObjectStore("queue", {
+          keyPath: "key",
+          autoIncrement: true,
+        });
+      }
+      if (oldVersion < 2) {
+        database.createObjectStore("removed", { keyPath: "id" });
+        database
+          .createObjectStore("visited", { keyPath: "id" })
+          .createIndex("visitedAt", "visitedAt");
+        database
+          .createObjectStore("files", { keyPath: "key" })
+          .createIndex("songId", "songId");
+      }
     },
+    // A newer version of the site opened in another tab waits for this connection to close.
+    blocking() {
+      void connection?.then((open) => open.close());
+      connection = null;
+    },
+    terminated() {
+      connection = null;
+    },
+  }).catch((error: unknown) => {
+    // Private windows may refuse storage; the next call tries again.
+    connection = null;
+    throw error;
   });
   return connection;
 }
@@ -57,14 +119,61 @@ export async function resetOfflineStore() {
   await deleteDB(DB_NAME);
 }
 
-export async function saveOffline(arrangement: ArrangementView) {
-  await (
-    await db()
-  ).put("songs", { id: arrangement.id, arrangement, savedAt: Date.now() });
+function sizeOf(arrangement: ArrangementView): number {
+  return new Blob([JSON.stringify(arrangement)]).size;
 }
 
-export async function removeOffline(id: string) {
-  await (await db()).delete("songs", id);
+/**
+ * Puts a copy on the device, or refreshes the one there keeping its place. `pending` marks a song
+ * the account has not saved yet; leaving it out keeps the mark as it was.
+ */
+export async function saveOffline(
+  arrangement: ArrangementView,
+  { pending }: { pending?: boolean } = {},
+) {
+  const tx = (await db()).transaction(["songs", "removed"], "readwrite");
+  const songs = tx.objectStore("songs");
+  const known = await songs.get(arrangement.id);
+  await songs.put({
+    id: arrangement.id,
+    arrangement,
+    savedAt: known?.savedAt ?? Date.now(),
+    size: sizeOf(arrangement),
+    pending: pending ?? known?.pending ?? false,
+  });
+  await tx.objectStore("removed").delete(arrangement.id);
+  await tx.done;
+}
+
+/** `tellAccount`: the account still lists the song and must be told later. */
+export async function removeOffline(
+  id: string,
+  { tellAccount = false }: { tellAccount?: boolean } = {},
+) {
+  const tx = (await db()).transaction(
+    ["songs", "removed", "files"],
+    "readwrite",
+  );
+  const songs = tx.objectStore("songs");
+  const known = await songs.get(id);
+  await songs.delete(id);
+  // A song the account never had needs no telling.
+  if (tellAccount && !known?.pending) {
+    await tx.objectStore("removed").put({ id });
+  }
+  const files = tx.objectStore("files");
+  for (const key of await files.index("songId").getAllKeys(id)) {
+    await files.delete(key);
+  }
+  await tx.done;
+}
+
+export async function isOffline(id: string): Promise<boolean> {
+  return (await (await db()).count("songs", id)) > 0;
+}
+
+export async function offlineIds(): Promise<string[]> {
+  return (await db()).getAllKeys("songs");
 }
 
 export async function getOffline(id: string): Promise<ArrangementView | null> {
@@ -72,33 +181,155 @@ export async function getOffline(id: string): Promise<ArrangementView | null> {
   return found ? withSongDefaults(found) : null;
 }
 
-/** Saved songs, newest first. */
-export async function listOffline(): Promise<ArrangementView[]> {
-  const songs = await (await db()).getAll("songs");
-  return songs
-    .sort((a, b) => b.savedAt - a.savedAt)
-    .map((song) => withSongDefaults(song.arrangement));
-}
+export type SongAddress = { id: string } | { artist: string; song: string };
 
-/** Makes the device match the server list: refresh what is there, drop what was unsaved. */
-export async function reconcileOffline(server: ArrangementView[]) {
+/** The song on the device by its id or its address: the saved copy, or else the opened one. */
+export async function findOnDevice(
+  address: SongAddress,
+): Promise<ArrangementView | null> {
   const database = await db();
-  const tx = database.transaction("songs", "readwrite");
-  const keep = new Set(server.map((arrangement) => arrangement.id));
-  const existing = new Map(
-    (await tx.store.getAll()).map((song) => [song.id, song]),
-  );
-  for (const id of existing.keys()) {
-    if (!keep.has(id)) {
-      await tx.store.delete(id);
+  if ("id" in address) {
+    const found =
+      (await database.get("songs", address.id)) ??
+      (await database.get("visited", address.id));
+    return found ? withSongDefaults(found.arrangement) : null;
+  }
+  for (const store of ["songs", "visited"] as const) {
+    const found = (await database.getAll(store)).find(
+      ({ arrangement: { artist, song } }) =>
+        artist?.slug === address.artist && song.slug === address.song,
+    );
+    if (found) {
+      return withSongDefaults(found.arrangement);
     }
   }
-  const now = Date.now();
-  for (const [index, arrangement] of server.entries()) {
-    const savedAt = existing.get(arrangement.id)?.savedAt ?? now - index;
-    await tx.store.put({ id: arrangement.id, arrangement, savedAt });
+  return null;
+}
+
+/** Saved songs, newest first. */
+export async function listOffline(): Promise<ArrangementView[]> {
+  return (await listSaved()).map((song) => song.arrangement);
+}
+
+export type SavedSong = {
+  arrangement: ArrangementView;
+  size: number;
+  pending: boolean;
+};
+
+/** Saved songs with what they take on the device, newest first. */
+export async function listSaved(): Promise<SavedSong[]> {
+  const tx = (await db()).transaction(["songs", "files"]);
+  const songs = await tx.objectStore("songs").getAll();
+  const files = new Map<string, number>();
+  for await (const { value } of tx.objectStore("files")) {
+    if (value.songId) {
+      files.set(value.songId, (files.get(value.songId) ?? 0) + value.blob.size);
+    }
+  }
+  return songs
+    .sort((a, b) => b.savedAt - a.savedAt)
+    .map(({ id, arrangement, size, pending = false }) => ({
+      arrangement: withSongDefaults(arrangement),
+      size: (size ?? sizeOf(arrangement)) + (files.get(id) ?? 0),
+      pending,
+    }));
+}
+
+/** What the account has to be told about: songs saved and removed without it. */
+export async function pendingChanges() {
+  const database = await db();
+  const [songs, removed] = await Promise.all([
+    database.getAll("songs"),
+    database.getAllKeys("removed"),
+  ]);
+  return {
+    // Oldest first, so the account keeps the order they were saved in.
+    saved: songs
+      .filter((song) => song.pending)
+      .sort((a, b) => a.savedAt - b.savedAt)
+      .map((song) => song.id),
+    removed,
+  };
+}
+
+/** The account knows about this song now, whichever way it was changed. */
+export async function settleChange(id: string) {
+  const tx = (await db()).transaction(["songs", "removed"], "readwrite");
+  const song = await tx.objectStore("songs").get(id);
+  if (song?.pending) {
+    await tx.objectStore("songs").put({ ...song, pending: false });
+  }
+  await tx.objectStore("removed").delete(id);
+  await tx.done;
+}
+
+/**
+ * Compares the device with the account's list: drops songs unsaved elsewhere and returns the ids to
+ * download, the missing ones and those edited since. `since` is when the list was asked for: a song
+ * saved here after that is newer than the list, not absent from it.
+ */
+export async function reconcileOffline(
+  server: { id: string; updatedAt: Date }[],
+  since = Date.now(),
+): Promise<string[]> {
+  const database = await db();
+  const songs = await database.getAll("songs");
+  const removed = new Set(await database.getAllKeys("removed"));
+  const listed = new Set(server.map((song) => song.id));
+  for (const { id, pending, savedAt } of songs) {
+    if (!listed.has(id) && !pending && savedAt <= since) {
+      await removeOffline(id);
+    }
+  }
+  const have = new Map(
+    songs.map((song) => [song.id, song.arrangement.updatedAt]),
+  );
+  return server
+    .filter(({ id, updatedAt }) => {
+      const copy = have.get(id);
+      // Removed here a moment ago: the account just has not heard yet.
+      if (removed.has(id)) {
+        return false;
+      }
+      return !copy || new Date(copy).getTime() !== updatedAt.getTime();
+    })
+    .map((song) => song.id);
+}
+
+/** Remembers an opened song, so it opens again without a network. */
+export async function rememberVisited(arrangement: ArrangementView) {
+  const tx = (await db()).transaction("visited", "readwrite");
+  await tx.store.put({
+    id: arrangement.id,
+    arrangement,
+    visitedAt: Date.now(),
+  });
+  const keys = await tx.store.index("visitedAt").getAllKeys();
+  for (const key of keys.slice(0, Math.max(0, keys.length - MAX_VISITED))) {
+    await tx.store.delete(key);
   }
   await tx.done;
+}
+
+/** Opened songs, the last one first. */
+export async function listVisited(): Promise<ArrangementView[]> {
+  const visited = await (await db()).getAllFromIndex("visited", "visitedAt");
+  return visited.reverse().map((song) => withSongDefaults(song.arrangement));
+}
+
+export async function putFile(file: StoredFile) {
+  await (await db()).put("files", file);
+}
+
+export async function getFile(key: string): Promise<Blob | null> {
+  return (await (await db()).get("files", key))?.blob ?? null;
+}
+
+/** Files kept for one song by their keys. */
+export async function songFiles(songId: string): Promise<Map<string, Blob>> {
+  const files = await (await db()).getAllFromIndex("files", "songId", songId);
+  return new Map(files.map((file) => [file.key, file.blob]));
 }
 
 export async function enqueuePlayed(arrangementId: string, times = 1) {

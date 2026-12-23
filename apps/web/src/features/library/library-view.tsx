@@ -25,8 +25,7 @@ import {
   useTRPC,
 } from "@/lib/trpc";
 
-import { listOffline } from "./offline-store";
-import { OFFLINE_SONGS_KEY } from "./offline-sync";
+import { listOffline, OFFLINE_SONGS_KEY } from "./offline-store";
 
 const TABS = ["saved", "liked", "mine"] as const;
 type Tab = (typeof TABS)[number];
