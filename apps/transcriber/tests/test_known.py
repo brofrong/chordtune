@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 import pytest
 
@@ -227,9 +229,23 @@ def test_batch_goes_on_after_a_failure_and_skips_what_is_done(tmp_path, monkeypa
         return "failed" if i == 1 else "ok"
 
     monkeypatch.setattr(batch, "_run", run)
+    monkeypatch.setattr(batch, "SETTLED", 0)
     monkeypatch.setattr("sys.argv", ["batch", str(tmp_path / "songs.json"), str(audio), str(out)])
     with pytest.raises(SystemExit) as stop:
         batch.main()
     assert stop.value.code == 1
     assert ran == [1, 2]
     assert "No audio yet: ['a-3']" in capsys.readouterr().out
+
+
+def test_batch_leaves_files_that_are_still_written(tmp_path):
+    song = {"slug": "a", "rank": 1}
+    file = tmp_path / "a-1.m4a"
+    file.write_bytes(b"x")
+    (tmp_path / "a-12.temp.m4a").write_bytes(b"x")
+    assert batch._audio(song, tmp_path) is None
+    batch_age = file.stat().st_mtime - 60
+    os.utime(file, (batch_age, batch_age))
+    assert batch._audio(song, tmp_path) == file
+    (tmp_path / "a-1.temp.m4a").write_bytes(b"x")
+    assert batch._audio(song, tmp_path) is None

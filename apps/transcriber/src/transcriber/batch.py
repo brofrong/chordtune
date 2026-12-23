@@ -1,10 +1,12 @@
 """Transcribes a list of local audio files, one after another. Run it again to go on.
 
     uv run python -m transcriber.batch songs.json audio/ drafts/ [--language ru]
+        [--watch 40] [--until 05:20]
 
 songs.json is a list of {slug, rank, title, artist, id: YouTube id}. Song <slug>-<rank> is read from
 audio/<slug>-<rank>.* and written to drafts/<slug>-<rank>/. A finished folder is skipped, a
-song without audio is left for the next run. Every song
+song without audio is left for the next run. With --watch it waits that many minutes for more audio.
+Songs go by rank, the bands taking turns. Every song
 runs in its own process, so neither a crash nor a leak of one song reaches the next.
 """
 
@@ -17,10 +19,12 @@ import shutil
 import subprocess
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 TIMEOUT = 40 * 60
+SETTLED = 30  # seconds since the last write
+MIN_FREE = 8 * 1024**3
 
 
 def main() -> None:
@@ -29,6 +33,8 @@ def main() -> None:
     p.add_argument("audio", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument("--language")
+    p.add_argument("--watch", type=float, default=0, help="minutes to wait for more audio")
+    p.add_argument("--until", help="HH:MM, start no song that would end later")
     p.add_argument("--again", action="store_true", help="redo the finished songs too")
     p.add_argument("--reuse", action="store_true", help="with --again: keep the separated stems")
     p.add_argument("--one", type=int, help=argparse.SUPPRESS)
@@ -37,27 +43,56 @@ def main() -> None:
     if args.one is not None:
         return _one(songs[args.one], args)
     args.out.mkdir(parents=True, exist_ok=True)
-    log = args.out / "batch.log"
-    failed, missing = [], []
-    for i, song in enumerate(songs):
-        name = _name(song)
-        if (args.out / name / "draft.json").exists() and not args.again:
+    bands = list(dict.fromkeys(x["slug"] for x in songs))
+    todo = [
+        i
+        for i in sorted(
+            range(len(songs)), key=lambda i: (songs[i]["rank"], bands.index(songs[i]["slug"]))
+        )
+        if args.again or not (args.out / _name(songs[i]) / "draft.json").exists()
+    ]
+    stop = _next(args.until) if args.until else None
+    failed, took, idle, reason = [], [], time.monotonic(), ""
+    while todo:
+        expected = 60 * 7 if not took else sorted(took)[len(took) // 2]
+        if stop and time.time() + expected > stop:
+            reason = "out of time"
+            break
+        full = shutil.disk_usage(args.out).free < MIN_FREE
+        ready = [i for i in todo if _audio(songs[i], args.audio)]
+        if full or not ready:
+            if time.monotonic() - idle > args.watch * 60:
+                reason = "disk is full" if full else ""
+                break
+            time.sleep(15)
             continue
-        if not _audio(song, args.audio):
-            missing.append(name)
-            continue
+        i, name = ready[0], _name(songs[ready[0]])
+        todo.remove(i)
         began = time.monotonic()
         status = _run(i, args, args.out / f".{name}.log")
-        took = time.monotonic() - began
+        idle = time.monotonic()
+        took.append(idle - began)
         if status != "ok":
             failed.append(name)
-        line = f"{datetime.now(UTC).astimezone():%H:%M} {name} {status} {took:.0f} s"
+            shutil.rmtree(args.out / f".{name}", ignore_errors=True)
+        line = f"{datetime.now(UTC).astimezone():%H:%M} {name} {status} {took[-1]:.0f} s"
         print(line, flush=True)
-        with log.open("a") as f:
+        with (args.out / "batch.log").open("a") as f:
             f.write(line + "\n")
-    done = len(songs) - len(failed) - len(missing)
-    print(f"{done} of {len(songs)} done. Failed: {failed}. No audio yet: {missing}", flush=True)
+    waiting = [_name(songs[i]) for i in todo if _audio(songs[i], args.audio)]
+    missing = [_name(songs[i]) for i in todo if not _audio(songs[i], args.audio)]
+    done = len(songs) - len(failed) - len(todo)
+    print(f"{done} of {len(songs)} done. {reason}", flush=True)
+    print(f"Failed: {failed}. Not started: {waiting}. No audio yet: {missing}", flush=True)
     sys.exit(1 if failed else 0)
+
+
+def _next(clock: str) -> float:
+    """The next time the clock shows HH:MM."""
+    hour, minute = map(int, clock.split(":"))
+    now = datetime.now(UTC).astimezone()
+    at = now.replace(hour=hour, minute=minute, second=0)
+    return (at if at > now else at + timedelta(days=1)).timestamp()
 
 
 def _name(song: dict) -> str:
@@ -65,8 +100,12 @@ def _name(song: dict) -> str:
 
 
 def _audio(song: dict, folder: Path) -> Path | None:
+    """The song's file, None while it is missing or still being written."""
     found = sorted(folder.glob(f"{_name(song)}.*"))
-    return next((f for f in found if f.suffix not in (".part", ".json", ".ytdl")), None)
+    if any({".part", ".temp", ".ytdl", ".tmp"} & set(f.suffixes) for f in found):
+        return None
+    file = next((f for f in found if f.suffix != ".json"), None)
+    return file if file and time.time() - file.stat().st_mtime >= SETTLED else None
 
 
 def _run(i: int, args, log: Path) -> str:
