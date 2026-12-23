@@ -53,11 +53,23 @@ def bar_features(grid: Grid, chords: list[Chord], loudness: dict[str, np.ndarray
 def stanzas(lyrics: list[LyricLine], blocks: list[int]) -> list[tuple[int, int, bool]]:
     """(first line, last line, is the chorus) of each stanza of the published text."""
     runs = [list(g) for _, g in itertools.groupby(range(len(blocks)), blocks.__getitem__)]
-    texts = [" ".join(lyrics[i].text for i in r) for r in runs]
+
+    def text(run: list[int]) -> str:
+        return " ".join(lyrics[i].text for i in run)
+
+    # Some editions print a verse and its chorus as one stanza: cut it where the refrain begins.
+    found = refrains(lyrics)
+    cut: list[list[int]] = []
+    for r in runs:
+        whole = any(q is not r and _same(text(q), text(r)) for q in runs)
+        at = next((a for a, b in found if r[0] + 1 < a < r[-1] <= b), None)
+        cut += [r] if whole or at is None else [list(range(r[0], at)), list(range(at, r[-1] + 1))]
+    runs = cut
+    texts = [text(r) for r in runs]
     groups: list[list[int]] = []
-    for k, text in enumerate(texts):
+    for k, words in enumerate(texts):
         for g in groups:
-            if text_similarity(texts[g[0]], text) > 0.7:
+            if _same(texts[g[0]], words):
                 g.append(k)
                 break
         else:
@@ -72,6 +84,10 @@ def stanzas(lyrics: list[LyricLine], blocks: list[int]) -> list[tuple[int, int, 
         if all({k - 1, k + 1} & set(main) for k in g):
             chorus.update(g)
     return [(r[0], r[-1], k in chorus) for k, r in enumerate(runs)]
+
+
+def _same(a: str, b: str) -> bool:
+    return SequenceMatcher(None, _plain(a), _plain(b), autojunk=False).ratio() > 0.6
 
 
 def _openings(start: float, starts: np.ndarray) -> list[int]:
@@ -112,7 +128,7 @@ def forced_cuts(
     """Bars at which a refrain starts or the text after it does, with a bonus for cutting there."""
     starts = np.array([float(grid.to_time(a)) for a, _ in bars])
     out: dict[int, float] = {}
-    if blocks and len(set(blocks)) > 2:
+    if blocks:
         for a, _, chorus in stanzas(lyrics, blocks):
             for bar in _openings(lyrics[a].start, starts):
                 out[bar] = 2.5 if chorus else 1.5

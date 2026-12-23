@@ -199,6 +199,10 @@ def from_audio(
         pitch_weights=weights,
     )
 
+    quiet = "guitar" in stems and audio.rms_db(stems["vocals"]) < audio.rms_db(stems["guitar"]) - 6
+    if not lines and quiet:  # the separator heard a voice in a solo guitar
+        raw.pop("vocals", None)
+        present.discard("vocals")
     weak = _repair(raw, stems, envelopes, found, grid)
     tracks = _tracks(raw, grid, weak)
     for t in tracks:

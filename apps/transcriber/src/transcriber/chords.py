@@ -31,7 +31,7 @@ _STRUCTURE = {  # quality: (triad, seventh, ninth); None means "do not care"
 _ENTRY = {"": 0, "m": 0, "7": 6, "m7": 6, "maj7": 6, "sus4": 6, "sus2": 7, "7sus4": 9}
 _ENTRY |= {"add9": 9, "dim": 9, "m7b5": 11, "dim7": 11, "aug": 14}
 _SLASH = 7.0
-BASS_WEIGHT = 14.0
+BASS_WEIGHT = 24.0
 _CHANGE = {"bar": 12.0, "half": 24.0, "beat": 45.0}
 
 

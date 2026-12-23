@@ -202,7 +202,7 @@ def cover(beats: np.ndarray, duration: float) -> tuple[np.ndarray, int]:
     return np.concatenate([np.maximum(pre, 0), beats, post]), before
 
 
-def track_bars(downbeat_prob: np.ndarray, meters=(3, 4), jump_cost: float = 6.0):
+def track_bars(downbeat_prob: np.ndarray, meters=(3, 4), jump_cost: float = 10.0):
     """Best bar positions for a sequence of beats, given each beat's downbeat probability.
 
     A Viterbi path over the position in the bar. It may restart a bar early (an odd bar in the
@@ -263,7 +263,8 @@ def build_grid(
     meter, downs = track_bars(prob, meters=(2, 3, 4))
     if meter == 2:  # two-beat bars are written as 4/4 (or become 6/8 below)
         meter2_downs = downs
-        meter, downs = track_bars(prob, meters=(4,))
+        # Which half of the bar comes first is a close call here, so it is made once per song.
+        meter, downs = track_bars(prob, meters=(4,), jump_cost=60)
     else:
         meter2_downs = None
     full, before = cover(smooth(raw), duration)
