@@ -23,7 +23,8 @@ export function ArtistView({ artist }: { artist: ArtistPage }) {
   const [expanded, setExpanded] = useState(false);
   const subtitle = [
     artist.wiki?.description,
-    t("songCount", { count: artist.songCount }),
+    // The number stays with its word when the line breaks.
+    t("songCount", { count: artist.songCount }).replaceAll(" ", "\u00a0"),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -32,19 +33,19 @@ export function ArtistView({ artist }: { artist: ArtistPage }) {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-7 px-4 pt-3 pb-6 md:gap-9 md:px-8 md:pt-6">
       <BackButton label={t("back")} fallback="/songs" />
 
-      <header className="flex flex-col items-center gap-4 text-center md:flex-row md:gap-7 md:text-left">
+      <header className="flex items-center gap-4 md:gap-7">
         <ArtistCover
           artist={artist.name}
           picture={artist.pictureUrl}
-          className="size-36 rounded-full text-4xl md:size-40"
+          className="size-24 rounded-full text-2xl md:size-40 md:text-4xl"
         />
-        <div className="flex min-w-0 max-w-full flex-col items-center gap-2 md:items-start">
-          <PageTitle className="max-w-full break-words">
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 md:gap-2">
+          <PageTitle className="max-w-full break-words text-3xl md:text-5xl">
             {artist.name}
           </PageTitle>
           <p className="text-muted-foreground">{subtitle}</p>
           {artist.genres.length > 0 && (
-            <ul className="flex flex-wrap justify-center gap-1.5 pt-1 md:justify-start">
+            <ul className="flex flex-wrap gap-1.5 pt-1">
               {artist.genres.map((genre) => (
                 <li key={genre}>
                   <Link
