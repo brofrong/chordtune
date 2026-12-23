@@ -22,13 +22,17 @@ MAX_BYTES = int(os.environ.get("TRANSCRIBER_MAX_MB", "200")) * 1024 * 1024
 MAX_SECONDS = int(os.environ.get("TRANSCRIBER_MAX_SECONDS", "900"))
 MAX_QUEUE = int(os.environ.get("TRANSCRIBER_MAX_QUEUE", "50"))
 
-# bsroformer (best) or htdemucs_6s (lighter)
-SEPARATOR = os.environ.get("TRANSCRIBER_SEPARATOR", "bsroformer")
 WHISPER = os.environ.get("TRANSCRIBER_WHISPER", "large-v3-turbo")
 
 
 # Published lyrics are looked up by artist and title. Set to 0 to send nothing out.
 LRCLIB = os.environ.get("TRANSCRIBER_LRCLIB", "1") != "0"
+
+
+def separator() -> str:
+    """bsroformer is the best and needs a GPU: on a CPU it takes many times the song's length."""
+    chosen = os.environ.get("TRANSCRIBER_SEPARATOR")
+    return chosen or ("htdemucs_6s" if device() == "cpu" else "bsroformer")
 
 
 def device() -> str:

@@ -19,7 +19,7 @@ _CHUNK = 588800  # 13.35 s, as trained
 
 def separate(mix: np.ndarray, progress: Callable[[float], None] = lambda _: None) -> dict:
     """(samples, 2) at 44.1 kHz to {stem: (samples, 2)}."""
-    if config.SEPARATOR == "htdemucs_6s":
+    if config.separator() == "htdemucs_6s":
         return _demucs(mix)
     return _roformer(mix, progress)
 
@@ -105,7 +105,11 @@ def _forward(model, x) -> np.ndarray:
 
 
 def _demucs(mix: np.ndarray) -> dict:
+    import os
+
     import torch
+
+    os.environ.setdefault("TORCH_HOME", str(config.MODELS / "torch"))
     from demucs_infer.apply import apply_model
     from demucs_infer.pretrained import get_model
 
