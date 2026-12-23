@@ -14,10 +14,13 @@ export function SongTitleField({
   value,
   onValueChange,
   artistId,
+  adds,
 }: {
   value: string;
   onValueChange: (value: string) => void;
   artistId: string | null;
+  /** Saving makes a new arrangement rather than changes one. */
+  adds: boolean;
 }) {
   const t = useTranslations("editor");
   const trpc = useTRPC();
@@ -48,7 +51,7 @@ export function SongTitleField({
         status={search.isError ? t("searchUnavailable") : null}
         renderItem={(song) => song.title}
       />
-      {exists && typed && (
+      {adds && exists && typed && (
         <p className="text-muted-foreground text-xs">{t("existingSong")}</p>
       )}
     </div>

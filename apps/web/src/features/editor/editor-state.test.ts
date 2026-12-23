@@ -5,6 +5,7 @@ import {
   EMPTY_SONG,
   hasErrors,
   readText,
+  saveInput,
   stateOf,
   type StoredSong,
   textOf,
@@ -98,4 +99,55 @@ describe("the song as text", () => {
 
 test("an untouched part is stored exactly as it came", () => {
   expect(draftOf(stateOf(SONG), null).parts).toEqual(SONG.parts);
+});
+
+describe("saveInput", () => {
+  test("sends parts and the recording along with the text", () => {
+    const input = saveInput(stateOf(SONG), false);
+    expect(input.content).toBe(SONG.content);
+    expect(input.parts).toHaveLength(2);
+    expect(input.recording).toEqual(SONG.recording);
+    expect(input.artist).toEqual({ name: "Кино" });
+    expect(input.capo).toBe(2);
+  });
+
+  test("leaves out shapes of chords that are gone and names a nameless part", () => {
+    const state = stateOf({
+      ...SONG,
+      voicings: { Em: [0, 2, 2, 0, 0, 0], F: [1, 3, 3, 2, 1, 1] },
+    });
+    const [first, ...others] = state.song.parts;
+    const parts = first ? [{ ...first, name: "  " }, ...others] : [];
+    const input = saveInput(
+      { ...state, song: { ...state.song, parts } },
+      false,
+    );
+    expect(Object.keys(input.voicings)).toEqual(["Em"]);
+    expect(input.parts[0]?.name).toBe("guitar-1");
+  });
+
+  test("a copy does not take someone's own recording, only the public one", () => {
+    const recording = {
+      transcriptionId: "00000000-0000-4000-8000-000000000001",
+      youtubeId: "abcdefghijk",
+      barStarts: [0.5, 2.3, 4.1, 5.9, 7.7],
+    };
+    const state = stateOf({ ...SONG, recording });
+    expect(saveInput(state, false).recording).toEqual(recording);
+    expect(saveInput(state, true).recording).toEqual({
+      ...recording,
+      transcriptionId: null,
+    });
+  });
+
+  test("a picked artist counts while its name stands, the tempo stays within limits", () => {
+    const state = stateOf(SONG);
+    const deezerPick = { deezerId: 7, name: "Кино" };
+    const picked = saveInput({ ...state, deezerPick }, false);
+    expect(picked.artist).toEqual({ deezerId: 7, name: "Кино" });
+    const fields = { ...state.fields, artist: "Кино 2", tempo: 9000 };
+    const renamed = saveInput({ ...state, deezerPick, fields }, false);
+    expect(renamed.artist).toEqual({ name: "Кино 2" });
+    expect(renamed.tempo).toBe(300);
+  });
 });

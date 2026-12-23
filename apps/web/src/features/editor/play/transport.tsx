@@ -25,6 +25,7 @@ export function Transport({
   trackName,
   original,
   onBeforePlay,
+  onStop,
 }: {
   player: SongPlayer;
   place: PlayPlace;
@@ -36,6 +37,8 @@ export function Transport({
   original: "stems" | "video" | null;
   /** Gives the player the edits it has not got yet. */
   onBeforePlay: () => void;
+  /** Paused by hand in this bar: what was heard wrong is there. */
+  onStop: (bar: number) => void;
 }) {
   const t = useTranslations("editor.play");
   const playing = usePlayerState(player, (state) => state.playing);
@@ -69,10 +72,19 @@ export function Transport({
     return () => player.setTrack(track, { solo: false });
   }, [player, track, solo]);
 
+  const began = useRef<PlayPlace | null>(null);
   const toggle = () => {
-    if (player.getState().playing || player.getState().loading) {
+    const now = player.getState();
+    if (now.playing || now.loading) {
+      const at = player.position();
       player.pause();
+      // A cursor put somewhere while the song played is where the hand works already.
+      const { current } = began;
+      if (now.playing && !looping && current?.from === from && to === null) {
+        onStop(Math.min(count - 1, Math.floor(at)));
+      }
     } else {
+      began.current = place;
       onBeforePlay();
       void player.play(from);
     }

@@ -1,7 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import type { SongPlayer } from "@/features/player/engine";
 
@@ -38,6 +45,7 @@ export function PartEditor({
   compact,
   player,
   preview,
+  jump,
   onPart,
   onBars,
   onPlace,
@@ -50,6 +58,8 @@ export function PartEditor({
   compact: boolean;
   player: SongPlayer;
   preview: NotePreview;
+  /** Puts the cursor into a bar. */
+  jump: Ref<(bar: number) => void>;
   onPart: (part: EditPart, merge?: string) => void;
   onBars: (action: BarAction, first: number, last: number) => number | null;
   onPlace: (from: number, to: number | null) => void;
@@ -67,6 +77,8 @@ export function PartEditor({
     onPlace,
     onRefuse,
   });
+
+  useImperativeHandle(jump, () => editing.openBar);
 
   const latest = useRef(editing);
   useEffect(() => {

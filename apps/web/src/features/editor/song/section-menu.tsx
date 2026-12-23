@@ -1,6 +1,11 @@
 "use client";
 
-import type { Rhythm, Section } from "@chordtune/chord-sheet";
+import {
+  MAX_TEMPO,
+  MIN_TEMPO,
+  type Rhythm,
+  type Section,
+} from "@chordtune/chord-sheet";
 import {
   ArrowDown,
   ArrowUp,
@@ -28,7 +33,6 @@ import {
   type Song,
   updateSection,
 } from "../model/structure";
-import { MAX_TEMPO, MIN_TEMPO } from "../song-meta";
 
 export type SongEdit = (
   change: (song: Song) => Song,

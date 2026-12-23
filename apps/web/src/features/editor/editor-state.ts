@@ -1,5 +1,8 @@
 import {
+  chordList,
   type Diagnostic,
+  MAX_TEMPO,
+  MIN_TEMPO,
   parse,
   parseSong,
   serialize,
@@ -153,3 +156,41 @@ export function readText(
 
 export const hasErrors = (diagnostics: readonly Diagnostic[]) =>
   diagnostics.some(({ severity }) => severity === "error");
+
+/** What the site stores. `copy` makes it a song of whoever saves it. */
+export function saveInput(
+  { fields, deezerPick, song }: EditorState,
+  copy: boolean,
+) {
+  const { artist, title, voicings, tempo, key, ...rest } = fields;
+  const name = artist.trim();
+  const chords = chordList(song.doc);
+  const { recording } = song;
+  return {
+    ...rest,
+    // A Deezer pick counts only while the field still holds the picked name.
+    artist:
+      deezerPick?.name === name
+        ? { deezerId: deezerPick.deezerId, name }
+        : { name },
+    song: { title: title.trim() },
+    content: serialize(song.doc),
+    capo: fields.capo || null,
+    // Shapes of chords that are gone would count against the limit.
+    voicings: Object.fromEntries(
+      Object.entries(voicings).filter(([chord]) => chords.includes(chord)),
+    ),
+    tempo:
+      tempo === null
+        ? null
+        : Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, Math.round(tempo))),
+    key: key.trim() || null,
+    parts: song.parts.map((part) => {
+      const stored = songPart(part);
+      return { ...stored, name: stored.name.trim() || part.id };
+    }),
+    // The instruments of a recording can be heard only by who gave it.
+    recording:
+      recording && copy ? { ...recording, transcriptionId: null } : recording,
+  };
+}

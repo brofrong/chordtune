@@ -46,6 +46,8 @@ export type WordsCommand =
   | "break"
   | "join"
   | "section"
+  | "barEarlier"
+  | "barLater"
   | "repeatMore"
   | "repeatLess";
 
@@ -218,6 +220,13 @@ export function WordsDock({
                 >
                   <Plus />
                 </ToolButton>
+              </span>
+            </div>
+            <div className="flex items-center justify-between pl-3">
+              {t("barStart")}
+              <span className="flex items-center">
+                {button("barEarlier", <ChevronLeft />, "[")}
+                {button("barLater", <ChevronRight />, "]")}
               </span>
             </div>
             {item("select", <TextSelect />)}

@@ -1,7 +1,12 @@
 "use client";
 
 import type { CapoHint } from "@chordtune/audio";
-import { SONG_TUNING_IDS, songTuning } from "@chordtune/chord-sheet";
+import {
+  MAX_TEMPO,
+  MIN_TEMPO,
+  SONG_TUNING_IDS,
+  songTuning,
+} from "@chordtune/chord-sheet";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -27,8 +32,6 @@ import { ArtistField, type DeezerPick } from "./artist-field";
 import type { SongFields } from "./editor-state";
 import { SongTitleField } from "./song-title-field";
 
-export const MIN_TEMPO = 30;
-export const MAX_TEMPO = 300;
 export const MAX_NOTES = 5_000;
 const CAPO_FRETS = Array.from({ length: 13 }, (_, fret) => fret);
 
@@ -43,6 +46,7 @@ export function SongMetaSheet({
   onRecalculate,
   onKeepWritten,
   artistId,
+  adds,
   onArtistMatch,
   onDeezerPick,
   children,
@@ -57,6 +61,8 @@ export function SongMetaSheet({
   onRecalculate: () => void;
   onKeepWritten: () => void;
   artistId: string | null;
+  /** Saving makes a new arrangement rather than changes one. */
+  adds: boolean;
   onArtistMatch: (id: string | null) => void;
   onDeezerPick: (pick: DeezerPick | null) => void;
   /** The rhythms of the song. */
@@ -89,6 +95,8 @@ export function SongMetaSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
+        // A named song is opened for something else: a keyboard would only cover it.
+        initialFocus={!fields.artist.trim()}
         className="mx-auto max-h-[90dvh] max-w-2xl overflow-y-auto"
       >
         <div className="flex flex-col gap-5 p-4 pt-0 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:px-6">
@@ -106,6 +114,7 @@ export function SongMetaSheet({
               value={fields.title}
               onValueChange={(title) => onChange({ title })}
               artistId={artistId}
+              adds={adds}
             />
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -208,7 +217,10 @@ export function SongMetaSheet({
               </div>
             </div>
           )}
-          {children}
+          <div className="flex flex-col gap-1.5">
+            <Label>{t("song.rhythm")}</Label>
+            {children}
+          </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="song-notes">{t("notes")}</Label>
             <Textarea

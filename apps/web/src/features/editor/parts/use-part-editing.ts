@@ -78,6 +78,20 @@ const GRIP = 9;
 
 export type PartEditing = ReturnType<typeof usePartEditing>;
 
+/** The cursor at the beginning of a bar, on its first note. */
+function startOf(part: EditPart, bar: number): Cursor {
+  const notation = partNotation(part);
+  const first = slotAt(part, { bar, tick: 0 }).notes.at(-1);
+  return {
+    bar,
+    tick: 0,
+    voice:
+      notation === "frets"
+        ? (first?.string ?? Math.min(3, part.strings.length))
+        : (first?.pitch ?? (notation === "drums" ? 36 : middlePitch(part))),
+  };
+}
+
 export function usePartEditing({
   part,
   count,
@@ -102,17 +116,7 @@ export function usePartEditing({
   onRefuse: () => void;
 }) {
   const notation = partNotation(part);
-  const [cursor, setCursorState] = useState<Cursor>(() => {
-    const first = slotAt(part, { bar: start, tick: 0 }).notes.at(-1);
-    return {
-      bar: start,
-      tick: 0,
-      voice:
-        notation === "frets"
-          ? (first?.string ?? Math.min(3, part.strings.length))
-          : (first?.pitch ?? (notation === "drums" ? 36 : middlePitch(part))),
-    };
-  });
+  const [cursor, setCursorState] = useState(() => startOf(part, start));
   const [anchor, setAnchor] = useState<Place | null>(null);
   const [extending, setExtending] = useState(false);
   const [tool, setTool] = useState<Tool>({
@@ -675,6 +679,12 @@ export function usePartEditing({
   return {
     notation,
     cursor,
+    /** Goes to a bar, unless the cursor is in it. */
+    openBar: (bar: number) => {
+      if (bar !== cursor.bar) {
+        setCursor(startOf(part, bar));
+      }
+    },
     selection,
     extending,
     tool,

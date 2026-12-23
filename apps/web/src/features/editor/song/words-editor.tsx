@@ -11,7 +11,9 @@ import { useTranslations } from "next-intl";
 import {
   memo,
   type PointerEvent,
+  type Ref,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -83,6 +85,7 @@ export function WordsEditor({
   start,
   compact,
   player,
+  jump,
   onSong,
   onPlace,
   onRefuse,
@@ -96,6 +99,8 @@ export function WordsEditor({
   start: number;
   compact: boolean;
   player: SongPlayer;
+  /** Puts the cursor into a bar of the song. */
+  jump: Ref<(bar: number) => void>;
   onSong: (song: Song, merge?: string) => void;
   onPlace: (from: number, to: number | null) => void;
   onRefuse: () => void;
@@ -146,6 +151,12 @@ export function WordsEditor({
     setExtending(false);
     place(next.cell, null, songMap(of.doc));
   };
+  useImperativeHandle(jump, () => (bar: number) => {
+    const to = map.cellAt[bar];
+    if (to !== undefined && to !== cell) {
+      pick(spotAt(song, { cell: to, pos: 0 }));
+    }
+  });
   const extend = (to: number) => {
     setEnd(to);
     place(Math.min(cell, to), Math.max(cell, to));
@@ -272,6 +283,13 @@ export function WordsEditor({
       case "section":
         apply(splitSection(song, cell, t("newSection")), spot);
         return;
+      case "barEarlier":
+      case "barLater":
+        apply(
+          moveBarLine(song, cell, name === "barLater" ? 1 : -1),
+          spotAt(song, { cell, pos: 0 }),
+        );
+        return;
       case "repeatMore":
       case "repeatLess": {
         const times = repeatOf(song, cell) + (name === "repeatMore" ? 1 : -1);
@@ -378,10 +396,7 @@ export function WordsEditor({
         return;
       case "[":
       case "]": {
-        const by = key === "[" ? -1 : 1;
-        run(() =>
-          apply(moveBarLine(song, cell, by), spotAt(song, { cell, pos: 0 })),
-        );
+        run(() => command(key === "[" ? "barEarlier" : "barLater"));
         return;
       }
     }
