@@ -52,6 +52,14 @@ const fault = (
 
 type Row = typeof transcription.$inferSelect;
 
+/** Without what Postgres refuses to store: NUL and halves of surrogate pairs. */
+const storable = (text: string) =>
+  text.replaceAll("\0", "").replace(/\p{Surrogate}/gu, "");
+const storableJson = (value: unknown): unknown =>
+  JSON.parse(JSON.stringify(value), (_key, field: unknown) =>
+    typeof field === "string" ? storable(field) : field,
+  );
+
 export type Transcriptions = ReturnType<typeof createTranscriptions>;
 
 /**
@@ -136,7 +144,10 @@ export function createTranscriptions({
       .where(and(eq(transcription.id, id), isNull(transcription.removedAt)));
 
   const fail = (id: string, error: string) =>
-    report(id, { status: "failed", error: error.slice(0, MAX_ERROR) });
+    report(id, {
+      status: "failed",
+      error: storable(error).slice(0, MAX_ERROR),
+    });
 
   /** Time the row had to show life while this process was there to see it. */
   const isStale = (row: Row) =>
@@ -178,13 +189,14 @@ export function createTranscriptions({
         await fail(row.id, "lost");
         return;
       }
-      const { title } = job.draft as { title?: unknown };
+      const draft = storableJson(job.draft);
+      const { title } = draft as { title?: unknown };
       await report(row.id, {
         status: "done",
         stage: null,
         progress: 1,
         error: null,
-        draft: job.draft,
+        draft,
         ...(typeof title === "string" &&
           title.trim() && { title: title.trim().slice(0, MAX_TITLE) }),
       });
@@ -328,7 +340,7 @@ export function createTranscriptions({
       }
       const id = await reserve(userId, {
         title:
-          upload.name
+          storable(upload.name)
             .replace(/\.\w{1,5}$/, "")
             .replace(/\s+/g, " ")
             .slice(0, MAX_TITLE) || "—",

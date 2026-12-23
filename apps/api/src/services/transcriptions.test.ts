@@ -113,6 +113,16 @@ describe("a link", () => {
     expect((await row(nameless))?.title).toBe("youtu.be/video000008");
   });
 
+  test("text Postgres has no place for does not leave the draft behind", async () => {
+    const id = await create();
+    Object.assign(await jobOf(id), {
+      status: "done",
+      draft: { ...DRAFT, title: "Кук\0ушка", lyrics: [{ text: "ку\ud800" }] },
+    });
+    await service.sync();
+    expect(await row(id)).toMatchObject({ status: "done", title: "Кукушка" });
+  });
+
   test("must be YouTube", async () => {
     await expect(
       service.createFromUrl(owner, "http://127.0.0.1/secret"),
@@ -334,6 +344,12 @@ describe("files over HTTP", () => {
     expect((await row(id))?.title).toBe('a "b" Кукушка');
   });
 
+  test("a file name may hold anything", async () => {
+    const response = await post(owner, "abc", "Кук\0ушка.mp3");
+    expect(response.status).toBe(200);
+    expect((await service.list(owner))[0]?.title).toBe("Кукушка");
+  });
+
   test("a failed upload leaves nothing behind", async () => {
     fake.state.down = true;
     const response = await post(owner, "abc");
@@ -404,6 +420,8 @@ describe("files over HTTP", () => {
     expect(whole.status).toBe(200);
     expect(whole.headers.get("content-type")).toBe("audio/mp4");
     expect(await whole.text()).toBe("0123456789");
+    // The browser keeps the answer: another account on the same device must not get it.
+    expect(whole.headers.get("vary")).toBe("Cookie, Authorization");
 
     const part = await as(owner).request(`/${id}/stems/bass.m4a`, {
       headers: { Range: "bytes=2-5" },

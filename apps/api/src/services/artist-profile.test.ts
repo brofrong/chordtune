@@ -255,10 +255,10 @@ describe("artistPage", () => {
   test("orders songs by the views of all their published arrangements, then by likes", async () => {
     const author = await createUser(db, "author");
     await addSong(author, "Звезда", { views: 5, likes: 0 });
-    const latest = await addSong(author, "Кукушка", { views: 3, likes: 1 });
-    await addSong(author, "Кукушка", { views: 4, likes: 0 });
+    const liked = await addSong(author, "Кукушка", { views: 3, likes: 1 });
+    const latest = await addSong(author, "Кукушка", { views: 4, likes: 0 });
     await addSong(author, "Пачка сигарет", { views: 5, likes: 2 });
-    // The newest arrangement of «Кукушка» is the one its page shows.
+    // The best liked arrangement of «Кукушка» is the one its page shows, not the newest.
     await db
       .update(arrangement)
       .set({ createdAt: new Date(Date.now() + 60_000) })
@@ -274,7 +274,7 @@ describe("artistPage", () => {
       ["Звезда", 5, 0],
     ]);
     expect(page.top[0]).toMatchObject({
-      id: latest,
+      id: liked,
       artist: "Кино",
       artistSlug: "kino",
       songSlug: "kukushka",

@@ -81,6 +81,8 @@ export function transcriptionFiles({
     const stem = await transcriptions.stem(user, id, name, asked);
     const headers = new Headers({
       "Cache-Control": "private, max-age=86400",
+      // Not for the next account that signs in on this device.
+      Vary: "Cookie, Authorization",
       "X-Content-Type-Options": "nosniff",
     });
     for (const header of STEM_HEADERS) {

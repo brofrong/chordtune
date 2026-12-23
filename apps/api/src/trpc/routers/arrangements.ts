@@ -57,7 +57,10 @@ export const arrangementsRouter = router({
       findView(ctx.db, input.id, ctx.session?.user.id),
     ),
 
-  /** The best liked published arrangement of a song, else the latest, for `/songs/[artist]/[song]`. */
+  /**
+   * The best liked published arrangement of a song, else the latest, for `/songs/[artist]/[song]`.
+   * Lists show the same one, see `listed`.
+   */
   bySlug: publicProcedure
     .input(z.object({ artistSlug: z.string(), songSlug: z.string() }))
     .query(async ({ ctx, input }) => {
@@ -76,6 +79,7 @@ export const arrangementsRouter = router({
               likeCount: "desc",
               saveCount: "desc",
               createdAt: "desc",
+              id: "desc",
             },
             with: WITH_DETAILS,
           })

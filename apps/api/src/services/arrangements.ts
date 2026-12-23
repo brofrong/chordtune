@@ -87,12 +87,17 @@ async function inOrder(db: Database, ids: string[]) {
   return ids.flatMap((id) => rows.get(id) ?? []);
 }
 
+/** Drafts are for their authors only, even when someone liked or saved them before. */
+const visibleTo = (userId: string) =>
+  or(eq(arrangement.status, "published"), eq(arrangement.authorId, userId));
+
 /** Full song pages of the user's saved arrangements, newest first, for offline storage. */
 export async function savedArrangements(db: Database, userId: string) {
   const saves = await db
     .select({ id: arrangementSave.arrangementId })
     .from(arrangementSave)
-    .where(eq(arrangementSave.userId, userId))
+    .innerJoin(arrangement, eq(arrangement.id, arrangementSave.arrangementId))
+    .where(and(eq(arrangementSave.userId, userId), visibleTo(userId)))
     .orderBy(desc(arrangementSave.createdAt));
   const rows = await inOrder(
     db,
@@ -110,15 +115,7 @@ export function savedIndex(db: Database, userId: string) {
     .select({ id: arrangement.id, updatedAt: arrangement.updatedAt })
     .from(arrangementSave)
     .innerJoin(arrangement, eq(arrangement.id, arrangementSave.arrangementId))
-    .where(
-      and(
-        eq(arrangementSave.userId, userId),
-        or(
-          eq(arrangement.status, "published"),
-          eq(arrangement.authorId, userId),
-        ),
-      ),
-    )
+    .where(and(eq(arrangementSave.userId, userId), visibleTo(userId)))
     .orderBy(desc(arrangementSave.createdAt));
 }
 
@@ -128,7 +125,7 @@ export function likedArrangements(db: Database, userId: string) {
       arrangementLike,
       eq(arrangementLike.arrangementId, arrangement.id),
     )
-    .where(eq(arrangementLike.userId, userId))
+    .where(and(eq(arrangementLike.userId, userId), visibleTo(userId)))
     .orderBy(desc(arrangementLike.createdAt));
 }
 

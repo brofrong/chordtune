@@ -194,8 +194,8 @@ export async function artistPage(db: Database, slug: string, locale: WikiLang) {
     .select({
       views,
       likes,
-      // The song's page shows its newest published arrangement, so the card opens that one.
-      latestId: sql<string>`(array_agg(${arrangement.id} order by ${arrangement.createdAt} desc))[1]`,
+      // The one the song's page opens; the order is that of `arrangements.bySlug`.
+      shownId: sql<string>`(array_agg(${arrangement.id} order by ${arrangement.likeCount} desc, ${arrangement.saveCount} desc, ${arrangement.createdAt} desc, ${arrangement.id} desc))[1]`,
     })
     .from(song)
     .innerJoin(
@@ -206,17 +206,17 @@ export async function artistPage(db: Database, slug: string, locale: WikiLang) {
     .groupBy(song.id)
     .orderBy(desc(views), desc(likes), asc(song.title));
 
-  const latest = new Map(
+  const shown = new Map(
     (
       await itemsById(
         db,
-        songs.slice(0, TOP_SONGS).map((item) => item.latestId),
+        songs.slice(0, TOP_SONGS).map((item) => item.shownId),
       )
     ).map((item) => [item.id, item]),
   );
   // Counted over every arrangement of the song, unlike the item's own numbers.
-  const top = songs.flatMap(({ latestId, ...item }): ArrangementListItem[] => {
-    const found = latest.get(latestId);
+  const top = songs.flatMap(({ shownId, ...item }): ArrangementListItem[] => {
+    const found = shown.get(shownId);
     return found ? [{ ...found, views: item.views, likes: item.likes }] : [];
   });
   return {

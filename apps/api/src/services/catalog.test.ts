@@ -18,7 +18,7 @@ import {
   songsWithChords,
 } from "./catalog";
 import { saveArrangement } from "./save-arrangement";
-import { addPlays, recordView, setSave } from "./social";
+import { addPlays, recordView, setLike, setSave } from "./social";
 
 const NOW = new Date("2026-12-23T12:00:00Z");
 const DRUMS: SongPart = {
@@ -196,10 +196,14 @@ describe("chartPage", () => {
           .insert(arrangement)
           .values({ ...old!, id: "copy", viewCount: 1, createdAt: NOW })
           .returning();
-        const { items } = await chartPage(scoped, { chart: "new" });
-        expect(items.filter((item) => item.title === "Хит")).toEqual([
-          expect.objectContaining({ id: copy?.id }),
-        ]);
+        const shown = async () => {
+          const { items } = await chartPage(scoped, { chart: "new" });
+          return items.flatMap((item) => (item.title === "Хит" ? item.id : []));
+        };
+        expect(await shown()).toEqual([copy!.id]);
+        // The page opens the best liked one, however old.
+        await setLike(scoped, "bob", ids.hit as string, true);
+        expect(await shown()).toEqual([ids.hit as string]);
         tx.rollback();
       })
       .catch((error: Error) => {

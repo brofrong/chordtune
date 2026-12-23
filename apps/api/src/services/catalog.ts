@@ -198,22 +198,23 @@ function filterConditions(filters: CatalogFilters): (SQL | undefined)[] {
   ];
 }
 
-const newer = alias(arrangement, "newer");
+const better = alias(arrangement, "better");
 
 /**
- * Published, and the one the song's page opens: a song with several arrangements is listed once.
+ * Published, and the one the song's page opens (`arrangements.bySlug` has the same order): a song
+ * with several arrangements is listed once.
  */
 export function listed(db: Database) {
   return and(
     eq(arrangement.status, "published"),
     sql`not exists ${db
       .select({ one: sql`1` })
-      .from(newer)
+      .from(better)
       .where(
         and(
-          eq(newer.songId, arrangement.songId),
-          eq(newer.status, "published"),
-          sql`(${newer.createdAt}, ${newer.id}) > (${arrangement.createdAt}, ${arrangement.id})`,
+          eq(better.songId, arrangement.songId),
+          eq(better.status, "published"),
+          sql`(${better.likeCount}, ${better.saveCount}, ${better.createdAt}, ${better.id}) > (${arrangement.likeCount}, ${arrangement.saveCount}, ${arrangement.createdAt}, ${arrangement.id})`,
         ),
       )}`,
   );

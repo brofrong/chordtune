@@ -13,7 +13,12 @@ import { type arrangement, type artist, song } from "../db/schema";
 import { otherScript, soundKey } from "../lib/translit";
 
 type ArtistRow = typeof artist.$inferSelect;
-type ArrangementRow = typeof arrangement.$inferSelect & {
+/** Parts and recordings are not searched, and all of them at once may not fit in memory. */
+const COLUMNS = { parts: false, recording: false } as const;
+type ArrangementRow = Omit<
+  typeof arrangement.$inferSelect,
+  keyof typeof COLUMNS
+> & {
   song: typeof song.$inferSelect & { artist: ArtistRow };
 };
 
@@ -65,6 +70,7 @@ export async function syncArrangement(
   try {
     const row = await db.query.arrangement.findFirst({
       where: { id: arrangementId },
+      columns: COLUMNS,
       with: WITH_SONG_AND_ARTIST,
     });
     if (!row) {
@@ -92,6 +98,7 @@ export async function reindexAll(db: Database, search: SearchIndex) {
   });
   const arrangements = await db.query.arrangement.findMany({
     where: { status: "published" },
+    columns: COLUMNS,
     with: WITH_SONG_AND_ARTIST,
   });
   await search.replaceAll(
@@ -125,6 +132,7 @@ export async function syncArtist(
     }
     const rows = await db.query.arrangement.findMany({
       where: { status: "published", songId: { in: songIds } },
+      columns: COLUMNS,
       with: WITH_SONG_AND_ARTIST,
     });
     for (const arrangementRow of rows) {

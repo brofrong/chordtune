@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
+import { eq } from "drizzle-orm";
+
 import type { Database } from "../db";
+import { arrangement } from "../db/schema";
 import { noopSearch } from "../search";
 import { createTestDb, createUser } from "../test/db";
 import {
@@ -104,5 +107,23 @@ describe("library", () => {
     expect(await likedArrangements(db, bob)).toEqual([item]);
     expect(await myArrangements(db, alice)).toEqual([item]);
     expect(await myArrangements(db, bob)).toEqual([]);
+  });
+
+  test("a song its author has hidden leaves other people's lists, and only it", async () => {
+    const hidden = await create(alice, "Гореть");
+    const open = await create(alice, "Сид и Ненси");
+    for (const id of [hidden, open]) {
+      await setLike(db, bob, id, true);
+      await setSave(db, bob, id, true);
+      await setLike(db, alice, id, true);
+    }
+    await db
+      .update(arrangement)
+      .set({ status: "draft" })
+      .where(eq(arrangement.id, hidden));
+    const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
+    expect(ids(await likedArrangements(db, bob))).toEqual([open]);
+    expect(ids(await savedArrangements(db, bob))).toEqual([open]);
+    expect(ids(await likedArrangements(db, alice))).toContain(hidden);
   });
 });
