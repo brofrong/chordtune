@@ -40,7 +40,7 @@ type Handler = (event: Record<string, unknown>) => void;
 
 /** A site with a page, a chunk that loads another one, and a switch for the network. */
 const site = {
-  mode: "up" as "up" | "offline" | "api-down",
+  mode: "up" as "up" | "offline" | "no-songs",
   asked: [] as string[],
   files: {} as Record<string, string>,
   fetch: async (input: string | Request): Promise<Response> => {
@@ -73,6 +73,8 @@ function start(build: string) {
       return Response.redirect(new URL(url, ORIGIN).href);
     }
   }
+  // The worker is a script for a scope of its own, not a module that could be imported.
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval
   new Function(
     "self",
     "caches",
@@ -91,14 +93,13 @@ function start(build: string) {
     install: () => wait("install"),
     activate: () => wait("activate"),
     /** What the worker answers, or null when it leaves the request to the browser. */
-    get: async (path: string, { mode = "navigate", rsc = false } = {}) => {
+    get: async (path: string, { mode = "navigate" } = {}) => {
       let answer: Promise<Response> | null = null;
       handlers.fetch?.({
         request: {
           url: ORIGIN + path,
           method: "GET",
           mode,
-          headers: new Headers(rsc ? { RSC: "1" } : {}),
         },
         respondWith: (promise: Promise<Response>) => (answer = promise),
       });
@@ -181,14 +182,9 @@ test("with a network pages are always fresh", async () => {
 
 test("a song that fails to load is looked for on the device", async () => {
   const worker = await installed();
-  site.mode = "api-down";
+  site.mode = "no-songs";
   const answer = await worker.get("/ru/songs/kino/zvezda");
   expect(answer?.status).toBe(302);
-  const soft = await worker.get("/ru/songs/kino/zvezda", {
-    mode: "cors",
-    rsc: true,
-  });
-  expect(soft?.type).toBe("error");
 });
 
 test("the API is left alone", async () => {

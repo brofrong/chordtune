@@ -71,11 +71,6 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(cacheFirst(request, SHELL));
   } else if (BAND.files.includes(pathname)) {
     event.respondWith(cacheFirst(request, BAND_CACHE));
-  } else if (request.headers.has("RSC") && songPage(pathname)) {
-    // Failing makes Next load the page anew, and then `page` below finds the copy on the device.
-    event.respondWith(
-      fetch(request).then((response) => (response.ok ? response : noNetwork())),
-    );
   } else if (EXTRAS.includes(pathname)) {
     event.respondWith(
       fetch(request).catch(async () => (await match(request)) ?? noNetwork()),
@@ -124,7 +119,7 @@ async function page(request, url) {
       ? withTimeout(fetch(request), PAGE_TIMEOUT_MS)
       : fetch(request));
     // The proxy is up but the site behind it is not. For a song any failure will do: it may be on
-    // the device even if the API is down or its author has deleted it.
+    // the device even if its author has deleted it.
     const failed = song ? response.status >= 400 : response.status >= 502;
     return fallback && failed ? fallback : response;
   } catch {

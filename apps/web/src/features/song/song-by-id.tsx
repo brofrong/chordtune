@@ -15,23 +15,31 @@ import { useTRPC } from "@/lib/trpc";
 import { SongView } from "./song-view";
 
 /**
- * The song page that needs no server to render: `/song?id=…` in the app, `/song?artist=…&song=…`
- * where the service worker sends a song's address without a network. Shows the copy on the device
- * at once and the fresh one after it; when the server can't be asked the copy is enough.
+ * `/song?id=…` in the app, `/song?artist=…&song=…` where the service worker sends a song's address
+ * without a network.
  */
 export function SongById() {
-  const t = useTranslations("song");
-  const trpc = useTRPC();
-  const online = useOnline();
   const params = useSearchParams();
   const id = params.get("id");
   const artist = params.get("artist");
   const song = params.get("song");
-  const address: SongAddress | null = id
-    ? { id }
-    : artist && song
-      ? { artist, song }
-      : null;
+  return (
+    <SongByAddress
+      address={id ? { id } : artist && song ? { artist, song } : null}
+    />
+  );
+}
+
+/**
+ * The song page that needs no server to render. Shows the copy on the device at once and the
+ * fresh one after it; when the server can't be asked the copy is enough.
+ */
+export function SongByAddress({ address }: { address: SongAddress | null }) {
+  const t = useTranslations("song");
+  const trpc = useTRPC();
+  const online = useOnline();
+  const id = address && "id" in address ? address.id : null;
+  const slugs = address && "artist" in address ? address : null;
 
   const local = useQuery({
     queryKey: ["offline-song", address],
@@ -46,10 +54,10 @@ export function SongById() {
   });
   const bySlug = useQuery({
     ...trpc.arrangements.bySlug.queryOptions({
-      artistSlug: artist ?? "",
-      songSlug: song ?? "",
+      artistSlug: slugs?.artist ?? "",
+      songSlug: slugs?.song ?? "",
     }),
-    enabled: id === null && address !== null && online,
+    enabled: slugs !== null && online,
     retry: false,
   });
   const remote = id ? byId : bySlug;
