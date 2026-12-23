@@ -1,5 +1,6 @@
 import { trpcServer } from "@hono/trpc-server";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 
@@ -11,6 +12,9 @@ import { transcriptions } from "./services/transcriptions-client";
 import { transcriptionFiles } from "./transcription-files";
 import { createContext } from "./trpc/init";
 import { appRouter } from "./trpc/router";
+
+/** The biggest song fits several times. Only recordings, which are never held in memory, are bigger. */
+const MAX_BODY = 10 * 1024 * 1024;
 
 export const app = new Hono();
 
@@ -36,6 +40,10 @@ app.use(
     ],
   }),
 );
+
+const limited = bodyLimit({ maxSize: MAX_BODY });
+app.use("/trpc/*", limited);
+app.use("/api/auth/*", limited);
 
 app.get("/health", (c) => c.json({ ok: true }));
 
