@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { PartInstrument, PartNotation } from "./part";
-import { parsePart, serializePart } from "./part-source";
+import { parsePart, partBeats, serializePart } from "./part-source";
 import { drumName, parsePitch, pitchName } from "./pitch";
 import type { TabBar, TabBeat, TabBlock, TabNote } from "./tab";
 
@@ -260,6 +260,24 @@ describe("serializePart", () => {
       }
     });
   }
+});
+
+describe("partBeats", () => {
+  test("an odd bar still takes one bar of the song", () => {
+    const { block } = read(
+      "drums",
+      "bd.2 sn.2 |\n\\ts 2 4 bd.4 sn.4 |\n\\ts 4 4 bd.1 |",
+    );
+    expect(
+      partBeats(block).map(({ start, length }) => [start, length]),
+    ).toEqual([
+      [0, 0.5],
+      [0.5, 0.5],
+      [1, 0.5],
+      [1.5, 0.5],
+      [2, 1],
+    ]);
+  });
 });
 
 describe("note and drum names", () => {

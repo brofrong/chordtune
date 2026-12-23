@@ -187,3 +187,24 @@ export function serializePart(block: TabBlock, notation: PartNotation): string {
     (lines.length > 1 ? `\n${lines.slice(1).join("\n")}` : "")
   );
 }
+
+export type PartBeat = {
+  beat: TabBeat;
+  /** Start and length in bars of the song: a bar of the part fills one, whatever its time. */
+  start: number;
+  length: number;
+};
+
+/** Every beat of a part, repeats unrolled, on the scale of the song's timeline. */
+export function partBeats(block: TabBlock): PartBeat[] {
+  return block.playOrder.flatMap((index, place) => {
+    const bar = block.bars[index];
+    const quarters = barQuarters(bar?.time ?? block.time);
+    let at = 0;
+    return (bar?.beats ?? []).map((beat) => {
+      const start = place + at / quarters;
+      at += beat.quarters;
+      return { beat, start, length: beat.quarters / quarters };
+    });
+  });
+}
