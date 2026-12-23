@@ -227,7 +227,10 @@ def fit(
         anchor = text.times[i] + shift if shift is not None else None
         if mine and len(mine) >= 0.3 * len(of[i]):
             starts[i] = at[mine[0]] - 0.3 * (mine[0] - opening[i])
-        if anchor is not None and not abs(starts[i] - anchor) < 2.5:
+        # Stamps are set by hand and now and then wrong by seconds: they do not overrule a line
+        # that was heard well.
+        sure = len(mine) >= max(3, 0.6 * len(of[i]))
+        if anchor is not None and not sure and not abs(starts[i] - anchor) < 2.5:
             starts[i] = anchor
         if i and not np.isnan(starts[i]) and starts[i] <= np.nanmax([-1.0, *starts[:i]]):
             starts[i] = np.nan
@@ -335,9 +338,9 @@ def _line(text, mine, words, times, start, end, voiced, hop) -> LyricLine:
     begins = np.maximum.accumulate(edges[:-1] + offset)
     # A word does not begin in silence.
     for k, t in enumerate(begins):
-        i, j = int(t / hop), int((t + 0.8) / hop)
-        ahead = np.flatnonzero(voiced[i:j])
         limit = begins[k + 1] - 0.05 if k + 1 < len(begins) else end
+        i, j = int(t / hop), max(int(limit / hop), int((t + 0.8) / hop))
+        ahead = np.flatnonzero(voiced[i:j])
         if len(ahead) and ahead[0] and (i + ahead[0]) * hop < limit:
             begins[k] = (i + ahead[0]) * hop
     out = []

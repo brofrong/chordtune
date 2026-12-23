@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import shutil
 import tempfile
 import time
 from collections.abc import Callable
@@ -67,13 +68,17 @@ def transcribe(
     language: str | None = None,
     progress: Progress = lambda stage, share: None,
     youtube: str | None = None,
+    stems: Path | None = None,
 ) -> ScoreDraft:
-    """Writes draft.json, preview.mid and, for audio, source.m4a and stems/*.m4a into `out`."""
+    """Writes draft.json, preview.mid and, for audio, source.m4a and stems/*.m4a into `out`.
+
+    `stems`: a folder of stems from an earlier run, used instead of separating again.
+    """
     out.mkdir(parents=True, exist_ok=True)
     if is_midi(source):
         draft = from_midi(source, title, artist)
     else:
-        draft = from_audio(source, out, title, artist, language, progress)
+        draft = from_audio(source, out, title, artist, language, progress, stems)
     draft.youtubeId = youtube
     (out / "draft.json").write_text(draft.model_dump_json(indent=1))
     midi.write(draft, out / "preview.mid")
@@ -132,6 +137,7 @@ def from_audio(
     artist: str | None,
     language: str | None,
     progress: Progress,
+    earlier: Path | None = None,
 ) -> ScoreDraft:
     from .engines import beats as beat_engine
     from .engines import chordnet, separation
@@ -155,8 +161,11 @@ def from_audio(
     beat, down = beat_engine.activations(mix22)
 
     meter.start("separate")
-    stems = separation.separate(mix, meter.part)
-    names = _write_stems(stems, out / "stems")
+    if earlier:
+        stems, names = _reuse_stems(earlier, out / "stems", len(mix))
+    else:
+        stems = separation.separate(mix, meter.part)
+        names = _write_stems(stems, out / "stems")
     envelopes = {k: audio.envelope_db(audio.mono(v, 16000), 16000, HOP) for k, v in stems.items()}
     present = {k for k, v in stems.items() if _present(envelopes[k], audio.rms_db(mix))}
 
@@ -256,6 +265,25 @@ def _write_stems(stems: dict[str, np.ndarray], folder: Path) -> dict[str, str]:
         audio.encode_m4a(data, folder / f"{name}.m4a")
         names[name] = f"{name}.m4a"
     return names
+
+
+def _reuse_stems(earlier: Path, folder: Path, size: int) -> tuple[dict, dict[str, str]]:
+    """Stems of an earlier run and their file names. A stem that was silent has no file."""
+    from .engines import separation
+
+    folder.mkdir(exist_ok=True)
+    stems, names = {}, {}
+    for name in separation.STEMS:
+        data = np.zeros((size, 2), dtype=np.float32)
+        file = earlier / f"{name}.m4a"
+        if file.exists():
+            with tempfile.TemporaryDirectory(prefix="transcriber-") as tmp:
+                found = audio.decode(file, Path(tmp) / "stem.wav", MAX_SECONDS)[:size]
+            data[: len(found)] = found
+            shutil.copyfile(file, folder / file.name)
+            names[name] = file.name
+        stems[name] = data
+    return stems, names
 
 
 def _silent_beats(level: np.ndarray, grid: Grid) -> np.ndarray:

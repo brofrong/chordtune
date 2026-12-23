@@ -84,6 +84,15 @@ def test_fit_puts_published_words_at_the_sung_times():
         assert times == sorted(times)
 
 
+def test_a_wrong_stamp_does_not_overrule_what_was_heard():
+    text = known.read(SYNCED.replace("00:20", "00:16"), PLAIN)
+    text.duration = 30
+    starts = [11.5, 15.5, 21.5, 25.5]
+    words, voiced = sung(text.lines, starts)
+    fitted = known.fit(text, words, voiced, HOP, 30, [(11.3, 17.5), (21.3, 27)], spread)
+    assert [x.start for x in fitted.lines] == pytest.approx(starts, abs=0.05)
+
+
 def test_fit_refuses_another_text():
     text = known.read(None, "Nothing here is alike\nNot a single word of it")
     words, voiced = sung(["Первая строка песни", "Вторая строка песни"], [11, 15])

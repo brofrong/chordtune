@@ -30,6 +30,7 @@ def main() -> None:
     p.add_argument("out", type=Path)
     p.add_argument("--language")
     p.add_argument("--again", action="store_true", help="redo the finished songs too")
+    p.add_argument("--reuse", action="store_true", help="with --again: keep the separated stems")
     p.add_argument("--one", type=int, help=argparse.SUPPRESS)
     args = p.parse_args()
     songs = json.loads(args.songs.read_text())
@@ -71,6 +72,8 @@ def _audio(song: dict, folder: Path) -> Path | None:
 def _run(i: int, args, log: Path) -> str:
     command = [sys.executable, "-W", "ignore", "-m", "transcriber.batch"]
     command += [args.songs, args.audio, args.out, "--one", str(i)]
+    if args.reuse:
+        command += ["--reuse"]
     if args.language:
         command += ["--language", args.language]
     with log.open("w") as f:
@@ -92,8 +95,15 @@ def _one(song: dict, args) -> None:
         sys.exit(f"No audio for {name} in {args.audio}")
     work = args.out / f".{name}"
     shutil.rmtree(work, ignore_errors=True)
+    stems = args.out / name / "stems"
     pipeline.transcribe(
-        source, work, song["title"], song["artist"], args.language, youtube=song.get("id")
+        source,
+        work,
+        song["title"],
+        song["artist"],
+        args.language,
+        youtube=song.get("id"),
+        stems=stems if args.reuse and stems.is_dir() else None,
     )
     # The folder appears complete or not at all.
     shutil.rmtree(args.out / name, ignore_errors=True)
