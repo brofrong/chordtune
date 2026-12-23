@@ -91,9 +91,9 @@ export function scheduleTab(
   return notes;
 }
 
-type Arrival = { from: ScheduledNote; length: number; slide: boolean };
+export type Arrival = { from: ScheduledNote; length: number; slide: boolean };
 
-function arrive(note: ScheduledNote, arrival: Arrival | undefined) {
+export function arrive(note: ScheduledNote, arrival: Arrival | undefined) {
   if (!arrival) {
     return;
   }
@@ -116,7 +116,7 @@ function arrive(note: ScheduledNote, arrival: Arrival | undefined) {
   }
 }
 
-function applyEffects(
+export function applyEffects(
   note: ScheduledNote,
   { effects }: TabNote,
   at: number,

@@ -1,5 +1,14 @@
 export { getAudioContext } from "./audio-context";
 export {
+  type BandLoop,
+  type BandPlayer,
+  type BandSource,
+  type BandState,
+  type BandTrack,
+  createBandPlayer,
+  type TrackSettings,
+} from "./band-player";
+export {
   type FollowSession,
   startFollowing,
   type StartFollowingOptions,
