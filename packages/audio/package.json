@@ -9,6 +9,10 @@
     "./voicing": {
       "types": "./voicing.d.ts",
       "default": "./src/voicing.ts"
+    },
+    "./rig": {
+      "types": "./rig.d.ts",
+      "default": "./src/fx/rig.ts"
     }
   },
   "scripts": {

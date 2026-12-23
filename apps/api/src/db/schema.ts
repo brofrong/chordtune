@@ -1,3 +1,4 @@
+import type { Rig } from "@chordtune/audio/rig";
 import type {
   PartInstrument,
   Rhythm,
@@ -253,6 +254,22 @@ export const transcription = pgTable(
   (table) => [index("transcription_user_idx").on(table.userId)],
 );
 
+/** Tones a user saved in the guitar processor. */
+export const rig = pgTable(
+  "rig",
+  {
+    /** Made by the device that saved it first, so the tone can be saved offline. */
+    id: text("id").primaryKey(),
+    userId: userRef(),
+    name: text("name").notNull(),
+    /** `Rig` of `@chordtune/audio`, already checked by `parseRig`. */
+    rig: jsonb("rig").$type<Rig>().notNull(),
+    /** When the device changed it: the newer copy wins. */
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [index("rig_user_idx").on(table.userId, table.updatedAt)],
+);
+
 /** Server settings kept in the database rather than the environment, e.g. the auth secret. */
 export const appConfig = pgTable("app_config", {
   key: text("key").primaryKey(),
@@ -273,6 +290,7 @@ const appRelations = defineRelations(
     arrangementSave,
     arrangementPlay,
     transcription,
+    rig,
   },
   (r) => ({
     artist: {
