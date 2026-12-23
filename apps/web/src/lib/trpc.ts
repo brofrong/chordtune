@@ -1,7 +1,7 @@
 import type { AppRouter } from "@chordtune/api";
 import { QueryClient } from "@tanstack/react-query";
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
-import type { inferRouterOutputs } from "@trpc/server";
+import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 import { createTRPCContext } from "@trpc/tanstack-react-query";
 import superjson from "superjson";
 
@@ -10,6 +10,7 @@ import { API_URL, authToken } from "./api";
 export const { TRPCProvider, useTRPC, useTRPCClient } =
   createTRPCContext<AppRouter>();
 
+export type RouterInputs = inferRouterInputs<AppRouter>;
 export type RouterOutputs = inferRouterOutputs<AppRouter>;
 export type ArrangementView = RouterOutputs["arrangements"]["byId"];
 export type ArrangementListItem = RouterOutputs["songs"]["list"][number];

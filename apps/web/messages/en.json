@@ -147,7 +147,7 @@
     "more": "More",
     "filters": "Filters",
     "filter": {
-      "easy": "Easy chords",
+      "easy": "Easy",
       "noBarre": "No barre",
       "known": "My chords",
       "tabs": "With tabs"
@@ -170,7 +170,8 @@
     "serverDown": "The catalogue is not answering. You can play what is on this device",
     "retry": "Try again",
     "deviceEmpty": "No songs on this device yet. Save some when you are online",
-    "deviceNothing": "This song is not on the device"
+    "deviceNothing": "This song is not on the device",
+    "allArtists": "All"
   },
   "auth": {
     "signIn": "Sign in",
@@ -267,8 +268,8 @@
     "more": "More",
     "less": "Less",
     "source": "Source: Wikipedia · CC BY-SA",
-    "relink": "Change link",
-    "relinkTitle": "Artist link",
+    "relink": "Edit",
+    "relinkTitle": "About the artist",
     "relinkDeezer": "Photo from Deezer",
     "relinkWikipedia": "Wikipedia article",
     "noPhoto": "No photo",
@@ -276,7 +277,15 @@
     "currentPhoto": "Current photo",
     "currentArticle": "Current article",
     "unavailable": "Search unavailable",
-    "save": "Save"
+    "save": "Save",
+    "search": "A song or a line",
+    "order": "Order",
+    "orders": {
+      "all": "Popular",
+      "new": "New",
+      "title": "A–Z"
+    },
+    "genres": "Genres"
   },
   "editor": {
     "newTitle": "New song",
@@ -681,5 +690,62 @@
     "export": "Download",
     "asText": "Text",
     "strumming": "Chords"
+  },
+  "artists": {
+    "title": "Artists",
+    "back": "Back",
+    "search": "Find an artist",
+    "genre": "Genre",
+    "order": "Order",
+    "sort": {
+      "popular": "Popular",
+      "name": "A–Z"
+    },
+    "letters": "Letters",
+    "songCount": "{count, plural, one {# song} other {# songs}}",
+    "empty": "No such artists yet",
+    "loading": "Loading…",
+    "failed": "The list didn't load",
+    "noNetwork": "No connection, the list can't load",
+    "more": "More"
+  },
+  "collections": {
+    "title": "Collections",
+    "back": "Back",
+    "songCount": "{count, plural, one {# song} other {# songs}}",
+    "name": {
+      "campfire": "Campfire",
+      "beginners": "For beginners",
+      "three-chords": "Three chords",
+      "russian-rock": "Russian rock",
+      "rock": "Rock",
+      "punk": "Punk",
+      "metal": "Metal",
+      "alternative": "Alternative",
+      "indie": "Indie",
+      "bard": "Bard songs",
+      "folk": "Folk",
+      "chanson": "Russian chanson",
+      "pop": "Pop",
+      "rap": "Rap",
+      "electronic": "Electronic",
+      "blues": "Blues",
+      "jazz": "Jazz",
+      "country": "Country",
+      "reggae": "Reggae",
+      "classical": "Classical"
+    },
+    "about": {
+      "campfire": "Up to six chords, nothing tricky",
+      "beginners": "Up to five chords, all open",
+      "three-chords": "All you need"
+    },
+    "order": "Order",
+    "orders": {
+      "all": "Popular",
+      "new": "New",
+      "title": "A–Z"
+    },
+    "noNetwork": "No connection, the collection can't load"
   }
 }

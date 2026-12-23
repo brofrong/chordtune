@@ -23,7 +23,7 @@ export type ArtistListItem = {
 export const ARTIST_SORTS = ["popular", "name"] as const;
 export type ArtistSort = (typeof ARTIST_SORTS)[number];
 
-export const ARTISTS_PAGE_SIZE = 100;
+export const ARTISTS_PAGE_SIZE = 200;
 
 const songCount = sql<number>`count(*)::int`;
 /** Every song counts once: `listed` leaves one arrangement of each. */

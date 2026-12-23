@@ -1,11 +1,18 @@
 "use client";
 
-import { AudioLines, Bookmark, Grid3x3, ListMusic } from "lucide-react";
+import {
+  AudioLines,
+  Bookmark,
+  Grid3x3,
+  GuitarElectric,
+  ListMusic,
+} from "lucide-react";
 import { motion } from "motion/react";
 import { useTranslations } from "next-intl";
 
 import { AppUpdateBanner } from "@/components/app-update-banner";
 import { AccountButton } from "@/features/auth/account-button";
+import { LiveBadge } from "@/features/processor/live-badge";
 import { Link, usePathname } from "@/i18n/navigation";
 import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -14,8 +21,12 @@ const TABS = [
   { href: "/", key: "tuner", icon: AudioLines },
   { href: "/songs", key: "songs", icon: ListMusic },
   { href: "/chords", key: "chords", icon: Grid3x3 },
+  { href: "/processor", key: "processor", icon: GuitarElectric },
   { href: "/library", key: "library", icon: Bookmark },
 ] as const;
+
+/** Pages of the songs tab with addresses of their own. */
+const SONG_PAGES = /^\/(song|artists?|collections)(\/|$)/;
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations("app");
@@ -25,7 +36,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ? pathname === "/"
       : pathname === href ||
         pathname.startsWith(`${href}/`) ||
-        (href === "/songs" && pathname === "/song");
+        (href === "/songs" && SONG_PAGES.test(pathname));
 
   return (
     <div className="group/shell flex min-h-dvh flex-col pt-[env(safe-area-inset-top)]">
@@ -60,7 +71,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               );
             })}
           </nav>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            <LiveBadge />
             <AccountButton />
           </div>
         </div>
@@ -71,7 +83,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
 
       <nav className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 group-has-data-player/shell:hidden md:hidden print:hidden">
-        <div className="grid h-17 grid-cols-4 rounded-3xl border border-border bg-popover/85 p-1.5 shadow-lg backdrop-blur-xl">
+        <div className="grid h-17 grid-cols-5 rounded-3xl border border-border bg-popover/85 p-1.5 shadow-lg backdrop-blur-xl">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const active = isActive(tab.href);
@@ -81,7 +93,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={tab.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative flex flex-col items-center justify-center gap-1 rounded-[18px] font-medium text-[11px] text-muted-foreground transition-colors",
+                  "relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-[18px] font-medium text-[11px] max-[350px]:text-[10px] text-muted-foreground transition-colors",
                   active && "text-foreground",
                 )}
               >

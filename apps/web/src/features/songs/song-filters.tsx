@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { useKnownChords } from "./known-chords";
 import { KnownChordsSheet } from "./known-chords-sheet";
 
-export const FILTERS = ["easy", "noBarre", "known", "tabs"] as const;
+export const FILTERS = ["known", "easy", "noBarre", "tabs"] as const;
 export type Filter = (typeof FILTERS)[number];
 
 /** The chosen filters as the API takes them. */

@@ -101,11 +101,14 @@ export function SongListSkeleton() {
 export function SongCard({
   item,
   rank,
+  ofArtist = false,
   badge,
 }: {
   item: ArrangementListItem;
   /** Its place in a chart. */
   rank?: number;
+  /** Listed among the songs of its artist, so the row does without the name and the picture. */
+  ofArtist?: boolean;
   badge?: React.ReactNode;
 }) {
   const t = useTranslations("songs");
@@ -118,14 +121,22 @@ export function SongCard({
   return (
     <Link
       href={songHref(item)}
-      className="flex h-17 items-center gap-3 rounded-2xl p-2 outline-none transition-[background-color,transform] hover:bg-surface focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.99] active:bg-surface"
+      className={cn(
+        "flex items-center gap-3 rounded-2xl p-2 outline-none transition-[background-color,transform] hover:bg-surface focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.99] active:bg-surface",
+        ofArtist ? "h-15" : "h-17",
+      )}
     >
       {rank !== undefined && (
         <span className="w-5 shrink-0 text-center text-muted-foreground text-sm tabular-nums">
           {rank}
         </span>
       )}
-      <ArtistCover artist={item.artist} picture={item.artistPictureSmallUrl} />
+      {!ofArtist && (
+        <ArtistCover
+          artist={item.artist}
+          picture={item.artistPictureSmallUrl}
+        />
+      )}
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{item.title}</span>
         <span className="flex items-center gap-1.5 text-muted-foreground text-sm">
@@ -137,8 +148,9 @@ export function SongCard({
             />
           )}
           <span className="truncate">
-            {item.artist}
-            {item.line && ` · «${item.line}»`}
+            {[!ofArtist && item.artist, item.line && `«${item.line}»`]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
           {badge}
         </span>

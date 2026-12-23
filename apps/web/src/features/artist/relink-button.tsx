@@ -14,6 +14,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { type Genre, GENRES } from "@/features/collections/ids";
 import { ArtistCover } from "@/features/songs/song-card";
 import { useRouter } from "@/i18n/navigation";
 import { formatCount } from "@/lib/format";
@@ -23,7 +24,7 @@ import { cn } from "@/lib/utils";
 
 import type { ArtistPage } from "./artist-view";
 
-/** «Change link» for admins: the artist page itself is rendered without the user's session. */
+/** «Edit» for admins: the artist page itself is rendered without the user's session. */
 export function RelinkButton({ artist }: { artist: ArtistPage }) {
   const t = useTranslations("artist");
   const trpc = useTRPC();
@@ -89,6 +90,7 @@ function RelinkForm({
   onDone: () => void;
 }) {
   const t = useTranslations("artist");
+  const names = useTranslations("collections.name");
   const trpc = useTRPC();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -98,6 +100,9 @@ function RelinkForm({
   const [wikidataId, setWikidataId] = useState<string | null>(
     artist.wikidataId,
   );
+  /** Null until the admin touches them: new links then bring their own. */
+  const [genres, setGenres] = useState<Genre[] | null>(null);
+  const chosen = genres ?? artist.genres;
   const [error, setError] = useState<string | null>(null);
   const deezerQuery = useDebouncedValue(deezerQ.trim(), 300);
   const wikiQuery = useDebouncedValue(wikiQ.trim(), 300);
@@ -240,13 +245,51 @@ function RelinkForm({
         ))}
       </section>
 
+      <fieldset>
+        <legend className="pb-2.5 font-medium text-base leading-none">
+          {t("genres")}
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {GENRES.map((genre) => {
+            const on = chosen.includes(genre);
+            return (
+              <button
+                key={genre}
+                type="button"
+                aria-pressed={on}
+                onClick={() =>
+                  setGenres(
+                    on
+                      ? chosen.filter((item) => item !== genre)
+                      : [...chosen, genre],
+                  )
+                }
+                className={cn(
+                  "h-9 rounded-full px-3.5 font-medium text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring",
+                  on
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-surface-2 text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {names(genre)}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+
       {error && <p className="text-destructive text-sm">{error}</p>}
       <Button
         size="lg"
         disabled={relink.isPending}
         onClick={() => {
           setError(null);
-          relink.mutate({ id: artist.id, deezerId, wikidataId });
+          relink.mutate({
+            id: artist.id,
+            deezerId,
+            wikidataId,
+            genres: genres ?? undefined,
+          });
         }}
       >
         {t("save")}
