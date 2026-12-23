@@ -4,8 +4,8 @@ import { SONG_TUNING_IDS } from "@chordtune/chord-sheet";
 
 import { midiToHz } from "./pitch";
 import {
-  analysisWindowSize,
   findTuning,
+  hearingRange,
   INSTRUMENTS,
   nearestString,
   stringLabel,
@@ -59,15 +59,29 @@ describe("tunings", () => {
     expect(target?.cents).toBeCloseTo(200, 3);
   });
 
-  test("analysisWindowSize holds two periods of the lowest note", () => {
-    expect(analysisWindowSize(48000, 60)).toBe(2048);
-    expect(analysisWindowSize(48000, 28)).toBe(4096);
-    expect(analysisWindowSize(96000, 28)).toBe(8192);
+  test("the hearing range leaves room for a slack lowest string", () => {
+    for (const instrument of INSTRUMENTS) {
+      for (const tuning of instrument.tunings) {
+        const { minHz, maxHz } = hearingRange(tuning);
+        expect(maxHz).toBe(instrument.maxHz);
+        for (const midi of tuning.strings) {
+          expect(midiToHz(midi - 3)).toBeGreaterThan(minHz);
+        }
+      }
+    }
   });
 
-  test("guitar tunings are the song tunings", () => {
+  test("the hearing range follows an own tuning below the instrument's", () => {
+    const own = { id: "own", instrument: "guitar", strings: [33, 45] } as const;
+    expect(hearingRange(own).minHz).toBeLessThan(midiToHz(30));
+  });
+
+  test("guitar tunings start with the song tunings", () => {
     const guitar = INSTRUMENTS.find((instrument) => instrument.id === "guitar");
-    expect(guitar?.tunings.map((tuning) => tuning.id)).toEqual(SONG_TUNING_IDS);
+    const ids = guitar?.tunings.map((tuning) => tuning.id) ?? [];
+    expect(ids.slice(0, SONG_TUNING_IDS.length)).toEqual(SONG_TUNING_IDS);
+    expect(ids).toContain("open-e");
+    expect(ids).toContain("seven-string");
     expect(guitar?.tunings[0]?.strings).toEqual([40, 45, 50, 55, 59, 64]);
   });
 });

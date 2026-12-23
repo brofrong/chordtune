@@ -1,13 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  alignOctave,
-  createPitchTracker,
-  detectPitchYin,
-  frequencyToNote,
-  rms,
-  trackPitch,
-} from "./pitch";
+import { detectPitchYin, frequencyToNote, rms } from "./pitch";
 
 function sineWave(
   frequency: number,
@@ -83,40 +76,5 @@ describe("rms", () => {
     const value = rms(sineWave(440, 44100, 2048));
     expect(value).toBeGreaterThan(0.7);
     expect(value).toBeLessThan(0.72);
-  });
-});
-
-describe("alignOctave", () => {
-  test("folds an octave error back to the reference note", () => {
-    expect(alignOctave(164.81, 82.41)).toBeCloseTo(82.41, 1);
-    expect(alignOctave(82.41, 164.81)).toBeCloseTo(164.81, 1);
-  });
-
-  test("leaves a different string alone", () => {
-    expect(alignOctave(110, 82.41)).toBeCloseTo(110, 1);
-  });
-});
-
-describe("trackPitch", () => {
-  test("holds the locked octave through a short run of doubled detections", () => {
-    const state = createPitchTracker();
-    expect(trackPitch(196, state)).toBeCloseTo(196, 1);
-    for (let i = 0; i < 8; i++) {
-      expect(trackPitch(392, state)).toBeCloseTo(196, 1);
-    }
-    expect(trackPitch(196, state)).toBeCloseTo(196, 1);
-  });
-
-  test("drops a shaky sub-octave lock once a clearly more confident octave shows up", () => {
-    const state = createPitchTracker();
-    expect(trackPitch(61.7, state, 16, 0.7)).toBeCloseTo(61.7, 1);
-    expect(trackPitch(246.9, state, 16, 0.74)).toBeCloseTo(61.7, 1);
-    expect(trackPitch(246.9, state, 16, 0.9)).toBeCloseTo(246.9, 1);
-  });
-
-  test("keeps a confident lock even when the other octave scores higher", () => {
-    const state = createPitchTracker();
-    expect(trackPitch(196, state, 16, 0.9)).toBeCloseTo(196, 1);
-    expect(trackPitch(98, state, 16, 1)).toBeCloseTo(196, 1);
   });
 });

@@ -33,13 +33,18 @@ export const INSTRUMENTS: readonly Instrument[] = [
     id: "guitar",
     minHz: 60,
     maxHz: 1200,
-    tunings: SONG_TUNING_IDS.map((id) =>
-      tuning("guitar", id, [...GUITAR_TUNINGS[id]]),
-    ),
+    // Songs come first: they are written in these tunings, the rest is only for the tuner.
+    tunings: [
+      ...SONG_TUNING_IDS.map((id) =>
+        tuning("guitar", id, [...GUITAR_TUNINGS[id]]),
+      ),
+      tuning("guitar", "open-e", [40, 47, 52, 56, 59, 64]),
+      tuning("guitar", "seven-string", [35, 40, 45, 50, 55, 59, 64]),
+    ],
   },
   {
     id: "bass",
-    minHz: 28,
+    minHz: 24,
     maxHz: 600,
     tunings: [
       tuning("bass", "standard", [28, 33, 38, 43]),
@@ -79,6 +84,22 @@ export function findTuning(instrument: InstrumentId, tuningId: string): Tuning {
     (item) => item.id === tuningId,
   );
   return found ?? (getInstrument(instrument).tunings[0] as Tuning);
+}
+
+/** Where to listen for the strings, with room below for one that has gone slack. */
+export function hearingRange(
+  { instrument, strings }: Tuning,
+  a4 = DEFAULT_A4_HZ,
+): { minHz: number; maxHz: number } {
+  const { minHz, maxHz } = getInstrument(instrument);
+  const lowest = Math.min(...strings);
+  return {
+    minHz:
+      strings.length > 0
+        ? Math.min(minHz, Math.round(midiToHz(lowest - 4, a4)))
+        : minHz,
+    maxHz,
+  };
 }
 
 export function stringLabel(midi: number): string {
@@ -122,14 +143,4 @@ export function stringTarget(
   }
   const targetHz = midiToHz(midi, a4);
   return { index, midi, targetHz, cents: centsBetween(frequency, targetHz) };
-}
-
-/** Smallest power-of-two window that holds two periods of the lowest note, so YIN can see it. */
-export function analysisWindowSize(sampleRate: number, minHz: number): number {
-  const needed = (2 * sampleRate) / minHz;
-  let size = 2048;
-  while (size < needed && size < 16384) {
-    size *= 2;
-  }
-  return size;
 }

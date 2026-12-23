@@ -87,11 +87,11 @@
     "debugPanel": {
       "waveform": "Waveform",
       "spectrum": "Spectrum",
-      "yin": "YIN",
+      "partials": "Partials",
       "confidence": "confidence {value}%",
-      "gain": "gain {value}×",
-      "window": "window {size} @ {rate} Hz",
-      "fftPeak": "FFT peak {value} Hz"
+      "strongest": "peak {value} Hz",
+      "stiffness": "stiffness {value}",
+      "window": "window {size} ms, {rate} Hz"
     }
   },
   "songs": {

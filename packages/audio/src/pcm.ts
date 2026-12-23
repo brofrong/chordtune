@@ -1,38 +1,3 @@
-export const ANALYSIS_TARGET_PEAK = 0.7;
-export const ANALYSIS_NOISE_PEAK = 0.00025;
-export const ANALYSIS_MAX_GAIN = 250;
-
-export function peakAmplitude(samples: ArrayLike<number>): number {
-  let peak = 0;
-  for (let i = 0; i < samples.length; i++) {
-    const amplitude = Math.abs(samples[i]);
-    if (amplitude > peak) {
-      peak = amplitude;
-    }
-  }
-  return peak;
-}
-
-export function analysisGain(peak: number, userGain = 1): number {
-  if (!(peak > ANALYSIS_NOISE_PEAK)) {
-    return 1;
-  }
-  return Math.min(ANALYSIS_MAX_GAIN, (ANALYSIS_TARGET_PEAK / peak) * userGain);
-}
-
-export function applyGain(
-  samples: ArrayLike<number>,
-  gain: number,
-  out: Float32Array = new Float32Array(samples.length),
-): Float32Array {
-  const n = Math.min(samples.length, out.length);
-  for (let i = 0; i < n; i++) {
-    const value = samples[i] * gain;
-    out[i] = value > 1 ? 1 : value < -1 ? -1 : value;
-  }
-  return out;
-}
-
 export function toMono(samples: Float32Array, channels: number): Float32Array {
   if (channels <= 1) {
     return samples;

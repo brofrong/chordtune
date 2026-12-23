@@ -87,11 +87,11 @@
     "debugPanel": {
       "waveform": "Волна",
       "spectrum": "Спектр",
-      "yin": "YIN",
+      "partials": "Обертоны",
       "confidence": "уверенность {value}%",
-      "gain": "усиление {value}×",
-      "window": "окно {size} @ {rate} Гц",
-      "fftPeak": "пик FFT {value} Гц"
+      "strongest": "пик {value} Гц",
+      "stiffness": "жёсткость {value}",
+      "window": "окно {size} мс, {rate} Гц"
     }
   },
   "songs": {

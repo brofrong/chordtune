@@ -10,7 +10,7 @@ let analyzer: TunerAnalyzer | null = null;
 function post(response: WorkerResponse) {
   const debug = response.frame.debug;
   const transfer = debug
-    ? [debug.waveform.buffer, debug.spectrum.buffer, debug.yin.buffer]
+    ? [debug.waveform.buffer, debug.spectrum.buffer, debug.partials.buffer]
     : ([] as ArrayBuffer[]);
   self.postMessage(response, transfer as Transferable[]);
 }
