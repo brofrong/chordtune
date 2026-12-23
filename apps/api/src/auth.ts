@@ -4,6 +4,7 @@ import { authSecret } from "./config-store";
 import { db } from "./db";
 import { env } from "./env";
 import { createMailer } from "./mail";
+import { transcriptions } from "./services/transcriptions-client";
 
 export const auth = createAuth({
   db,
@@ -17,6 +18,7 @@ export const auth = createAuth({
     from: env.MAIL_FROM,
     production: process.env.NODE_ENV === "production",
   }),
+  beforeDeleteUser: (userId) => transcriptions.removeAll(userId),
 });
 
 export type Session = typeof auth.$Infer.Session;

@@ -77,6 +77,10 @@ const nextConfig: NextConfig = {
             source: "/api/auth/:path*",
             destination: `${INTERNAL_API_URL}/api/auth/:path*`,
           },
+          {
+            source: "/transcriptions/:path*",
+            destination: `${INTERNAL_API_URL}/transcriptions/:path*`,
+          },
         ],
         // Installed apps fetch the live update manifest from their own origin
         // (`https://localhost`); it is public and sent without credentials.

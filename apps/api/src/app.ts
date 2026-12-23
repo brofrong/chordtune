@@ -7,6 +7,8 @@ import { auth } from "./auth";
 import { relayPasskeyChallenge } from "./auth/passkey-challenge-header";
 import { env } from "./env";
 import { withMailFailure } from "./mail/failures";
+import { transcriptions } from "./services/transcriptions-client";
+import { transcriptionFiles } from "./transcription-files";
 import { createContext } from "./trpc/init";
 import { appRouter } from "./trpc/router";
 
@@ -21,10 +23,17 @@ app.use(
     allowHeaders: [
       "Content-Type",
       "Authorization",
+      "Range",
       "x-locale",
       "x-passkey-challenge",
     ],
-    exposeHeaders: ["set-auth-token", "x-passkey-challenge"],
+    exposeHeaders: [
+      "set-auth-token",
+      "x-passkey-challenge",
+      "Accept-Ranges",
+      "Content-Length",
+      "Content-Range",
+    ],
   }),
 );
 
@@ -45,5 +54,16 @@ app.use(
     router: appRouter,
     endpoint: "/trpc",
     createContext: (_options, c) => createContext({ req: c.req.raw }),
+  }),
+);
+
+app.route(
+  "/transcriptions",
+  transcriptionFiles({
+    transcriptions,
+    userId: async (request) => {
+      const session = await auth.api.getSession({ headers: request.headers });
+      return session?.user.id ?? null;
+    },
   }),
 );

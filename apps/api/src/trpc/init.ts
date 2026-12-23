@@ -7,12 +7,13 @@ import { env } from "../env";
 import { search } from "../search/client";
 import { isAdmin } from "../services/admin";
 import { artistSources } from "../services/artist-sources-client";
+import { transcriptions } from "../services/transcriptions-client";
 
 export async function createContext({ req }: { req: Request }) {
   const session: Session | null = await auth.api.getSession({
     headers: req.headers,
   });
-  return { db, search, artistSources, session };
+  return { db, search, artistSources, transcriptions, session };
 }
 
 export type Context = Awaited<ReturnType<typeof createContext>>;

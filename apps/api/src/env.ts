@@ -37,6 +37,9 @@ const schema = z.object({
   TELEGRAM_BOT_NAME: optional(),
   REVIEW_EMAIL: optional(),
   REVIEW_CODE: optional(),
+  /** The service that turns recordings into songs; without it the import of audio is hidden. */
+  TRANSCRIBER_URL: optional().pipe(z.url().optional()),
+  TRANSCRIBER_TOKEN: optional(),
   APPLE_TEAM_ID: optional(),
   ANDROID_CERT_SHA256: optional(),
 });

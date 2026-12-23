@@ -41,6 +41,8 @@ export type AuthDeps = {
   trustedOrigins: string[];
   config: AuthConfig;
   mailer: Mailer;
+  /** Cleans up what the user keeps outside the database. */
+  beforeDeleteUser?: (userId: string) => Promise<void>;
   /** Only ever overridden in tests, to silence Better Auth's "background task failed" log. */
   logger?: { disabled?: boolean };
 };
@@ -86,6 +88,7 @@ export function createAuth({
   trustedOrigins,
   config,
   mailer,
+  beforeDeleteUser,
   logger,
 }: AuthDeps) {
   const isReviewEmail = (email: string) => email === config.review?.email;
@@ -119,7 +122,12 @@ export function createAuth({
           validator: { input: paletteSchema },
         },
       },
-      deleteUser: { enabled: true },
+      deleteUser: {
+        enabled: true,
+        beforeDelete: async (user) => {
+          await beforeDeleteUser?.(user.id);
+        },
+      },
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {

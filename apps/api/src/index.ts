@@ -12,5 +12,15 @@ await backfillUsernames(db);
 // Imported only now: loading the app reads the auth secret from a table the migrations create.
 const { app } = await import("./app");
 
-const server = Bun.serve({ port: env.API_PORT, fetch: app.fetch });
+const { MAX_UPLOAD_BYTES } = await import("./services/transcriptions");
+const { transcriptions } = await import("./services/transcriptions-client");
+
+const server = Bun.serve({
+  port: env.API_PORT,
+  fetch: app.fetch,
+  maxRequestBodySize: MAX_UPLOAD_BYTES + 1024 * 1024,
+  // An upload waits for the transcriber to take the file in; the default 10 s can be too short.
+  idleTimeout: 120,
+});
+transcriptions.watch();
 console.log(`API listens on ${server.url}`);
