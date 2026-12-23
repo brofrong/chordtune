@@ -215,10 +215,18 @@ export function createArtistSources({
     if (!response.ok) throw new Error(`${response.status} from ${url}`);
     return response.json();
   };
-  const wikidata = (params: Record<string, string>) =>
-    get(
+  /** A refusal (a rate limit, an overloaded server) comes with HTTP 200 and must not read as «nothing found». */
+  const wikidata = async (params: Record<string, string>) => {
+    const json = await get(
       `https://www.wikidata.org/w/api.php?${new URLSearchParams({ format: "json", formatversion: "2", ...params })}`,
     );
+    if (isRecord(json) && isRecord(json.error)) {
+      throw new Error(
+        `Wikidata: ${text(json.error.code) ?? "error"} ${text(json.error.info) ?? ""}`,
+      );
+    }
+    return json;
+  };
   const searchCache = new Map<
     string,
     { at: number; value: DeezerCandidate[] }

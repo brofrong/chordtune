@@ -218,6 +218,15 @@ describe("findWikidata", () => {
       await api.findWikidata({ deezerId: null, name: "Nobody" }),
     ).toBeNull();
   });
+
+  test("a refusal answered with HTTP 200 is a failure, not an empty answer", async () => {
+    const { api } = sources(() => ({
+      error: { code: "ratelimited", info: "You've exceeded your rate limit." },
+    }));
+    await expect(
+      api.findWikidata({ deezerId: null, name: "Король и Шут" }),
+    ).rejects.toThrow("ratelimited");
+  });
 });
 
 describe("getWiki", () => {
