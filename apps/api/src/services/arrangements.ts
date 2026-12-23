@@ -1,8 +1,9 @@
 import { TRPCError } from "@trpc/server";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, or } from "drizzle-orm";
 
 import type { Database } from "../db";
-import { arrangementLike, arrangementSave } from "../db/schema";
+import { arrangement, arrangementLike, arrangementSave } from "../db/schema";
+import { type ArrangementListItem, selectItems } from "./catalog";
 import { viewerState } from "./social";
 
 export const WITH_DETAILS = {
@@ -16,41 +17,6 @@ export const WITH_DETAILS = {
   author: { columns: { id: true, name: true, username: true } },
 } as const;
 
-export type ArrangementListItem = {
-  id: string;
-  artist: string;
-  artistSlug: string;
-  artistPictureSmallUrl: string | null;
-  title: string;
-  songSlug: string;
-  views: number;
-  likes: number;
-};
-
-type ListRow = {
-  id: string;
-  viewCount: number;
-  likeCount: number;
-  song: {
-    title: string;
-    slug: string;
-    artist: { name: string; slug: string; pictureSmallUrl: string | null };
-  };
-};
-
-export function toListItem(row: ListRow): ArrangementListItem {
-  return {
-    id: row.id,
-    artist: row.song.artist.name,
-    artistSlug: row.song.artist.slug,
-    artistPictureSmallUrl: row.song.artist.pictureSmallUrl,
-    title: row.song.title,
-    songSlug: row.song.slug,
-    views: row.viewCount,
-    likes: row.likeCount,
-  };
-}
-
 async function findRows(db: Database, ids: string[]) {
   return db.query.arrangement.findMany({
     where: { id: { in: ids } },
@@ -59,6 +25,8 @@ async function findRows(db: Database, ids: string[]) {
 }
 
 export type ArrangementRow = Awaited<ReturnType<typeof findRows>>[number];
+
+type ViewSummary = Pick<ArrangementListItem, "level" | "tabs" | "instruments">;
 
 /** The song page payload. Drafts are visible to their author only. */
 export async function toView(
@@ -77,11 +45,20 @@ export async function toView(
     viewCount,
     likeCount,
     saveCount,
+    level,
+    easy: _easy,
+    barre: _barre,
+    tabs,
+    instruments,
+    summaryVersion: _summaryVersion,
     ...rest
   } = row;
+  // Optional: copies saved on devices before it existed and the editor's preview lack it.
+  const summary: ViewSummary = { level, tabs, instruments };
   const { artist, artistId: _artistId, ...songFields } = song;
   return {
     ...rest,
+    ...({ summary } as { summary?: ViewSummary }),
     author,
     song: songFields,
     artist,
@@ -124,25 +101,39 @@ export async function savedArrangements(db: Database, userId: string) {
   return Promise.all(rows.map((row) => toView(db, row, userId)));
 }
 
-export async function likedArrangements(db: Database, userId: string) {
-  const likes = await db
-    .select({ id: arrangementLike.arrangementId })
-    .from(arrangementLike)
-    .where(eq(arrangementLike.userId, userId))
-    .orderBy(desc(arrangementLike.createdAt));
-  return (
-    await inOrder(
-      db,
-      likes.map((like) => like.id),
+/**
+ * What the device compares its copies with: a song that is missing or older there is downloaded
+ * with `arrangements.byId`, one that is not in the list is dropped.
+ */
+export function savedIndex(db: Database, userId: string) {
+  return db
+    .select({ id: arrangement.id, updatedAt: arrangement.updatedAt })
+    .from(arrangementSave)
+    .innerJoin(arrangement, eq(arrangement.id, arrangementSave.arrangementId))
+    .where(
+      and(
+        eq(arrangementSave.userId, userId),
+        or(
+          eq(arrangement.status, "published"),
+          eq(arrangement.authorId, userId),
+        ),
+      ),
     )
-  ).map(toListItem);
+    .orderBy(desc(arrangementSave.createdAt));
 }
 
-export async function myArrangements(db: Database, userId: string) {
-  const rows = await db.query.arrangement.findMany({
-    where: { authorId: userId },
-    orderBy: { createdAt: "desc" },
-    with: WITH_DETAILS,
-  });
-  return rows.map(toListItem);
+export function likedArrangements(db: Database, userId: string) {
+  return selectItems(db)
+    .innerJoin(
+      arrangementLike,
+      eq(arrangementLike.arrangementId, arrangement.id),
+    )
+    .where(eq(arrangementLike.userId, userId))
+    .orderBy(desc(arrangementLike.createdAt));
+}
+
+export function myArrangements(db: Database, userId: string) {
+  return selectItems(db)
+    .where(eq(arrangement.authorId, userId))
+    .orderBy(desc(arrangement.createdAt));
 }

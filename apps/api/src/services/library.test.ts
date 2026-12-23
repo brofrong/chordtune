@@ -96,6 +96,10 @@ describe("library", () => {
       songSlug: "goret",
       views: 1,
       likes: 1,
+      chords: ["Am"],
+      level: 1 as const,
+      tabs: false,
+      instruments: [],
     };
     expect(await likedArrangements(db, bob)).toEqual([item]);
     expect(await myArrangements(db, alice)).toEqual([item]);

@@ -3,11 +3,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 
 import type { Database } from "../db";
 import { arrangement, user } from "../db/schema";
-import {
-  type ArrangementListItem,
-  toListItem,
-  WITH_DETAILS,
-} from "./arrangements";
+import { type ArrangementListItem, selectItems } from "./catalog";
 
 export type Profile = {
   id: string;
@@ -77,19 +73,6 @@ export async function profileByUsername(
   return toProfile(db, row, viewerId);
 }
 
-/** Rows for ids in the given order, skipping ids that no longer exist. */
-async function inOrder(db: Database, ids: string[]) {
-  if (ids.length === 0) {
-    return [];
-  }
-  const rows = await db.query.arrangement.findMany({
-    where: { id: { in: ids } },
-    with: WITH_DETAILS,
-  });
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  return ids.flatMap((id) => byId.get(id) ?? []);
-}
-
 /**
  * The cursor is `<createdAt>|<id>` of the last item, so ties on time still page correctly. The time
  * is Postgres's own text with microseconds: a JS `Date` keeps only milliseconds, and two rows in the
@@ -142,8 +125,6 @@ export async function profileArrangements(
     throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid cursor" });
   }
 
-  // The relational `where`'s `OR` shape isn't honoured by this Drizzle RC for mixed-column ties,
-  // so the cursor page is found with the query builder and the full rows are loaded by id after.
   const conditions = [eq(arrangement.authorId, userId)];
   if (viewerId !== userId) {
     conditions.push(eq(arrangement.status, "published"));
@@ -153,26 +134,21 @@ export async function profileArrangements(
       sql`(${arrangement.createdAt}, ${arrangement.id}) < (${cursorTime}::timestamp, ${cursorId})`,
     );
   }
-  const idRows = await db
-    .select({ id: arrangement.id, createdAt: createdAtText })
-    .from(arrangement)
+  const rows = await selectItems(db, {
+    status: arrangement.status,
+    createdAt: arrangement.createdAt,
+    createdAtText,
+  })
     .where(and(...conditions))
     .orderBy(desc(arrangement.createdAt), desc(arrangement.id))
     .limit(limit + 1);
 
-  const rows = await inOrder(
-    db,
-    idRows.map((row) => row.id),
-  );
-  const page = rows.slice(0, limit);
-  const last = idRows[limit - 1];
+  const last = rows[limit - 1];
   return {
-    items: page.map((row): ProfileArrangement => ({
-      ...toListItem(row),
-      status: row.status,
-      createdAt: row.createdAt,
-    })),
+    items: rows
+      .slice(0, limit)
+      .map(({ createdAtText: _text, ...row }): ProfileArrangement => row),
     nextCursor:
-      idRows.length > limit && last ? `${last.createdAt}|${last.id}` : null,
+      rows.length > limit && last ? `${last.createdAtText}|${last.id}` : null,
   };
 }

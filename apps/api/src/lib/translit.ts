@@ -117,6 +117,53 @@ export function otherScript(text: string): string {
   return /[а-яё]/i.test(text) ? toLatin(text) : toCyrillic(text);
 }
 
+// How English spelling sounds to someone who writes it down in Russian, longest first.
+const SOUNDS: [RegExp, string][] = [
+  [/ph/g, "f"],
+  [/ck|q/g, "k"],
+  [/sch|sh/g, "s"],
+  [/th|ts/g, "t"],
+  [/ch|zh|kh/g, "h"],
+  [/ee|ea|ie|y(?!e)/g, "i"],
+  [/oo|ou/g, "u"],
+  [/ai/g, "ei"],
+  [/x/g, "ks"],
+  [/w/g, "v"],
+  [/j/g, "dzh"],
+  [/c(?=[ei])/g, "s"],
+  [/c/g, "k"],
+  // A silent e at the end of a word.
+  [/(?<=[a-z]{2}[^aeiou\W])e\b/g, ""],
+  [/(.)\1+/g, "$1"],
+];
+
+/**
+ * A rough common spelling for both alphabets, so «крип» finds Creep and «битлз» finds Beatles.
+ * Only good for comparing with another key.
+ */
+export function soundKey(text: string): string {
+  return SOUNDS.reduce(
+    (key, [from, to]) => key.replace(from, to),
+    toLatin(text.toLowerCase()),
+  );
+}
+
+const LATIN_KEYS = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
+const CYRILLIC_KEYS = "йцукенгшщзхъфывапролджэячсмитьбюё";
+
+/** The same keys pressed on the other keyboard layout: `rjirf` → `кошка`, `сдфыы` → `class`. */
+export function otherLayout(text: string): string {
+  const [from, to] = /[а-яё]/i.test(text)
+    ? [CYRILLIC_KEYS, LATIN_KEYS]
+    : [LATIN_KEYS, CYRILLIC_KEYS];
+  return Array.from(text.toLowerCase())
+    .map((char) => {
+      const key = from.indexOf(char);
+      return key < 0 ? char : to[key];
+    })
+    .join("");
+}
+
 /** `Сектор Газа` → `sektor-gaza`; empty when nothing Latin or Cyrillic is left. */
 export function slugify(text: string): string {
   return toLatin(text.toLowerCase())

@@ -41,6 +41,10 @@ function toListItem(view: ArrangementView): ArrangementListItem {
     songSlug: view.song.slug,
     views: view.stats.views,
     likes: view.stats.likes,
+    chords: view.chords,
+    level: view.summary?.level ?? null,
+    tabs: view.summary?.tabs ?? false,
+    instruments: view.summary?.instruments ?? [],
   };
 }
 

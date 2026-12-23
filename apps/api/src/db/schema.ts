@@ -1,4 +1,5 @@
 import type {
+  PartInstrument,
   Rhythm,
   SongPart,
   SongRecording,
@@ -9,6 +10,7 @@ import type {
 import { defineRelations, sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   date,
   index,
   integer,
@@ -16,6 +18,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
   timestamp,
   unique,
@@ -23,6 +26,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import type { Wiki } from "../services/artist-sources";
+import type { SongLevel } from "../services/song-summary";
 import {
   account,
   authRelations,
@@ -109,6 +113,22 @@ export const arrangement = pgTable(
     parts: jsonb("parts").$type<SongPart[]>().notNull().default([]),
     /** Bars of the song in its original recording; `null` when there is none. */
     recording: jsonb("recording").$type<SongRecording>(),
+    // What lists show and filter by without reading `content` and `parts`; see `summarizeSong`.
+    /** 1 easy, 2 medium, 3 hard; `null` without chords. */
+    level: smallint("level").$type<SongLevel>(),
+    /** Every chord is an open shape a beginner knows. */
+    easy: boolean("easy").notNull().default(false),
+    barre: boolean("barre").notNull().default(false),
+    /** The text itself has tabs. */
+    tabs: boolean("tabs").notNull().default(false),
+    /** Instruments of `parts`, each once. */
+    instruments: text("instruments")
+      .$type<PartInstrument>()
+      .array()
+      .notNull()
+      .default([]),
+    /** `SUMMARY_VERSION` the fields above were computed with; older ones are redone on start. */
+    summaryVersion: smallint("summary_version").notNull().default(0),
     status: text("status", { enum: ARRANGEMENT_STATUSES })
       .notNull()
       .default("published"),
@@ -126,6 +146,17 @@ export const arrangement = pgTable(
     index("arrangement_song_idx").on(table.songId),
     index("arrangement_author_idx").on(table.authorId),
     index("arrangement_chords_idx").using("gin", table.chords),
+    // The charts, in the order they are paged through.
+    index("arrangement_popular_idx")
+      .on(
+        table.viewCount.desc().nullsFirst(),
+        table.createdAt.desc().nullsFirst(),
+        table.id,
+      )
+      .where(sql`${table.status} = 'published'`),
+    index("arrangement_new_idx")
+      .on(table.createdAt.desc().nullsFirst(), table.id)
+      .where(sql`${table.status} = 'published'`),
   ],
 );
 
@@ -149,6 +180,8 @@ export const arrangementView = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.arrangementId, table.viewerKey, table.day] }),
+    // «This week» reads the last days only.
+    index("arrangement_view_day_idx").on(table.day, table.arrangementId),
   ],
 );
 
@@ -175,7 +208,10 @@ export const arrangementPlay = pgTable(
     count: integer("count").notNull().default(0),
     lastPlayedAt: timestamp("last_played_at").defaultNow().notNull(),
   },
-  (table) => [primaryKey({ columns: [table.userId, table.arrangementId] })],
+  (table) => [
+    primaryKey({ columns: [table.userId, table.arrangementId] }),
+    index("arrangement_play_recent_idx").on(table.lastPlayedAt),
+  ],
 );
 
 export const TRANSCRIPTION_STATUSES = [

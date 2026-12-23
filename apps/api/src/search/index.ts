@@ -4,7 +4,7 @@ import {
   Meilisearch,
 } from "meilisearch";
 
-import { otherScript } from "../lib/translit";
+import { otherLayout, otherScript, soundKey } from "../lib/translit";
 
 export type ArtistDoc = {
   id: string;
@@ -12,6 +12,8 @@ export type ArtistDoc = {
   slug: string;
   /** The name in the other alphabet, so «лумен» finds LUMEN. */
   nameTranslit: string;
+  /** The name as it sounds; see `soundKey`. */
+  sound: string;
   songCount: number;
   /** Deezer's 250×250 picture; absent in documents indexed before pictures existed. */
   pictureSmallUrl: string | null;
@@ -28,6 +30,8 @@ export type ArrangementDoc = {
   artistPictureSmallUrl: string | null;
   title: string;
   titleTranslit: string;
+  /** «Artist title» as it sounds; see `soundKey`. */
+  sound: string;
   lyrics: string;
   chords: string[];
   views: number;
@@ -37,6 +41,16 @@ export type ArrangementDoc = {
 
 export type SongHit = { songId: string; songSlug: string; title: string };
 
+export type SearchHit = {
+  id: string;
+  songId: string;
+  /** The line of the lyrics that matched, when neither the title nor the artist did. */
+  line?: string;
+};
+
+/** Bump when documents get new fields: the index is rebuilt on the next start. */
+export const SEARCH_VERSION = 2;
+
 /** Search is a secondary index: Postgres is the source of truth and can rebuild it any time. */
 export type SearchIndex = {
   upsertArtist(doc: ArtistDoc): Promise<void>;
@@ -44,7 +58,7 @@ export type SearchIndex = {
   deleteArrangement(id: string): Promise<void>;
   searchArtists(q: string, limit?: number): Promise<ArtistDoc[]>;
   searchSongs(artistId: string, q: string, limit?: number): Promise<SongHit[]>;
-  search(q: string, limit?: number): Promise<ArrangementDoc[]>;
+  search(q: string, limit?: number): Promise<SearchHit[]>;
   replaceAll(
     artists: ArtistDoc[],
     arrangements: ArrangementDoc[],
@@ -75,10 +89,53 @@ function uniqueBy<T>(items: T[], key: (item: T) => string): T[] {
   });
 }
 
-/** The query as typed and transliterated, as federated queries on one index. */
+type Matches = Partial<Record<string, { start: number; length: number }[]>>;
+
+/**
+ * The line of the lyrics with most of the matched letters. Match positions are in bytes of UTF-8,
+ * so the text is cut as bytes too.
+ */
+export function matchedLine(lyrics: string, matches: Matches | undefined) {
+  if (
+    !matches?.lyrics?.length ||
+    ["title", "titleTranslit", "artist", "artistTranslit", "sound"].some(
+      (field) => matches[field]?.length,
+    )
+  ) {
+    return undefined;
+  }
+  let best = { text: "", score: 0 };
+  let start = 0;
+  for (const text of lyrics.split("\n")) {
+    const end = start + Buffer.byteLength(text);
+    const score = matches.lyrics.reduce(
+      (sum, match) =>
+        match.start >= start && match.start < end ? sum + match.length : sum,
+      0,
+    );
+    if (score > best.score) {
+      best = { text: text.trim(), score };
+    }
+    start = end + 1;
+  }
+  return best.text || undefined;
+}
+
+/** The query as typed, transliterated and by ear, as federated queries on one index. */
 function queries(indexUid: string, q: string, filter?: string) {
   const variants = uniqueBy([q, otherScript(q)], (variant) => variant);
-  return variants.map((variant) => ({ indexUid, q: variant, filter }));
+  return [
+    ...variants.map((variant) => ({ indexUid, q: variant, filter })),
+    // The roughest guess, so it counts less than a real match.
+    {
+      indexUid,
+      q: soundKey(q),
+      filter,
+      attributesToSearchOn: ["sound"],
+      matchingStrategy: "all" as const,
+      federationOptions: { weight: 0.7 },
+    },
+  ];
 }
 
 export function createMeiliSearch(host: string, apiKey?: string): SearchIndex {
@@ -91,7 +148,7 @@ export function createMeiliSearch(host: string, apiKey?: string): SearchIndex {
     ready ??= Promise.all([
       done(
         artists.updateSettings({
-          searchableAttributes: ["name", "nameTranslit"],
+          searchableAttributes: ["name", "nameTranslit", "sound"],
           sortableAttributes: ["songCount"],
         }),
       ),
@@ -103,6 +160,7 @@ export function createMeiliSearch(host: string, apiKey?: string): SearchIndex {
             "artistTranslit",
             "title",
             "titleTranslit",
+            "sound",
             "lyrics",
           ],
           filterableAttributes: ["artistId", "chords"],
@@ -173,21 +231,31 @@ export function createMeiliSearch(host: string, apiKey?: string): SearchIndex {
 
     async search(q, limit = 20) {
       await ensureSettings();
-      if (!q.trim()) {
-        const { hits } = await arrangements.search("", {
-          limit,
-          sort: ["createdAt:desc"],
+      const find = async (text: string) => {
+        const { hits } = await client.multiSearch<
+          FederatedMultiSearchParams,
+          ArrangementDoc
+        >({
+          federation: { limit },
+          queries: queries(ARRANGEMENTS, text).map((query) => ({
+            ...query,
+            attributesToRetrieve: ["id", "songId", "lyrics"],
+            showMatchesPosition: true,
+          })),
         });
         return hits;
+      };
+      let hits = await find(q);
+      if (hits.length === 0) {
+        // «rhbg» is «крип» typed without switching the keyboard.
+        hits = await find(otherLayout(q));
       }
-      const { hits } = await client.multiSearch<
-        FederatedMultiSearchParams,
-        ArrangementDoc
-      >({
-        federation: { limit },
-        queries: queries(ARRANGEMENTS, q),
-      });
-      return uniqueBy(hits, (hit) => hit.id);
+      // A song with several arrangements is one result: they open the same page.
+      return uniqueBy(hits, (hit) => hit.songId).map((hit) => ({
+        id: hit.id,
+        songId: hit.songId,
+        line: matchedLine(hit.lyrics, hit._matchesPosition as Matches),
+      }));
     },
 
     async replaceAll(artistDocs, arrangementDocs) {

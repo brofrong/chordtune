@@ -5,7 +5,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./browser": "./src/browser/index.ts"
+    "./browser": "./src/browser/index.ts",
+    "./voicing": {
+      "types": "./voicing.d.ts",
+      "default": "./src/voicing.ts"
+    }
   },
   "scripts": {
     "test": "bun test",

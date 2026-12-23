@@ -12,8 +12,7 @@ import type { Database } from "../db";
 import { arrangement, artist } from "../db/schema";
 import { saveArrangement } from "../services/save-arrangement";
 import { createTestDb, createUser } from "../test/db";
-import { listItemFromDoc } from "../trpc/routers/shared";
-import { syncArtist } from "./documents";
+import { syncArtist, upgradeSearch } from "./documents";
 
 const SMALL =
   "https://cdn-images.dzcdn.net/images/artist/abc/250x250-000000-80-0-0.jpg";
@@ -90,24 +89,22 @@ describe("syncArtist", () => {
   });
 });
 
-describe("listItemFromDoc", () => {
-  test("a document indexed before pictures existed has no picture rather than undefined", () => {
-    const old = {
-      id: "a",
-      songId: "s",
-      songSlug: "kukushka",
-      artistId: "r",
-      artistSlug: "kino",
-      artist: "Кино",
-      artistTranslit: "Kino",
-      title: "Кукушка",
-      titleTranslit: "Kukushka",
-      lyrics: "",
-      chords: [],
-      views: 1,
-      likes: 0,
-      createdAt: 0,
-    } as unknown as ArrangementDoc;
-    expect(listItemFromDoc(old).artistPictureSmallUrl).toBeNull();
-  });
+test("the index is rebuilt once per version, and again when it failed", async () => {
+  await create("Кукушка");
+  let broken = true;
+  let songs = 0;
+  const search: SearchIndex = {
+    ...noopSearch,
+    replaceAll: async (_artists, arrangements) => {
+      if (broken) {
+        throw new Error("Meilisearch is down");
+      }
+      songs = arrangements.length;
+    },
+  };
+  expect(await upgradeSearch(db, search)).toBe(false);
+  broken = false;
+  expect(await upgradeSearch(db, search)).toBe(true);
+  expect(songs).toBe(1);
+  expect(await upgradeSearch(db, search)).toBe(false);
 });

@@ -1,10 +1,16 @@
 import { lyrics, parse } from "@chordtune/chord-sheet";
 import { eq } from "drizzle-orm";
 
-import type { ArrangementDoc, ArtistDoc, SearchIndex } from ".";
+import {
+  type ArrangementDoc,
+  type ArtistDoc,
+  SEARCH_VERSION,
+  type SearchIndex,
+} from ".";
+import { getConfig, setConfig } from "../config-store";
 import type { Database } from "../db";
 import { type arrangement, type artist, song } from "../db/schema";
-import { otherScript } from "../lib/translit";
+import { otherScript, soundKey } from "../lib/translit";
 
 type ArtistRow = typeof artist.$inferSelect;
 type ArrangementRow = typeof arrangement.$inferSelect & {
@@ -19,6 +25,7 @@ export function toArtistDoc(row: ArtistRow, songCount: number): ArtistDoc {
     name: row.name,
     slug: row.slug,
     nameTranslit: otherScript(row.name),
+    sound: soundKey(row.name),
     songCount,
     pictureSmallUrl: row.pictureSmallUrl,
   };
@@ -37,6 +44,7 @@ export function toArrangementDoc(row: ArrangementRow): ArrangementDoc {
     artistPictureSmallUrl: songRow.artist.pictureSmallUrl,
     title: songRow.title,
     titleTranslit: otherScript(songRow.title),
+    sound: soundKey(`${songRow.artist.name} ${songRow.title}`),
     lyrics: lyrics(parse(row.content).doc),
     chords: row.chords,
     views: row.viewCount,
@@ -124,5 +132,26 @@ export async function syncArtist(
     }
   } catch (error) {
     console.error(`Search sync failed for artist ${artistId}`, error);
+  }
+}
+
+const VERSION_KEY = "SEARCH_VERSION";
+
+/**
+ * Rebuilds the index after an update that changed its documents. Runs beside the server, not
+ * before it: until it is done the search works as it did, and a failure is retried on the next
+ * start.
+ */
+export async function upgradeSearch(db: Database, search: SearchIndex) {
+  try {
+    if ((await getConfig<number>(db, VERSION_KEY)) === SEARCH_VERSION) {
+      return false;
+    }
+    await reindexAll(db, search);
+    await setConfig(db, VERSION_KEY, SEARCH_VERSION);
+    return true;
+  } catch (error) {
+    console.error("Search index upgrade failed", error);
+    return false;
   }
 }

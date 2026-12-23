@@ -29,6 +29,7 @@ import {
   type DeezerArtist,
   noArtistSources,
 } from "./artist-sources";
+import { summarizeSong, SUMMARY_VERSION } from "./song-summary";
 
 export const MAX_CONTENT_LENGTH = 50_000;
 export const MAX_RHYTHMS = 16;
@@ -291,6 +292,12 @@ export async function saveArrangement(
       ...(input.recording !== undefined && { recording: input.recording }),
     };
 
+    // Computed from what the row will hold: an app without parts leaves the stored ones in place.
+    const summary = (parts: SongPart[]) => ({
+      ...summarizeSong({ ...values, doc, parts }),
+      summaryVersion: SUMMARY_VERSION,
+    });
+
     let id = arrangementId;
     if (id) {
       const existing = await tx.query.arrangement.findFirst({ where: { id } });
@@ -303,11 +310,14 @@ export async function saveArrangement(
       if (existing.authorId !== authorId) {
         throw new TRPCError({ code: "FORBIDDEN" });
       }
-      await tx.update(arrangement).set(values).where(eq(arrangement.id, id));
+      await tx
+        .update(arrangement)
+        .set({ ...values, ...summary(input.parts ?? existing.parts) })
+        .where(eq(arrangement.id, id));
     } else {
       const [created] = await tx
         .insert(arrangement)
-        .values({ ...values, authorId })
+        .values({ ...values, ...summary(input.parts ?? []), authorId })
         .returning({ id: arrangement.id });
       id = created?.id;
     }

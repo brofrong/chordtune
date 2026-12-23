@@ -43,7 +43,11 @@ async function bump(
           .where(eq(arrangement.id, id))
       : await tx
           .update(arrangement)
-          .set({ [counter]: sql`${column} + ${delta}` })
+          .set({
+            [counter]: sql`${column} + ${delta}`,
+            // The song itself did not change: devices re-download saved songs by this date.
+            updatedAt: sql`${arrangement.updatedAt}`,
+          })
           .where(eq(arrangement.id, id))
           .returning({ value: column });
   return row?.value ?? 0;

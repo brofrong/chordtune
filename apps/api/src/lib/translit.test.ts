@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { otherScript, slugify, toCyrillic, toLatin } from "./translit";
+import {
+  otherLayout,
+  otherScript,
+  slugify,
+  soundKey,
+  toCyrillic,
+  toLatin,
+} from "./translit";
 
 describe("translit", () => {
   test("Cyrillic to Latin", () => {
@@ -22,6 +29,26 @@ describe("translit", () => {
     expect(otherScript("LUMEN")).toBe("ЛУМЕН");
     expect(otherScript("лумен")).toBe("lumen");
     expect(otherScript("123")).toBe("123");
+  });
+
+  test("soundKey brings a name and how it is heard together", () => {
+    for (const [name, heard] of [
+      ["Creep", "крип"],
+      ["Beatles", "битлес"],
+      ["Queen", "куин"],
+      ["Coldplay", "колдплей"],
+      ["Pixies", "пиксис"],
+      ["Кино", "kino"],
+      ["Scorpions", "скорпионс"],
+    ] as const) {
+      expect([name, soundKey(name)]).toEqual([name, soundKey(heard)]);
+    }
+  });
+
+  test("otherLayout reads the keys on the other keyboard", () => {
+    expect(otherLayout("rjirf")).toBe("кошка");
+    expect(otherLayout("КФВШЩРУФВ")).toBe("radiohead");
+    expect(otherLayout("123 !")).toBe("123 !");
   });
 
   test("slugify", () => {

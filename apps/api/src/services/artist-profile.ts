@@ -5,7 +5,6 @@ import type { Database } from "../db";
 import { arrangement, artist, song } from "../db/schema";
 import type { SearchIndex } from "../search";
 import { syncArtist } from "../search/documents";
-import type { ArrangementListItem } from "./arrangements";
 import {
   type ArtistSources,
   type DeezerCandidate,
@@ -14,6 +13,7 @@ import {
   type WikiLang,
   type WikiSummary,
 } from "./artist-sources";
+import { type ArrangementListItem, itemsById } from "./catalog";
 
 /**
  * Finds the artist's Wikidata entity and stores its Wikipedia summaries. Runs after the save that
@@ -66,8 +66,6 @@ export async function artistPage(db: Database, slug: string, locale: WikiLang) {
   const likes = sql<number>`sum(${arrangement.likeCount})::int`;
   const songs = await db
     .select({
-      title: song.title,
-      slug: song.slug,
       views,
       likes,
       // The song's page shows its newest published arrangement, so the card opens that one.
@@ -82,16 +80,19 @@ export async function artistPage(db: Database, slug: string, locale: WikiLang) {
     .groupBy(song.id)
     .orderBy(desc(views), desc(likes), asc(song.title));
 
-  const top: ArrangementListItem[] = songs.slice(0, TOP_SONGS).map((item) => ({
-    id: item.latestId,
-    artist: row.name,
-    artistSlug: row.slug,
-    artistPictureSmallUrl: row.pictureSmallUrl,
-    title: item.title,
-    songSlug: item.slug,
-    views: item.views,
-    likes: item.likes,
-  }));
+  const latest = new Map(
+    (
+      await itemsById(
+        db,
+        songs.slice(0, TOP_SONGS).map((item) => item.latestId),
+      )
+    ).map((item) => [item.id, item]),
+  );
+  // Counted over every arrangement of the song, unlike the item's own numbers.
+  const top = songs.flatMap(({ latestId, ...item }): ArrangementListItem[] => {
+    const found = latest.get(latestId);
+    return found ? [{ ...found, views: item.views, likes: item.likes }] : [];
+  });
   return {
     id: row.id,
     name: row.name,
