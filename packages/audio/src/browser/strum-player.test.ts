@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 
-import type { ScheduledNote } from "../strum-schedule";
+import { scheduleChord, type ScheduledNote } from "../strum-schedule";
 import { createStrumPlayer } from "./strum-player";
 
 type Event = { kind: string; value: number; at: number };
@@ -31,7 +31,12 @@ class FakeContext {
   destination = {};
   starts: number[] = [];
   stops: (number | undefined)[] = [];
-  voices: { length: number; rate: FakeParam; cutoff: number }[] = [];
+  voices: {
+    buffer: object | null;
+    length: number;
+    rate: FakeParam;
+    cutoff: number;
+  }[] = [];
   filters: { frequency: FakeParam }[] = [];
   gains: FakeParam[] = [];
   /** Stands in for the time it takes to render a buffer. */
@@ -66,6 +71,7 @@ class FakeContext {
       start: (when: number) => {
         this.starts.push(when);
         this.voices.push({
+          buffer: source.buffer,
           length: source.buffer?.length ?? 0,
           rate: source.playbackRate,
           cutoff: this.filters.at(-1)?.frequency.value ?? 0,
@@ -303,6 +309,73 @@ describe("createStrumPlayer", () => {
     expect(context.stops).toHaveLength(1);
     expect(context.stops[0]).toBeGreaterThan(from + 0.1);
     expect(context.stops[0]).toBeLessThan(from + 0.3);
+    player.stop();
+  });
+
+  test("a slap cuts every ringing string at once, including basses left by an upstroke", async () => {
+    const player = createStrumPlayer();
+    const at = context.currentTime + START_DELAY + 0.1;
+    void player.play([
+      note(0, 6),
+      note(0, 4),
+      note(0, 1),
+      note(0.1, 6, { muted: true, dead: true, dampAll: true }),
+    ]);
+    await ready();
+    expect(context.stops).toHaveLength(3);
+    expect(new Set(context.stops).size).toBe(1);
+    expect(context.stops[0]).toBeGreaterThan(at);
+    expect(context.stops[0]).toBeLessThan(at + 0.03);
+    player.stop();
+  });
+
+  test("a single dead tab note leaves other strings ringing", async () => {
+    const player = createStrumPlayer();
+    void player.play([
+      note(0, 6),
+      note(0, 1),
+      note(0.1, 1, { muted: true, dead: true }),
+    ]);
+    await ready();
+    expect(context.stops).toHaveLength(1);
+    player.stop();
+  });
+
+  test("a loop keeps alternating the takes of a slap", async () => {
+    const player = createStrumPlayer();
+    void player.play([note(0, 6, { muted: true, dead: true, dampAll: true })], {
+      loopSec: 0.5,
+    });
+    await ready();
+    advance(0.5);
+    advance(0.5);
+    expect(context.voices).toHaveLength(3);
+    expect(new Set(context.voices.map(({ buffer }) => buffer)).size).toBe(3);
+    player.stop();
+  });
+
+  test("changing to Am stops a stray low E but keeps the common high E until picked", async () => {
+    const player = createStrumPlayer();
+    const [first] = scheduleChord(
+      {
+        kind: "chord",
+        chord: "Am",
+        rhythm: null,
+        tempo: null,
+        bar: 0,
+        start: 0,
+        length: 1,
+        section: 0,
+        line: 0,
+        item: 0,
+      },
+      [],
+      { bpm: 90 },
+      0.1,
+    ).steps[0].notes;
+    void player.play([note(0, 6, { midi: 40 }), note(0, 1), first]);
+    await ready();
+    expect(context.stops).toHaveLength(1);
     player.stop();
   });
 });

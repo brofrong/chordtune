@@ -88,6 +88,30 @@ describe("renderString", () => {
     expect(drop(dead, 0.1)).toBeGreaterThan(30);
   });
 
+  test("the slap is unpitched, varies between hits and clears before the next stroke", () => {
+    const slap = renderString(110, { touch: "slap" });
+    expect(renderString(330, { touch: "slap" })).toEqual(slap);
+    expect(renderString(110, { touch: "slap", take: 1 })).not.toEqual(slap);
+    expect(level(slap, 0, 0.02)).toBeGreaterThan(-25);
+    expect(level(slap, 0, 0.02) - level(slap, 0.08, 0.1)).toBeGreaterThan(35);
+    expect(sharpness(slap, 0, 0.02)).toBeGreaterThan(
+      sharpness(renderString(110, { touch: "palm" }), 0, 0.02) * 2,
+    );
+  });
+
+  test("the strongest harmonic follows the open-string recordings", () => {
+    for (const [midi, harmonic] of [
+      [40, 2],
+      [50, 3],
+      [55, 1],
+    ]) {
+      const hz = midiToHz(midi);
+      const samples = renderString(hz);
+      const levels = [1, 2, 3].map((h) => partial(samples, h * hz, 0.01));
+      expect(levels.indexOf(Math.max(...levels)) + 1).toBe(harmonic);
+    }
+  });
+
   test("a legato note has no pick attack", () => {
     const hz = midiToHz(57);
     expect(
@@ -96,7 +120,7 @@ describe("renderString", () => {
   });
 
   test("starts and ends without a click", () => {
-    for (const touch of ["pick", "legato", "palm", "dead"] as const) {
+    for (const touch of ["pick", "legato", "palm", "dead", "slap"] as const) {
       const samples = renderString(midiToHz(40), { touch });
       expect(Math.abs(samples[0] ?? 1)).toBeLessThan(0.01);
       expect(Math.abs(samples.at(-1) ?? 1)).toBeLessThan(0.001);

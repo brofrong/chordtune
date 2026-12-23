@@ -57,13 +57,17 @@ describe("scheduleNotes", () => {
     ]);
     const down = notes.filter((note) => note.time < 0.5);
     expect(down.map((note) => note.string)).toEqual([5, 4, 3, 2, 1]);
-    expect(down.map((note) => note.time)).toEqual(
-      [0, 0.01, 0.02, 0.03, 0.04].map((t) => expect.closeTo(t, 9)),
-    );
+    expect(down[0]?.time).toBe(0);
+    expect(down.at(-1)?.time).toBeGreaterThan(0.015);
+    expect(down.at(-1)?.time).toBeLessThan(0.05);
+    const next = notes.filter((note) => note.time >= 1 && note.time < 1.5);
+    expect(next.at(-1)!.time - 1).not.toBeCloseTo(down.at(-1)!.time, 4);
     expect(down.map((note) => note.midi)).toEqual([45, 52, 57, 60, 64]);
     const up = notes.filter((note) => note.time >= 1.5 && note.time < 2);
     expect(up.map((note) => note.string)).toEqual([1, 2, 3, 4]);
-    expect(up.every((note) => note.gain === 0.8 && !note.muted)).toBe(true);
+    expect(up[0]?.gain).toBe(0.8);
+    expect(up.every((note) => note.gain <= 0.8 && !note.muted)).toBe(true);
+    expect(up.at(-1)!.time - 1.5).toBeLessThan(down.at(-1)!.time);
   });
 
   test("muted strokes and accents", () => {
@@ -71,13 +75,31 @@ describe("scheduleNotes", () => {
       bpm: 60,
     });
     const hit = notes.filter((note) => note.time >= 1 && note.time < 1.5);
-    expect(hit.map((note) => note.string)).toEqual([6, 5, 4, 3, 2, 1]);
-    expect(hit.every((note) => note.muted && note.dead)).toBe(true);
+    expect(hit).toHaveLength(1);
+    expect(hit[0]).toMatchObject({
+      time: 1,
+      muted: true,
+      dead: true,
+      dampAll: true,
+    });
 
     const four = scheduleNotes([event("C", 0, 1)], [preset("four")], {
       bpm: 60,
     });
     expect(four[0]?.gain).toBeCloseTo(1.3, 9);
+  });
+
+  test("a muted sweep damps once and keeps the pitches of its strings", () => {
+    for (const stroke of ["d", "u"] as const) {
+      const notes = scheduleNotes(
+        [event("E", 0, 1)],
+        [{ ...preset("six"), steps: [{ stroke }] }],
+        { bpm: 60 },
+      );
+      expect(notes).toHaveLength(stroke === "d" ? 6 : 4);
+      expect(notes.every((n) => n.muted && !n.dead)).toBe(true);
+      expect(notes.filter((n) => n.dampAll)).toEqual([notes[0]!]);
+    }
   });
 
   test("picking follows the bass of the chord", () => {

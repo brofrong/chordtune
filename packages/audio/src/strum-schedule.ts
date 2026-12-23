@@ -10,6 +10,7 @@ import {
 
 import { type GuitarFrets, OPEN_STRING_MIDI } from "./guitar-synth";
 import type { BendPoint } from "./pitch-curve";
+import { mulberry32 } from "./random";
 import { scheduleTab } from "./tab-schedule";
 import { voicingFor } from "./voicing";
 
@@ -24,6 +25,10 @@ export type ScheduledNote = {
   /** Damped by the hand: short, and a mere knock when `dead`. */
   muted: boolean;
   dead?: true;
+  /** First contact of the palm across the strings. With dead, a single percussive slap. */
+  dampAll?: true;
+  /** New chord on the first hit. MIDI pitches, bass first. Only common strings can ring on. */
+  shape?: readonly (number | null)[];
   /** Reached by a hammer-on, pull-off or slide: sounds without a pick. */
   legato?: true;
   /** The way of the pitch, in seconds from the attack. */
@@ -54,7 +59,8 @@ export type ScheduleOptions = {
   voicing?: (chord: string) => GuitarFrets | null;
 };
 
-const STRUM_SPREAD_SEC = 0.01;
+const DOWN_SEC = 0.007;
+const UP_SEC = 0.005;
 const UP_STRINGS = 4;
 const UP_GAIN = 0.8;
 const PICK_GAIN = 0.9;
@@ -164,6 +170,7 @@ export function scheduleChord(
             ? playStep(
                 step,
                 rhythm.kind,
+                bar * rhythm.steps.length + index,
                 frets,
                 time,
                 options.capo ?? 0,
@@ -173,6 +180,12 @@ export function scheduleChord(
         steps.push({ bar, index, time, notes });
       }
     });
+  }
+  const first = steps.find((step) => step.notes.length)?.notes[0];
+  if (frets && first && !first.dampAll) {
+    first.shape = frets.map((fret, index) =>
+      fret === null ? null : strings[index] + fret + (options.capo ?? 0),
+    );
   }
   return { rhythm, frets, steps, barSec };
 }
@@ -225,6 +238,7 @@ function note(
 function playStep(
   step: NonNullable<Step>,
   kind: Rhythm["kind"],
+  stepNumber: number,
   frets: GuitarFrets,
   time: number,
   capo: number,
@@ -255,39 +269,36 @@ function playStep(
     });
   }
 
-  const strum = (indices: number[], gain: number, muted: boolean) =>
-    indices.map((index, order) =>
-      note(
-        index,
-        frets[index] ?? 0,
-        time + order * STRUM_SPREAD_SEC,
-        gain * accent,
-        muted,
-        capo,
-        strings,
-      ),
-    );
-
-  switch (step.stroke) {
-    case "D":
-    case "d":
-      return strum(sounding, 1, step.stroke === "d");
-    case "U":
-    case "u":
-      return strum(
-        sounding.slice(-UP_STRINGS).reverse(),
-        UP_GAIN,
-        step.stroke === "u",
-      );
-    case "x":
-      return strum(
-        strings.map((_, index) => index),
-        1,
-        true,
-      ).map((note) => ({ ...note, dead: true as const }));
-    default:
-      return [];
+  const stroke = step.stroke;
+  if (!stroke) {
+    return [];
   }
+  if (stroke === "x") {
+    // One hand impact on the beat, independent of the chord or the number of strings.
+    return [
+      {
+        ...note(0, 0, time, accent, true, capo, strings),
+        dead: true,
+        dampAll: true,
+      },
+    ];
+  }
+
+  const up = stroke === "U" || stroke === "u";
+  const muted = stroke === "d" || stroke === "u";
+  const indices = up ? sounding.slice(-UP_STRINGS).reverse() : sounding;
+  // Keep the first string on the grid. The hand speeds up through the stroke.
+  const rng = mulberry32(stepNumber);
+  const spread = ((up ? UP_SEC : DOWN_SEC) * (0.8 + rng() * 0.4)) / accent;
+  const force = (up ? UP_GAIN : 1) * accent;
+  let at = time;
+  return indices.map((index, order) => {
+    const progress = order / indices.length;
+    const gain = force * (1 - 0.15 * progress);
+    const hit = note(index, frets[index] ?? 0, at, gain, muted, capo, strings);
+    at += spread * (1.1 - 0.35 * progress) * (0.85 + rng() * 0.3);
+    return muted && !order ? { ...hit, dampAll: true } : hit;
+  });
 }
 
 /** `B` is the lowest sounding string, `B'` the next one up with a different note. */

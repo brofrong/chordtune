@@ -15,7 +15,8 @@ const SCHEDULE_EVERY_MS = 50;
 const START_DELAY_SEC = 0.05;
 /** A new hit on a string damps the previous one over roughly this time. */
 const CHOKE_SEC = 0.015;
-const MASTER_GAIN = 1.7;
+const PALM_CHOKE_SEC = 0.008;
+const MASTER_GAIN = 1.86;
 /** Stopping lets go of the strings instead of cutting the wave, which would click. */
 const STOP_FADE_SEC = 0.03;
 const END_FADE_SEC = 0.5;
@@ -23,12 +24,12 @@ const END_FADE_SEC = 0.5;
 const READY_SEC = 0.5;
 /** Later ones are rendered this far ahead, one at a time. */
 const RENDER_AHEAD_SEC = 3;
-const TAKES = 2;
+const TAKES = 3;
 /** No hand hits twice the same. */
-const HIT_VARIATION = 0.14;
+const HIT_VARIATION = 0.1;
 /** Brightness of a plain hit, and how fast it grows with the force. */
-const HIT_HZ = 3800;
-const HIT_BRIGHTNESS = 2;
+const HIT_HZ = 4900;
+const HIT_BRIGHTNESS = 1.8;
 
 export type PlayOptions = {
   /** Start partway through the first pass, in the same seconds as the notes. */
@@ -51,7 +52,7 @@ const buffers = new Map<string, AudioBuffer>();
 
 function touchOf(note: ScheduledNote): StringTouch {
   if (note.dead) {
-    return "dead";
+    return note.dampAll ? "slap" : "dead";
   }
   if (note.muted) {
     return "palm";
@@ -65,10 +66,11 @@ function stringBuffer(
   take: number,
 ): AudioBuffer {
   const touch = touchOf(note);
-  const key = `${note.midi}:${touch}:${take}`;
+  const midi = touch === "slap" ? 0 : note.midi;
+  const key = `${midi}:${touch}:${take}`;
   let buffer = buffers.get(key);
   if (!buffer) {
-    const samples = renderString(midiToHz(note.midi), { touch, take });
+    const samples = renderString(midiToHz(midi), { touch, take });
     buffer = context.createBuffer(1, samples.length, STRING_RATE);
     buffer.copyToChannel(samples, 0);
     buffers.set(key, buffer);
@@ -76,12 +78,15 @@ function stringBuffer(
   return buffer;
 }
 
-/** Which take each note uses: the hits of a string take turns. */
-function takesOf(notes: readonly ScheduledNote[]): number[] {
-  const hits = new Map<number, number>();
-  return notes.map(({ string }) => {
-    const hit = hits.get(string) ?? 0;
-    hits.set(string, hit + 1);
+/** Keep the rotation for each articulation going across loop boundaries. */
+function takesOf(
+  notes: readonly ScheduledNote[],
+  hits: Map<string, number>,
+): number[] {
+  return notes.map((note) => {
+    const key = `${note.string}:${touchOf(note)}`;
+    const hit = hits.get(key) ?? 0;
+    hits.set(key, hit + 1);
     return hit % TAKES;
   });
 }
@@ -115,10 +120,11 @@ export function createStrumPlayer(): StrumPlayer {
         const offset = options.startSec ?? 0;
         const endSec =
           options.durationSec ?? (notes.at(-1)?.time ?? 0) + STRING_RING_SEC;
-        const takes = takesOf(notes);
+        const hits = new Map<string, number>();
+        let takes = takesOf(notes, hits);
         const ringing = new Map<
           number,
-          { gain: GainNode; source: AudioBufferSourceNode }
+          { gain: GainNode; source: AudioBufferSourceNode; midi: number }
         >();
         const sources = new Set<AudioBufferSourceNode>();
         let next = 0;
@@ -144,11 +150,23 @@ export function createStrumPlayer(): StrumPlayer {
         // Read the clock only now: rendering takes time.
         const startTime = context.currentTime + START_DELAY_SEC - offset;
 
+        const dampStrings = (note: ScheduledNote, when: number) => {
+          const seconds = note.dampAll ? PALM_CHOKE_SEC : CHOKE_SEC;
+          for (const [string, last] of ringing) {
+            const changed =
+              note.shape &&
+              note.shape[note.shape.length - string] !== last.midi;
+            if (note.dampAll || changed || string === note.string) {
+              last.gain.gain.setTargetAtTime(0, when, seconds / 3);
+              last.source.stop(when + seconds * 3);
+              ringing.delete(string);
+            }
+          }
+        };
+
         const playNote = (index: number, when: number) => {
           const note = notes[index];
-          const last = ringing.get(note.string);
-          last?.gain.gain.setTargetAtTime(0, when, CHOKE_SEC / 3);
-          last?.source.stop(when + CHOKE_SEC * 4);
+          dampStrings(note, when);
           const force = note.gain * (1 + (Math.random() - 0.5) * HIT_VARIATION);
 
           const gain = context.createGain();
@@ -156,7 +174,10 @@ export function createStrumPlayer(): StrumPlayer {
           gain.connect(master);
           const tone = context.createBiquadFilter();
           tone.type = "lowpass";
-          tone.frequency.value = HIT_HZ * force ** HIT_BRIGHTNESS;
+          // The short scrape of a muted string should cut through even on a soft tap.
+          tone.frequency.value = note.dead
+            ? 5100
+            : HIT_HZ * force ** HIT_BRIGHTNESS;
           tone.connect(gain);
 
           const source = context.createBufferSource();
@@ -170,12 +191,17 @@ export function createStrumPlayer(): StrumPlayer {
           });
           source.connect(tone);
           source.onended = () => {
+            if (ringing.get(note.string)?.source === source) {
+              ringing.delete(note.string);
+            }
             sources.delete(source);
             gain.disconnect();
           };
           source.start(when);
           sources.add(source);
-          ringing.set(note.string, { gain, source });
+          if (!note.dead) {
+            ringing.set(note.string, { gain, source, midi: note.midi });
+          }
         };
 
         const schedule = () => {
@@ -186,6 +212,8 @@ export function createStrumPlayer(): StrumPlayer {
                 break;
               }
               next = 0;
+              rendered = 0;
+              takes = takesOf(notes, hits);
               loopOffset += options.loopSec;
             }
             const note = notes[next];
@@ -195,7 +223,7 @@ export function createStrumPlayer(): StrumPlayer {
             playNote(next, startTime + loopOffset + note.time);
             next++;
           }
-          render(horizon + RENDER_AHEAD_SEC, 1);
+          render(horizon - loopOffset + RENDER_AHEAD_SEC, 1);
           if (
             !options.loopSec &&
             next >= notes.length &&

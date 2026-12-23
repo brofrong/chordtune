@@ -6,8 +6,8 @@ const KNEE = 0.7;
 const HEADROOM = 4;
 const CURVE_POINTS = 4097;
 const ROOM_SEC = 0.5;
-const ROOM_DECAY_SEC = 0.09;
-const ROOM_LEVEL = 0.22;
+const ROOM_DECAY_SEC = 0.065;
+const ROOM_LEVEL = 0.115;
 
 const outputs = new WeakMap<AudioContext, AudioNode>();
 
