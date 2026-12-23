@@ -113,6 +113,13 @@ export function SongCard({
 }) {
   const t = useTranslations("songs");
   const saved = useIsSaved(item.id);
+  const mark = saved && (
+    <ArrowDownToLine
+      role="img"
+      aria-label={t("onDevice")}
+      className="size-3.5 shrink-0 text-saved"
+    />
+  );
   const { shown, more } = chordPreview(item.chords);
   const facts = [
     item.level && t(`level.${item.level}`),
@@ -138,15 +145,12 @@ export function SongCard({
         />
       )}
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{item.title}</span>
+        <span className="flex items-center gap-1.5 font-medium">
+          <span className="truncate">{item.title}</span>
+          {ofArtist && mark}
+        </span>
         <span className="flex items-center gap-1.5 text-muted-foreground text-sm">
-          {saved && (
-            <ArrowDownToLine
-              role="img"
-              aria-label={t("onDevice")}
-              className="size-3.5 shrink-0 text-saved"
-            />
-          )}
+          {!ofArtist && mark}
           <span className="truncate">
             {[!ofArtist && item.artist, item.line && `«${item.line}»`]
               .filter(Boolean)

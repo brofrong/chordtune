@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import type { SongPlayer } from "@/features/player/engine";
 import { usePlayerState } from "@/features/player/use-player";
 import { VideoBox } from "@/features/player/video-box";
-import { formatSpeed } from "@/features/song/speed-chips";
+import { useSpeedFormat } from "@/features/song/speed-chips";
 
 import { ToolButton } from "../tool-button";
 
@@ -41,6 +41,7 @@ export function Transport({
   onStop: (bar: number) => void;
 }) {
   const t = useTranslations("editor.play");
+  const formatSpeed = useSpeedFormat();
   const playing = usePlayerState(player, (state) => state.playing);
   const loading = usePlayerState(player, (state) => state.loading);
   const bar = usePlayerState(player, (state) => state.bar);

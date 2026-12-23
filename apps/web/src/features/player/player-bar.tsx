@@ -16,7 +16,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { formatSpeed, SpeedChips } from "@/features/song/speed-chips";
+import { SpeedChips, useSpeedFormat } from "@/features/song/speed-chips";
 import { cn } from "@/lib/utils";
 
 import type { SongPlayer } from "./engine";
@@ -57,6 +57,7 @@ export function PlayerBar({
   preview: boolean;
 }) {
   const t = useTranslations("player");
+  const formatSpeed = useSpeedFormat();
   const toast = useToast();
   const playing = usePlayerState(player, (state) => state.playing);
   const loading = usePlayerState(player, (state) => state.loading);

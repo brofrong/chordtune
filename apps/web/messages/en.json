@@ -9,6 +9,7 @@
       "processor": "Processor",
       "library": "Library"
     },
+    "close": "Close",
     "language": "Language",
     "theme": {
       "title": "Theme",

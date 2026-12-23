@@ -3,7 +3,7 @@
 import { chordList, type DraftedSong, parse } from "@chordtune/chord-sheet";
 import { LoaderCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,6 +39,8 @@ export function DraftPreview({
   const [title, setTitle] = useState(song.title);
   const [artist, setArtist] = useState(song.artist);
   const [asked, setAsked] = useState<"open" | "edit" | null>(null);
+  const titleField = useRef<HTMLInputElement>(null);
+  const artistField = useRef<HTMLInputElement>(null);
   const chords = useMemo(
     () => chordList(parse(song.content).doc),
     [song.content],
@@ -60,6 +62,7 @@ export function DraftPreview({
   const finish = (next: "open" | "edit") => {
     setAsked(next);
     if (!title.trim() || !artist.trim()) {
+      (title.trim() ? artistField : titleField).current?.focus();
       return;
     }
     if (!session.data) {
@@ -92,22 +95,34 @@ export function DraftPreview({
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-title`}>{t("songTitle")}</Label>
           <Input
+            ref={titleField}
             id={`${id}-title`}
             value={title}
             maxLength={200}
             aria-invalid={missing.title}
             onChange={(event) => setTitle(event.target.value)}
           />
+          {missing.title && (
+            <p role="alert" className="text-destructive text-sm">
+              {t("titleMissing")}
+            </p>
+          )}
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-artist`}>{t("artist")}</Label>
           <Input
+            ref={artistField}
             id={`${id}-artist`}
             value={artist}
             maxLength={120}
             aria-invalid={missing.artist}
             onChange={(event) => setArtist(event.target.value)}
           />
+          {missing.artist && (
+            <p role="alert" className="text-destructive text-sm">
+              {t("artistMissing")}
+            </p>
+          )}
         </div>
       </div>
 
@@ -157,11 +172,6 @@ export function DraftPreview({
             {t("fix")}
           </Button>
         </div>
-        {(missing.title || missing.artist) && (
-          <p role="alert" className="text-destructive text-sm">
-            {t(missing.artist ? "artistMissing" : "titleMissing")}
-          </p>
-        )}
         {save.isError && (
           <p role="alert" className="text-destructive text-sm">
             {t("saveFailed")}

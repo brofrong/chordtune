@@ -1,13 +1,15 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
 
 export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5] as const;
 
-export function formatSpeed(speed: number): string {
-  return `${speed}×`;
+/** Writes a speed the way the language writes decimals: «0,75×», "0.75×". */
+export function useSpeedFormat(): (speed: number) => string {
+  const locale = useLocale();
+  return (speed) => `${speed.toLocaleString(locale)}×`;
 }
 
 /** Playback speed of the whole song: tempo and bars stay, time runs faster or slower. */
@@ -21,6 +23,7 @@ export function SpeedChips({
   className?: string;
 }) {
   const t = useTranslations("song");
+  const formatSpeed = useSpeedFormat();
   return (
     <div
       role="radiogroup"
