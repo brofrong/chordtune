@@ -126,7 +126,7 @@ async function page(request, url) {
   const copy = shellPaths.includes(path)
     ? await (await caches.open(SHELL)).match(path, MATCH)
     : null;
-  const song = songPage(path);
+  const song = songPage(path, url.searchParams.get("v"));
   const fallback = copy ?? (song && Response.redirect(song));
   try {
     const response = await (fallback
@@ -142,10 +142,15 @@ async function page(request, url) {
 }
 
 /** Where to look for a song on the device: its own page is rendered by the server. */
-function songPage(path) {
+function songPage(path, version) {
   const [, locale, artist, song] =
     /^\/(\w+)\/songs\/([^/]+)\/([^/]+)\/?$/.exec(path) ?? [];
-  return song ? `/${locale}/song?artist=${artist}&song=${song}` : null;
+  if (!song) {
+    return null;
+  }
+  return version
+    ? `/${locale}/song?v=${encodeURIComponent(version)}`
+    : `/${locale}/song?artist=${artist}&song=${song}`;
 }
 
 function withTimeout(promise, ms) {

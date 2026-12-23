@@ -166,6 +166,8 @@ describe("offline", () => {
     expect(answer?.headers.get("Location")).toEndWith(
       "/ru/song?artist=kino&song=zvezda",
     );
+    const version = await worker.get("/ru/songs/kino/zvezda?v=a1");
+    expect(version?.headers.get("Location")).toEndWith("/ru/song?v=a1");
   });
 
   test("any other page leads to the songs", async () => {

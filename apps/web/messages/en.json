@@ -246,7 +246,6 @@
     "savedOfflineToast": "Saved · available offline",
     "played": "Played",
     "back": "Back",
-    "edit": "Edit",
     "fix": "Fix",
     "copyLink": "Copy link",
     "linkCopied": "Link copied",
@@ -259,7 +258,23 @@
     "capoAuthor": "author's",
     "noBarre": "no barre",
     "capoEasy": "easy",
-    "asciiTabCapo": "{fret, plural, =0 {Tab for playing without a capo} other {Tab for a capo on fret {fret}}}"
+    "asciiTabCapo": "{fret, plural, =0 {Tab for playing without a capo} other {Tab for a capo on fret {fret}}}",
+    "fixCopy": "Fix my own copy",
+    "private": "Only I can see it",
+    "versions": {
+      "yours": "My version",
+      "original": "Original version",
+      "other": "Another version",
+      "others": "Other versions"
+    },
+    "delete": {
+      "title": "Delete this version?",
+      "public": "It disappears for everyone and cannot be brought back.",
+      "private": "It cannot be brought back.",
+      "confirm": "Delete",
+      "cancel": "Cancel",
+      "done": "Deleted"
+    }
   },
   "artist": {
     "back": "Back",
@@ -524,6 +539,11 @@
         "unknownRhythm": "there is no rhythm {what}",
         "unknownField": "unknown field {what}"
       }
+    },
+    "visibility": {
+      "label": "Who can see the song",
+      "draft": "Only me",
+      "published": "Everyone"
     }
   },
   "rhythm": {
@@ -586,7 +606,8 @@
     "removeFailed": "Could not remove it",
     "guestHint": "These songs live only here. <link>Sign in</link> to have them on every device",
     "needNetwork": "This needs a connection. Saved songs play without one",
-    "retry": "Try again"
+    "retry": "Try again",
+    "private": "Only I can see it"
   },
   "profile": {
     "title": "Profile",
@@ -597,7 +618,6 @@
     "likes": "{count, plural, one {<n>#</n> like} other {<n>#</n> likes}}",
     "saves": "{count, plural, one {<n>#</n> save} other {<n>#</n> saves}}",
     "songs": "Arrangements",
-    "draft": "Draft",
     "empty": "No arrangements yet.",
     "more": "Show more",
     "notFound": "User not found",
@@ -617,7 +637,8 @@
       "failed": "That didn't work. Try again."
     },
     "appearance": "Appearance",
-    "appearanceHint": "The scheme is saved to your account and is the same on every device. Theme and language are set per device."
+    "appearanceHint": "The scheme is saved to your account and is the same on every device. Theme and language are set per device.",
+    "private": "Only me"
   },
   "security": {
     "title": "Security",
@@ -764,9 +785,9 @@
     "playSelf": "Play it myself",
     "guitarVolume": "Guitar volume",
     "guitarOff": "Turn the guitar off",
-    "myTone": "My tone",
     "presetNone": "Clean",
-    "simple": "Easier",
+    "ownTone": "Make my own…",
+    "simple": "Easy chords",
     "capo": "Capo",
     "transpose": "Key",
     "lower": "Lower",
@@ -780,6 +801,7 @@
     },
     "loop": "Loop the section",
     "loopPart": "Repeat: {name}",
+    "viewAndRhythm": "View and rhythm",
     "metronome": "Metronome",
     "countIn": "Count-in",
     "shapes": "Chord shapes",
@@ -897,7 +919,8 @@
       "land": "string {string}, fret {fret}",
       "lift": "lift",
       "barre": "barre at fret {fret}"
-    }
+    },
+    "tempo": "Tempo {percent}%"
   },
   "processor": {
     "title": "Processor",
@@ -944,6 +967,8 @@
     "moveRight": "Closer to the speakers",
     "remove": "Remove",
     "knobHint": "Double click for the default, Shift to be precise",
+    "moreKnobs": "More",
+    "lessKnobs": "Less",
     "typeValue": "{name}: {value}, type a number",
     "units": {
       "dB": "dB",

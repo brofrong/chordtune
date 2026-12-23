@@ -181,29 +181,42 @@ export async function getOffline(id: string): Promise<ArrangementView | null> {
   return found ? withSongDefaults(found) : null;
 }
 
-export type SongAddress = { id: string } | { artist: string; song: string };
+export type SongAddress =
+  /** Without `exact` it is the song behind the id, not this arrangement of it. */
+  { id: string; exact?: boolean } | { artist: string; song: string };
 
-/** The song on the device by its id or its address: the saved copy, or else the opened one. */
+/**
+ * The song on the device by its id or its address: the saved copy, or else the opened one. Like on
+ * the site, the owner's own arrangement of the song goes before the others.
+ */
 export async function findOnDevice(
   address: SongAddress,
 ): Promise<ArrangementView | null> {
   const database = await db();
-  if ("id" in address) {
-    const found =
-      (await database.get("songs", address.id)) ??
-      (await database.get("visited", address.id));
-    return found ? withSongDefaults(found.arrangement) : null;
+  const known =
+    "id" in address
+      ? ((await database.get("songs", address.id)) ??
+        (await database.get("visited", address.id)))
+      : null;
+  if ("id" in address && address.exact) {
+    return known ? withSongDefaults(known.arrangement) : null;
   }
-  for (const store of ["songs", "visited"] as const) {
-    const found = (await database.getAll(store)).find(
-      ({ arrangement: { artist, song } }) =>
-        artist?.slug === address.artist && song.slug === address.song,
-    );
-    if (found) {
-      return withSongDefaults(found.arrangement);
-    }
-  }
-  return null;
+  const same = ({ arrangement: { artist, song } }: StoredSong | VisitedSong) =>
+    "id" in address
+      ? known && song.id === known.arrangement.song.id
+      : artist?.slug === address.artist && song.slug === address.song;
+  const copies = [
+    ...(await database.getAll("songs")),
+    ...(await database.getAll("visited")),
+  ].filter(same);
+  const user = deviceOwner();
+  const found =
+    copies.find(
+      ({ arrangement }) => user !== null && arrangement.author?.id === user,
+    ) ??
+    known ??
+    copies[0];
+  return found ? withSongDefaults(found.arrangement) : null;
 }
 
 /** Saved songs, newest first. */
@@ -239,17 +252,23 @@ export async function listSaved(): Promise<SavedSong[]> {
 const OWNER_KEY = "chordtune.offline-owner";
 let owner: string | null = null;
 
+/** Whose account was signed in here last; known without a network. */
+function deviceOwner(): string | null {
+  try {
+    return localStorage.getItem(OWNER_KEY) ?? owner;
+  } catch {
+    // Storage may be refused; then it is known until the page is closed.
+    return owner;
+  }
+}
+
 /**
  * Called before the device and the account are brought together. Songs removed and played while
  * another account was signed in are that account's news: here they would take songs away from this
  * one. Songs saved without an account stay for whoever signs in.
  */
 export async function claimDevice(userId: string) {
-  try {
-    owner = localStorage.getItem(OWNER_KEY) ?? owner;
-  } catch {
-    // Storage may be refused; then it is known until the page is closed.
-  }
+  owner = deviceOwner();
   if (owner !== null && owner !== userId) {
     const tx = (await db()).transaction(["removed", "queue"], "readwrite");
     await tx.objectStore("removed").clear();
@@ -336,6 +355,20 @@ export async function rememberVisited(arrangement: ArrangementView) {
   const keys = await tx.store.index("visitedAt").getAllKeys();
   for (const key of keys.slice(0, Math.max(0, keys.length - MAX_VISITED))) {
     await tx.store.delete(key);
+  }
+  await tx.done;
+}
+
+/** A deleted song leaves nothing on the device: no copy, no trace among the opened, no plays. */
+export async function forgetSong(id: string) {
+  await removeOffline(id);
+  const tx = (await db()).transaction(["visited", "queue"], "readwrite");
+  await tx.objectStore("visited").delete(id);
+  const queue = tx.objectStore("queue");
+  for (const play of await queue.getAll()) {
+    if (play.arrangementId === id && play.key !== undefined) {
+      await queue.delete(play.key);
+    }
   }
   await tx.done;
 }

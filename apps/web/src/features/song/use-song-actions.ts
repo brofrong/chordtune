@@ -175,6 +175,8 @@ export function useSongActions(
   };
 
   return {
+    // A page rendered without the viewer does not know about their own arrangement.
+    versions: mine.data?.versions ?? arrangement.versions,
     stats,
     me,
     pending,

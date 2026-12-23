@@ -98,16 +98,17 @@ function Loader({ editId }: { editId: string | null }) {
     );
   }
   const authorId = data?.author?.id ?? null;
+  // Someone else's song is copied, not changed.
+  const foreign =
+    editId !== null &&
+    Boolean(session.data) &&
+    authorId !== session.data?.user.id;
   return (
     <EditorScreen
       key={version}
       editId={editId}
-      // Someone else's song is copied, not changed.
-      foreign={
-        editId !== null &&
-        Boolean(session.data) &&
-        authorId !== session.data?.user.id
-      }
+      foreign={foreign}
+      visibility={foreign ? "draft" : (data?.status ?? "published")}
       opened={opened}
       onReopen={(next) => {
         setOpened(next);

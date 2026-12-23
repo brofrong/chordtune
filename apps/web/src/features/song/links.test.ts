@@ -1,6 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
-import { artistHref, wikipediaUrl } from "./links";
+import { artistHref, songHref, versionHref, wikipediaUrl } from "./links";
+
+test("a song has one address, each arrangement of it one more", () => {
+  const song = { id: "a", artistSlug: "kino", songSlug: "zvezda" };
+  expect(songHref(song, false)).toBe("/songs/kino/zvezda");
+  expect(versionHref(song, false)).toEqual({
+    pathname: "/songs/kino/zvezda",
+    query: { v: "a" },
+  });
+  expect(songHref(song, true)).toMatchObject({ query: { id: "a" } });
+  expect(versionHref(song, true)).toMatchObject({ query: { v: "a" } });
+});
 
 describe("artistHref", () => {
   test("a page per artist on the web, the slug in the query in the app", () => {

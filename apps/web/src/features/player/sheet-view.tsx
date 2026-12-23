@@ -10,7 +10,14 @@ import { cn } from "@/lib/utils";
 import type { SongPlayer } from "./engine";
 import { barInk, type Ink, type Score } from "./ink";
 import { SectionName } from "./section-name";
-import type { Block, Cell, Piece, Row, Sheet } from "./sheet";
+import {
+  type Block,
+  type Cell,
+  gluedGroups,
+  type Piece,
+  type Row,
+  type Sheet,
+} from "./sheet";
 import { Staff, staffWidth } from "./staff";
 
 /** Letters are about this wide against the size of the text. */
@@ -283,19 +290,36 @@ function Run({
         silent ? "gap-y-[0.35em]" : "gap-y-[0.9em]",
       )}
     >
-      {cells.map(({ cell, tail, ink, repeats }) => (
-        <StaffCell
-          key={cell.id}
-          cell={cell}
-          tail={tail}
-          score={silent || (own && !cell.tab) ? null : shown}
-          ink={ink}
-          worded={worded}
-          sung={sung}
-          silent={silent}
-          repeats={repeats}
-        />
-      ))}
+      {gluedGroups(cells, ({ cell }) => cell.glued).map((group) => {
+        const shownCells = group.map(({ cell, tail, ink, repeats }) => (
+          <StaffCell
+            key={cell.id}
+            cell={cell}
+            tail={tail}
+            score={silent || (own && !cell.tab) ? null : shown}
+            ink={ink}
+            worded={worded}
+            sung={sung}
+            silent={silent}
+            repeats={repeats}
+          />
+        ));
+        return group.length === 1 ? (
+          shownCells
+        ) : (
+          // Wider than the page, they part after all: the word is the only place to.
+          <div
+            key={`glued-${group[0]?.cell.id}`}
+            className="flex min-w-0 max-w-full flex-wrap items-stretch gap-y-[inherit]"
+            style={{
+              flexGrow: group.length,
+              minWidth: `min(100%, ${group.reduce((sum, { ink }) => sum + staffWidth(ink), 0)}px)`,
+            }}
+          >
+            {shownCells}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -330,9 +354,18 @@ function RowView({ row }: { row: Row }) {
       const tail = tailOf(row.cells);
       return (
         <p className="text-balance leading-[2.5]">
-          {row.cells.slice(0, tail).map((cell) => (
-            <TextCell key={cell.id} cell={cell} />
-          ))}
+          {gluedGroups(row.cells.slice(0, tail), ({ glued }) => glued).map(
+            (cells) => (
+              <span
+                key={cells[0]?.id}
+                className={cells.length > 1 ? "whitespace-nowrap" : undefined}
+              >
+                {cells.map((cell) => (
+                  <TextCell key={cell.id} cell={cell} />
+                ))}
+              </span>
+            ),
+          )}
           {/* Words inside still wrap; the chords after them do not leave them. */}
           <span className="whitespace-nowrap">
             {row.cells.slice(tail).map((cell, index, { length }) => (
@@ -353,7 +386,14 @@ function tailOf(cells: readonly Cell[]): number {
   const last = cells.findLastIndex(({ pieces }) =>
     pieces.some(({ text }) => text.trim()),
   );
-  return cells.length - 1 - last > MAX_GLUED ? cells.length : last;
+  if (cells.length - 1 - last > MAX_GLUED) {
+    return cells.length;
+  }
+  let from = last;
+  while (cells[from - 1]?.glued) {
+    from--;
+  }
+  return from;
 }
 
 /** A plain space would let the row break before the chord after it; the last one is not needed. */

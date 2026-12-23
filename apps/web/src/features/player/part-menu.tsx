@@ -4,7 +4,6 @@ import { CHORDS_TRACK } from "@chordtune/audio";
 import type { SongPart } from "@chordtune/chord-sheet";
 import {
   ChevronDown,
-  ChevronRight,
   Drum,
   Guitar,
   GuitarElectric,
@@ -25,7 +24,7 @@ import {
 } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { Link } from "@/i18n/navigation";
+import { useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 import type { SongPlayer } from "./engine";
@@ -42,6 +41,9 @@ const ICONS: Record<SongPart["instrument"], LucideIcon> = {
   vocals: MicVocal,
   other: Music,
 };
+
+/** Not a sound but the way to the processor, where one is made for this part. */
+const OWN_TONE = "own";
 
 export type PresetChoice = { id: string; name: string };
 
@@ -80,6 +82,7 @@ export function PartMenu({
   guitar: PlayAlong;
 }) {
   const t = useTranslations("player");
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const tracks = usePlayerState(player, (state) => state.tracks);
   const source = usePlayerState(player, (state) => state.source);
@@ -244,11 +247,18 @@ export function PartMenu({
                       {t("preset")}
                       <select
                         value={track?.preset ?? entry.preset ?? ""}
-                        onChange={(event) =>
+                        onChange={({ target }) => {
+                          if (target.value === OWN_TONE && songId) {
+                            router.push({
+                              pathname: "/processor",
+                              query: { song: songId, part: entry.id },
+                            });
+                            return;
+                          }
                           player.setTrack(entry.id, {
-                            preset: event.target.value || null,
-                          })
-                        }
+                            preset: target.value || null,
+                          });
+                        }}
                         className="h-8 min-w-0 max-w-44 cursor-pointer truncate rounded-full bg-background/60 px-2.5 font-medium text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring"
                       >
                         <option value="">{t("presetNone")}</option>
@@ -257,23 +267,11 @@ export function PartMenu({
                             {name}
                           </option>
                         ))}
+                        {songId && (
+                          <option value={OWN_TONE}>{t("ownTone")}</option>
+                        )}
                       </select>
                     </label>
-                  )}
-                  {songId && entry.presets.length > 0 && (
-                    <Link
-                      href={{
-                        pathname: "/processor",
-                        query: { song: songId, part: entry.id },
-                      }}
-                      className="-mx-3 -mb-2.5 flex h-11 items-center justify-between rounded-xl px-3 font-medium text-foreground text-sm outline-none hover:bg-background/40 focus-visible:ring-3 focus-visible:ring-ring"
-                    >
-                      {t("myTone")}
-                      <ChevronRight
-                        aria-hidden
-                        className="size-4 text-muted-foreground"
-                      />
-                    </Link>
                   )}
                 </div>
               )}

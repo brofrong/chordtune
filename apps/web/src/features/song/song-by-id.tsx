@@ -16,16 +16,25 @@ import { SongView } from "./song-view";
 
 /**
  * `/song?id=…` in the app, `/song?artist=…&song=…` where the service worker sends a song's address
- * without a network.
+ * without a network. `/song?v=…` is this very arrangement, even for who has one of their own.
  */
 export function SongById() {
   const params = useSearchParams();
   const id = params.get("id");
+  const version = params.get("v");
   const artist = params.get("artist");
   const song = params.get("song");
   return (
     <SongByAddress
-      address={id ? { id } : artist && song ? { artist, song } : null}
+      address={
+        version
+          ? { id: version, exact: true }
+          : id
+            ? { id }
+            : artist && song
+              ? { artist, song }
+              : null
+      }
     />
   );
 }
@@ -48,7 +57,10 @@ export function SongByAddress({ address }: { address: SongAddress | null }) {
     networkMode: "always",
   });
   const byId = useQuery({
-    ...trpc.arrangements.byId.queryOptions({ id: id ?? "" }),
+    ...trpc.arrangements.byId.queryOptions({
+      id: id ?? "",
+      preferOwn: Boolean(address && "id" in address && !address.exact),
+    }),
     enabled: id !== null && online,
     retry: false,
   });

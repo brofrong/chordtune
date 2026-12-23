@@ -119,9 +119,10 @@ export function ProfileView({ profile }: { profile: Profile }) {
                 <SongCard
                   key={item.id}
                   item={item}
+                  exact
                   badge={
                     item.status === "draft" ? (
-                      <Badge variant="secondary">{t("draft")}</Badge>
+                      <Badge variant="secondary">{t("private")}</Badge>
                     ) : undefined
                   }
                 />

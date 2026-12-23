@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 
 import { getFile } from "@/features/library/offline-store";
 import { useIsSaved } from "@/features/library/use-device-songs";
-import { songHref } from "@/features/song/links";
+import { songHref, versionHref } from "@/features/song/links";
 import { Link } from "@/i18n/navigation";
 import type { ArrangementListItem } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
@@ -102,6 +102,7 @@ export function SongCard({
   item,
   rank,
   ofArtist = false,
+  exact = false,
   badge,
 }: {
   item: ArrangementListItem;
@@ -109,6 +110,8 @@ export function SongCard({
   rank?: number;
   /** Listed among the songs of its artist, so the row does without the name and the picture. */
   ofArtist?: boolean;
+  /** In a list of someone's arrangements: opens this one, not the one at the song's address. */
+  exact?: boolean;
   badge?: React.ReactNode;
 }) {
   const t = useTranslations("songs");
@@ -127,7 +130,7 @@ export function SongCard({
   ].filter(Boolean);
   return (
     <Link
-      href={songHref(item)}
+      href={(exact ? versionHref : songHref)(item)}
       className={cn(
         "flex items-center gap-3 rounded-2xl p-2 outline-none transition-[background-color,transform] hover:bg-surface focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.99] active:bg-surface",
         ofArtist ? "h-15" : "h-17",

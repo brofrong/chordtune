@@ -9,7 +9,7 @@ import { toListItem } from "@/features/library/list-item";
 import { useVisitedSongs } from "@/features/library/use-device-songs";
 import { songHref } from "@/features/song/links";
 import { Link } from "@/i18n/navigation";
-import { useTRPC } from "@/lib/trpc";
+import { type ArrangementListItem, useTRPC } from "@/lib/trpc";
 
 import { shelfClass } from "./shelves";
 import { ArtistCover } from "./song-card";
@@ -30,11 +30,15 @@ export function RecentSongs() {
     return null;
   }
   const here = visited.data.map(toListItem);
-  const ids = new Set(here.map((item) => item.id));
-  const items = [
-    ...here,
-    ...(played.data ?? []).filter((item) => !ids.has(item.id)),
-  ].slice(0, SHOWN);
+  // Arrangements of one song share its address, so they are one row.
+  const songs = new Map<string, ArrangementListItem>();
+  for (const item of [...here, ...(played.data ?? [])]) {
+    const address = `${item.artistSlug}/${item.songSlug}`;
+    if (!songs.has(address)) {
+      songs.set(address, item);
+    }
+  }
+  const items = [...songs.values()].slice(0, SHOWN);
   if (items.length === 0) {
     return null;
   }

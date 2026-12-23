@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bookmark, Heart, Music, X } from "lucide-react";
+import { Bookmark, Heart, LockKeyhole, Music, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -170,6 +170,29 @@ function Account({ tab }: { tab: "liked" | "mine" }) {
   const songs = tab === "liked" ? liked : mine;
   const icon = tab === "liked" ? Heart : Music;
 
+  if (mine.data?.length && tab === "mine") {
+    return (
+      <ul className={songListClass}>
+        {mine.data.map((item) => (
+          <li key={item.id}>
+            <SongCard
+              item={item}
+              exact
+              badge={
+                item.status === "draft" ? (
+                  <LockKeyhole
+                    role="img"
+                    aria-label={t("private")}
+                    className="size-3.5 shrink-0"
+                  />
+                ) : undefined
+              }
+            />
+          </li>
+        ))}
+      </ul>
+    );
+  }
   if (songs.data?.length) {
     return <Songs items={songs.data} />;
   }

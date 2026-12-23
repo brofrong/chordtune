@@ -154,8 +154,8 @@ export function ChangeView({
         )}
         <div className="flex items-center gap-4">
           {!ear.on && (
-            <p className="font-semibold text-3xl tabular-nums tracking-tight md:text-4xl low:text-2xl">
-              {Math.round(speed * 100)}%
+            <p className="whitespace-nowrap font-semibold text-xl tabular-nums tracking-tight md:text-2xl">
+              {t("tempo", { percent: Math.round(speed * 100) })}
             </p>
           )}
           <button

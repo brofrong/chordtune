@@ -29,6 +29,8 @@ export type Cell = {
   tab: { block: TabBlock; bar: TabBar } | null;
   /** «×2» after the last bar of a repeated phrase. */
   times: number | null;
+  /** Its last word goes on in the next bar: a row must not end between them. */
+  glued: boolean;
 };
 
 export type Row =
@@ -74,28 +76,60 @@ function groupsOf(items: readonly Item[]): Group[] {
   return groups;
 }
 
-/** A chord inside a word takes the whole word with it, so a line never breaks a word. */
-function keepWords(cells: { pieces: Piece[] }[]) {
-  for (let i = cells.length - 1; i > 0; i--) {
-    const from = cells[i - 1]?.pieces.at(-1);
-    const to = cells[i]?.pieces;
+/**
+ * A chord inside a word takes the whole word with it, so a line never breaks a word. Where a
+ * chord stands over the head of the word too, both bars stay as they are and are glued.
+ */
+function keepWords(cells: { pieces: Piece[]; glued: boolean }[]) {
+  for (let i = cells.length - 2; i >= 0; i--) {
+    const from = cells[i]?.pieces.findLast(({ text }) => text !== "");
+    // A bar in the middle of a long word may have given its letters away already.
+    const next = cells.findIndex(
+      ({ pieces }, at) => at > i && pieces.some(({ text }) => text !== ""),
+    );
+    const to = cells[next]?.pieces;
     if (
       !from ||
       !to ||
       !/\S$/.test(from.text) ||
-      !/^\S/.test(to[0]?.text ?? "")
+      !/^\S/.test(to.find(({ text }) => text !== "")?.text ?? "")
     ) {
       continue;
     }
     const at = from.text.search(/\S+$/);
-    const head = from.text.slice(at);
+    const crossed = [
+      ...(cells[i]?.pieces.slice(cells[i].pieces.indexOf(from) + 1) ?? []),
+      ...cells.slice(i + 1, next).flatMap(({ pieces }) => pieces),
+    ].some(({ chord }) => chord);
     // A line that has only this word before the chord keeps its first chord over it.
-    if (at === 0 && from.chord) {
+    if ((at === 0 && from.chord) || crossed) {
+      for (const cell of cells.slice(i, next)) {
+        cell.glued = true;
+      }
       continue;
     }
+    const head = from.text.slice(at);
     from.text = from.text.slice(0, at);
     to.unshift({ chord: null, text: head });
   }
+}
+
+/** Bars that go to the next row only together. */
+export function gluedGroups<T>(
+  cells: readonly T[],
+  isGlued: (cell: T) => boolean,
+): T[][] {
+  const groups: T[][] = [];
+  let open = false;
+  for (const cell of cells) {
+    if (open) {
+      groups.at(-1)?.push(cell);
+    } else {
+      groups.push([cell]);
+    }
+    open = isGlued(cell);
+  }
+  return groups;
 }
 
 type Place = { events: Map<string, Span[]> };
@@ -190,6 +224,7 @@ function tabCells(block: TabBlock, start: number): Omit<Cell, "id">[] {
     pieces: [],
     tab: { block, bar },
     times: bar.repeatClose,
+    glued: false,
   }));
 }
 
@@ -207,7 +242,13 @@ function lineRow(
   const barred = items.some((item) => item.type === "bar");
 
   const open = (spans: Span[] = []): Draft => {
-    const draft: Draft = { spans, pieces: [], tab: null, times: null };
+    const draft: Draft = {
+      spans,
+      pieces: [],
+      tab: null,
+      times: null,
+      glued: false,
+    };
     drafts.push(draft);
     return draft;
   };

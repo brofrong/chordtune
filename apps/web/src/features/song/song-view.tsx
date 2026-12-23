@@ -72,6 +72,7 @@ import { type ArrangementView, useTRPC } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 
 import { CapoPicker } from "./capo-picker";
+import { DeleteSheet } from "./delete-sheet";
 import { artistHref, isCapacitor } from "./links";
 import { useSongSettings } from "./song-settings";
 import { useSongActions } from "./use-song-actions";
@@ -391,6 +392,7 @@ export function SongView({
     }
   };
 
+  const [deleting, setDeleting] = useState(false);
   const { artist, song } = arrangement;
   const basics = [
     arrangement.key && transpose === 0 ? arrangement.key : null,
@@ -678,8 +680,9 @@ export function SongView({
               <SongInfo
                 arrangement={arrangement}
                 basics={basics}
-                views={actions.stats.views}
+                actions={actions}
                 isAuthor={isAuthor}
+                onDelete={() => setDeleting(true)}
               />
             )}
           </>
@@ -701,6 +704,13 @@ export function SongView({
           )}
         </PopoverContent>
       </Popover>
+      {isAuthor && (
+        <DeleteSheet
+          arrangement={arrangement}
+          open={deleting}
+          onOpenChange={setDeleting}
+        />
+      )}
     </article>
   );
 }
@@ -709,11 +719,12 @@ export function SongView({
 const takesAmp = ({ instrument }: SongPart) =>
   instrument === "guitar" || instrument === "bass";
 
-/** Sounds of the amp that suit a part. */
+/** Sounds of the amp that suit a part, and the one its author chose, whatever it is. */
 function presetsOf(part: SongPart) {
   return RIG_PRESETS.filter(
-    ({ instrument, group }) =>
-      instrument === part.instrument && group !== "song",
+    ({ id, instrument, group }) =>
+      id === part.preset ||
+      (instrument === part.instrument && group !== "song"),
   );
 }
 

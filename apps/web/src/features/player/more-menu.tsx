@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   Printer,
+  Trash2,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -19,12 +20,14 @@ import { ExportSong } from "@/features/import/export-song";
 import { profileHref } from "@/features/profile/links";
 import { isCapacitor } from "@/features/song/links";
 import type { SongActionsState } from "@/features/song/use-song-actions";
+import { Versions } from "@/features/song/versions";
 import { Link } from "@/i18n/navigation";
 import { formatCount } from "@/lib/format";
 import type { ArrangementView } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 
 import type { SongPlayer, Source } from "./engine";
+import { Fold } from "./fold";
 import type { Sheet } from "./sheet";
 import { usePlayerState } from "./use-player";
 
@@ -118,27 +121,35 @@ export function MoreMenu({
           onChange={loopSection}
         />
       )}
-      <Toggle
-        label={t("metronome")}
-        checked={metronome}
-        onChange={(on) => player.setMetronome(on)}
-      />
-      <Toggle
-        label={t("countIn")}
-        checked={countIn}
-        onChange={(on) => player.setCountIn(on)}
-      />
-      <Rule />
-      <Toggle label={t("shapes")} checked={shapes} onChange={onShapes} />
-      <Setting label={t("textSize")}>
-        <Stepper
-          value="Aa"
-          down={t("smaller")}
-          up={t("bigger")}
-          onDown={() => onTextStep(Math.max(textStep.min, textStep.value - 1))}
-          onUp={() => onTextStep(Math.min(textStep.max, textStep.value + 1))}
+      <Fold
+        label={t("viewAndRhythm")}
+        note={[metronome && t("metronome"), countIn && t("countIn")]
+          .filter(Boolean)
+          .join(", ")}
+      >
+        <Toggle
+          label={t("metronome")}
+          checked={metronome}
+          onChange={(on) => player.setMetronome(on)}
         />
-      </Setting>
+        <Toggle
+          label={t("countIn")}
+          checked={countIn}
+          onChange={(on) => player.setCountIn(on)}
+        />
+        <Toggle label={t("shapes")} checked={shapes} onChange={onShapes} />
+        <Setting label={t("textSize")}>
+          <Stepper
+            value="Aa"
+            down={t("smaller")}
+            up={t("bigger")}
+            onDown={() =>
+              onTextStep(Math.max(textStep.min, textStep.value - 1))
+            }
+            onUp={() => onTextStep(Math.min(textStep.max, textStep.value + 1))}
+          />
+        </Setting>
+      </Fold>
     </div>
   );
 }
@@ -211,25 +222,31 @@ export function SongMenu({
   );
 }
 
-/** Files of the song and who wrote it. */
+/** Other arrangements of the song, its files and who wrote this one. */
 export function SongInfo({
   arrangement,
   basics,
-  views,
+  actions,
   isAuthor,
+  onDelete,
 }: {
   arrangement: ArrangementView;
   /** Key and tempo: a phone has no room for them over the song. */
   basics: readonly string[];
-  views: number;
+  actions: SongActionsState;
   isAuthor: boolean;
+  onDelete: () => void;
 }) {
   const t = useTranslations("song");
   const tPlayer = useTranslations("player");
   const { author } = arrangement;
+  const { versions, signedIn, stats } = actions;
+  // Someone else's song becomes the viewer's own copy, once: after that they fix the copy.
+  const canCopy = signedIn && !isAuthor && !versions?.yours;
   return (
     <div className="flex flex-col">
       <Rule />
+      {versions && <Versions arrangement={arrangement} versions={versions} />}
       {/* The app's web view has nowhere to download to. */}
       {!isCapacitor && (
         <ExportSong arrangement={arrangement}>
@@ -245,35 +262,51 @@ export function SongInfo({
         </ExportSong>
       )}
       <div className="flex items-center gap-1 px-1 pt-1 text-muted-foreground text-xs">
-        <span className="min-w-0 flex-1 truncate px-2">
-          {basics.length > 0 && (
-            <span className="block truncate tabular-nums md:hidden">
-              {basics.join(" · ")}
+        <span className="min-w-0 flex-1 px-2 leading-snug">
+          {/* An author knows whose it is. */}
+          {!isAuthor && (
+            <span className="block truncate">
+              {author?.username ? (
+                <Link
+                  href={profileHref(author.username)}
+                  className="underline-offset-4 hover:text-foreground hover:underline"
+                >
+                  {t("by", { name: author.name || author.username })}
+                </Link>
+              ) : (
+                t("by", { name: author?.name || t("anonymous") })
+              )}
             </span>
           )}
-          {author?.username ? (
-            <Link
-              href={profileHref(author.username)}
-              className="underline-offset-4 hover:text-foreground hover:underline"
-            >
-              {t("by", { name: author.name || author.username })}
-            </Link>
-          ) : (
-            t("by", { name: author?.name || t("anonymous") })
-          )}
-          <span className="tabular-nums">
-            {" · "}
-            {tPlayer("viewCount", { count: views })}
+          <span className="block tabular-nums">
+            {basics.length > 0 && (
+              <span className="md:hidden">{basics.join(" · ")} · </span>
+            )}
+            <span className="whitespace-nowrap">
+              {arrangement.status === "draft"
+                ? t("private")
+                : tPlayer("viewCount", { count: stats.views })}
+            </span>
           </span>
         </span>
         {isAuthor && (
+          <button
+            type="button"
+            aria-label={t("delete.title")}
+            title={t("delete.confirm")}
+            onClick={onDelete}
+            className={quiet}
+          >
+            <Trash2 className="size-4" />
+          </button>
+        )}
+        {(isAuthor || canCopy) && (
           <Link
             href={{ pathname: "/songs/new", query: { edit: arrangement.id } }}
-            title={t("edit")}
             className="flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-foreground text-sm outline-none transition-colors hover:bg-surface-2 focus-visible:ring-3 focus-visible:ring-ring"
           >
             <Pencil className="size-4" />
-            {t("fix")}
+            {t(isAuthor ? "fix" : "fixCopy")}
           </Link>
         )}
       </div>

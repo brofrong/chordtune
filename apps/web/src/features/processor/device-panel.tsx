@@ -12,9 +12,15 @@ import {
   RIG_MIN_TEMPO,
   syncedDelayMs,
 } from "@chordtune/audio";
-import { ChevronLeft, ChevronRight, FileAudio, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FileAudio,
+  Trash2,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useToast } from "@/components/toast";
 import { cn } from "@/lib/utils";
@@ -24,6 +30,7 @@ import { paintOf } from "./device-look";
 import { useDeviceText } from "./device-text";
 import { Knob, useValueText } from "./knob";
 import { openCabinet } from "./live-rig";
+import { isMainKnob } from "./main-knobs";
 import { ResponseCurve } from "./response-curve";
 import { SpeakerMic } from "./speaker-mic";
 import { toneActions } from "./tone-store";
@@ -250,35 +257,72 @@ export function Choice({
   );
 }
 
-const knobsClass =
-  "flex flex-wrap justify-center gap-x-2 gap-y-4 sm:justify-start sm:gap-x-5";
-
 function Knobs({
   slot,
   hide = [],
-  children,
+  tempo,
 }: {
   slot: FxSlot;
   hide?: readonly string[];
-  children?: React.ReactNode;
+  /** The tempo of the tone, where it stands in for a knob of the device. */
+  tempo?: number;
 }) {
+  const t = useTranslations("processor");
   const text = useDeviceText();
+  const [open, setOpen] = useState(false);
   const values = slot.params as Record<string, number>;
+  const params = fxParamList(slot.type)
+    .filter(isNumber)
+    .filter(({ id }) => !hide.includes(id));
+  const rest = params.filter(({ id }) => !isMainKnob(slot.type, id));
+  const main = params.length - rest.length + (tempo === undefined ? 0 : 1);
   return (
-    <div className={knobsClass}>
-      {children}
-      {fxParamList(slot.type)
-        .filter(isNumber)
-        .filter(({ id }) => !hide.includes(id))
-        .map((param) => (
+    <div className="flex flex-col gap-1">
+      <div
+        className={cn(
+          "flex flex-wrap justify-center gap-x-2 gap-y-4 sm:justify-start sm:gap-x-5",
+          // Four fit a phone when they share its width evenly.
+          main > 3 &&
+            "max-sm:grid max-sm:grid-cols-4 max-sm:justify-items-center max-sm:gap-x-0",
+        )}
+      >
+        {tempo !== undefined && (
+          <Knob
+            label={t("tempo")}
+            param={TEMPO}
+            value={tempo}
+            format={(value) => String(Math.round(value))}
+            onChange={(value) => toneActions.tempo(Math.round(value))}
+          />
+        )}
+        {params.map((param) => (
           <Knob
             key={param.id}
             label={text.param(param)}
             param={param}
             value={values[param.id]}
             onChange={(value) => change(slot, param, value)}
+            className={cn(
+              rest.includes(param) && "max-md:order-1",
+              rest.includes(param) && !open && "max-md:hidden",
+            )}
           />
         ))}
+      </div>
+      {rest.length > 0 && (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="-mb-2 flex h-11 items-center gap-1 self-center rounded-full px-4 font-medium text-sm outline-none transition-colors hover:bg-current/10 focus-visible:ring-3 focus-visible:ring-current/45 md:hidden"
+        >
+          {t(open ? "lessKnobs" : "moreKnobs")}
+          <ChevronDown
+            aria-hidden
+            className={cn("size-4 transition-transform", open && "rotate-180")}
+          />
+        </button>
+      )}
     </div>
   );
 }
@@ -328,17 +372,11 @@ function DelayControls({
   return (
     <>
       <Choices slot={slot} />
-      <Knobs slot={slot} hide={synced ? ["time"] : []}>
-        {synced && (
-          <Knob
-            label={t("tempo")}
-            param={TEMPO}
-            value={tempo}
-            format={(value) => String(Math.round(value))}
-            onChange={(value) => toneActions.tempo(Math.round(value))}
-          />
-        )}
-      </Knobs>
+      <Knobs
+        slot={slot}
+        hide={synced ? ["time"] : []}
+        tempo={synced ? tempo : undefined}
+      />
       {sync !== "off" && (
         <div className="flex items-center gap-3">
           <button

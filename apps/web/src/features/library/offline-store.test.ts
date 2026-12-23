@@ -13,6 +13,7 @@ import {
   enqueuePlayed,
   findOnDevice,
   flushQueue,
+  forgetSong,
   getFile,
   getOffline,
   listOffline,
@@ -157,6 +158,36 @@ describe("opened songs", () => {
     expect((await findOnDevice({ id: "a" }))?.song.title).toBe("saved");
     expect(await findOnDevice({ id: "b" })).toBeNull();
     expect(await findOnDevice({ artist: "radiohead", song: "no" })).toBeNull();
+  });
+
+  test("the owner's own arrangement of a song goes first, unless one is asked for", async () => {
+    const by = (id: string, author: string) =>
+      ({
+        ...song(id),
+        song: { id: "s", title: "Creep", slug: "creep" },
+        artist: { slug: "radiohead" },
+        author: { id: author },
+      }) as ArrangementView;
+    await saveOffline(by("a", "other"));
+    await rememberVisited(by("b", "me"));
+    const address = { artist: "radiohead", song: "creep" };
+    expect((await findOnDevice(address))?.id).toBe("a");
+    await claimDevice("me");
+    expect((await findOnDevice(address))?.id).toBe("b");
+    expect((await findOnDevice({ id: "a" }))?.id).toBe("b");
+    expect((await findOnDevice({ id: "a", exact: true }))?.id).toBe("a");
+  });
+
+  test("a deleted song leaves nothing behind", async () => {
+    await saveOffline(song("a"));
+    await rememberVisited(song("a"));
+    await enqueuePlayed("a");
+    await enqueuePlayed("b");
+    await forgetSong("a");
+    expect(await findOnDevice({ id: "a" })).toBeNull();
+    const sent: string[] = [];
+    await flushQueue(async (id) => void sent.push(id));
+    expect(sent).toEqual(["b"]);
   });
 });
 

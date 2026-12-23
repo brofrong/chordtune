@@ -25,6 +25,21 @@ describe("songSheet", () => {
     ]);
   });
 
+  test("a word over several bars stays in one of them, or they are glued", () => {
+    const glue = (text: string) => {
+      const [row] = rows(text);
+      return row && "cells" in row && row.cells.map((cell) => cell.glued);
+    };
+    const across = "|${Am}до у|ле|та |${C}там|";
+    expect(shown(rows(across)[0])).toEqual(["[Am]до ", "", "улета ", "[C]там"]);
+    expect(glue(across)).toEqual([false, false, false, false]);
+    expect(glue("|${C#m}По|${Bm}желай мне |${E}там|")).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
   test("words before the first chord take no time", () => {
     const [row] = rows("But I'm a ${G}creep");
     expect(row && "cells" in row && row.cells.map((c) => c.spans)).toEqual([

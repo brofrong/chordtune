@@ -65,7 +65,7 @@ import { PartSheet } from "./parts/part-sheet";
 import type { BarAction } from "./parts/use-part-editing";
 import { createNotePreview } from "./play/note-preview";
 import { OriginalVideo, type PlayPlace, Transport } from "./play/transport";
-import { SaveButton, type SaveState } from "./save-button";
+import { SaveButton, type SaveState, type Visibility } from "./save-button";
 import { MAX_NOTES, SongMetaSheet } from "./song-meta";
 import { EmptySong } from "./song/empty-song";
 import { WordsEditor } from "./song/words-editor";
@@ -101,12 +101,15 @@ export type Opened = {
 export function EditorScreen({
   editId,
   foreign,
+  visibility,
   opened,
   onReopen,
   onStartOver,
 }: {
   editId: string | null;
   foreign: boolean;
+  /** Who sees the song now; offered first for a new one. */
+  visibility: Visibility;
   opened: Opened;
   onReopen: (opened: Opened) => void;
   onStartOver: () => void;
@@ -148,6 +151,7 @@ export function EditorScreen({
     line: number;
   } | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [ready, setReady] = useState<EditorState | null>(null);
   const [pendingCapo, setPendingCapo] = useState<{
     to: number;
     result: ReturnType<typeof withCapo>;
@@ -516,9 +520,7 @@ export function EditorScreen({
     setSaved(state);
     latest.current = { state, dirty: false };
     void dropEditorDraft(draftKey);
-    void queryClient.invalidateQueries(
-      trpc.arrangements.byId.queryFilter({ id: result.id }),
-    );
+    void queryClient.invalidateQueries(trpc.arrangements.pathFilter());
     void queryClient.invalidateQueries(trpc.library.pathFilter());
     void queryClient.invalidateQueries(trpc.songs.list.queryFilter());
     setSaveState("saved");
@@ -541,13 +543,14 @@ export function EditorScreen({
     }),
   );
 
-  const save = () => {
+  /** Checks the song first: what is wrong with it is said before «who will see it». */
+  const askToSave = () => {
     setError(null);
-    const ready = settled();
-    if (!ready) {
+    const checkedSong = settled();
+    if (!checkedSong) {
       return;
     }
-    const said = ready.fields;
+    const said = checkedSong.fields;
     const artist = said.artist.trim();
     const title = said.title.trim();
     if (!artist || !title) {
@@ -555,7 +558,7 @@ export function EditorScreen({
       setMetaOpen(true);
       return;
     }
-    const [problem] = validate(ready.song.doc, said.rhythms).filter(
+    const [problem] = validate(checkedSong.song.doc, said.rhythms).filter(
       ({ severity }) => severity === "error",
     );
     if (problem) {
@@ -566,7 +569,14 @@ export function EditorScreen({
       openAuth();
       return;
     }
-    const input = saveInput(ready, foreign);
+    setReady(checkedSong);
+  };
+  const save = (status: Visibility) => {
+    if (!ready) {
+      return;
+    }
+    setReady(null);
+    const input = { ...saveInput(ready, foreign), status };
     player.pause();
     setSaveState("saving");
     if (editId && !foreign) {
@@ -660,7 +670,14 @@ export function EditorScreen({
         >
           <Redo2 className="size-5" />
         </Button>
-        <SaveButton state={saveState} onClick={save} />
+        <SaveButton
+          state={saveState}
+          visibility={visibility}
+          asking={ready !== null}
+          onAskingChange={(asking) => !asking && setReady(null)}
+          onClick={askToSave}
+          onSave={save}
+        />
       </header>
 
       {!empty && (
@@ -875,7 +892,7 @@ export function EditorScreen({
         onOpenChange={setLeaving}
         onSave={() => {
           setLeaving(false);
-          save();
+          askToSave();
         }}
         onKeep={() =>
           void writeEditorDraft(draftKey, draftOf(state, base)).then(leave)

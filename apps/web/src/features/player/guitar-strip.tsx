@@ -158,7 +158,7 @@ function TonePick({ guitar }: { guitar: PlayAlong }) {
           href={processorHref(processor, processor.part)}
           className="flex h-11 shrink-0 items-center justify-between rounded-xl px-3 font-medium outline-none hover:bg-surface-2/50 focus-visible:ring-3 focus-visible:ring-ring"
         >
-          {t("myTone")}
+          {t("ownTone")}
           <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
         </Link>
       </PopoverContent>
