@@ -51,6 +51,7 @@ import { usePlayerState, useSongPlayer } from "@/features/player/use-player";
 import { usePointer } from "@/features/player/use-pointer";
 import { usePrintLight } from "@/features/player/use-print-light";
 import { useReading } from "@/features/player/use-reading";
+import { useRigs } from "@/features/player/use-rigs";
 import { useWakeLock } from "@/features/player/use-wake-lock";
 import { VideoBox } from "@/features/player/video-box";
 import { ViewSwitch } from "@/features/player/view-switch";
@@ -229,6 +230,7 @@ export function SongView({
         )
       : undefined;
   }, [stemNames, transcription]);
+  const rigs = useRigs();
   const bandSong = useMemo(
     () => ({
       doc: view,
@@ -238,12 +240,20 @@ export function SongView({
       sound: viewSound,
       recording,
       stems,
+      rigs: rigs.byId,
     }),
-    [view, rhythms, parts, bpm, viewSound, recording, stems],
+    [view, rhythms, parts, bpm, viewSound, recording, stems, rigs],
   );
   useEffect(() => {
     player.load(bandSong, sheet.bars, part);
   }, [player, bandSong, sheet.bars, part]);
+
+  const stemsLost = usePlayerState(player, (state) => state.stemsLost);
+  useEffect(() => {
+    if (stemsLost > 0) {
+      toast(tPlayer("stemsLost"), "error");
+    }
+  }, [stemsLost, toast, tPlayer]);
 
   // A song played to the end counts by itself.
   const counted = useRef(0);
@@ -363,9 +373,12 @@ export function SongView({
   };
 
   const { artist, song } = arrangement;
-  const facts = [
+  const basics = [
     arrangement.key && transpose === 0 ? arrangement.key : null,
     arrangement.tempo ? t("bpm", { bpm: arrangement.tempo }) : null,
+  ].filter((fact) => fact !== null);
+  // What has to be done to the guitar first.
+  const facts = [
     capo > 0 ? t("capo", { fret: capo }) : null,
     sound.tuning.id !== "standard"
       ? t("tuning", { name: tTuner(`tunings.guitar.${sound.tuning.id}`) })
@@ -376,6 +389,11 @@ export function SongView({
       ? t("asciiTabCapo", { fret: written.capo })
       : null,
   ].filter((fact) => fact !== null);
+
+  // A tab says itself how to strum; on a phone the pattern stands where only chords do.
+  const strumShown = rhythms.length > 0 && (shown !== "tabs" || !part);
+  const hasFacts =
+    shown !== "neck" && basics.length + facts.length + rhythms.length > 0;
 
   const viewSwitch = (className?: string) =>
     views.length > 1 ? (
@@ -432,13 +450,19 @@ export function SongView({
 
       <div className="flex gap-12">
         <div className="min-w-0 flex-1">
-          {shown !== "neck" && (facts.length > 0 || rhythms.length > 0) && (
+          {hasFacts && (
             <p
               className={cn(
                 "flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 pb-4 text-muted-foreground text-sm tabular-nums md:pt-3 md:pb-6",
                 !preview && "md:pl-14",
+                facts.length === 0 && !strumShown && "max-md:hidden",
               )}
             >
+              {basics.map((fact) => (
+                <span key={fact} className="max-md:hidden">
+                  {fact}
+                </span>
+              ))}
               {facts.map((fact) => (
                 <span key={fact}>{fact}</span>
               ))}
@@ -446,7 +470,10 @@ export function SongView({
                 <span
                   key={rhythm.key}
                   title={rhythm.name}
-                  className="inline-flex items-center gap-2"
+                  className={cn(
+                    "inline-flex items-center gap-2",
+                    !strumShown && "max-md:hidden",
+                  )}
                 >
                   {rhythms.length > 1 && (
                     <span className="font-semibold">{rhythm.key}</span>
@@ -456,8 +483,14 @@ export function SongView({
               ))}
             </p>
           )}
-          {shown !== "neck" && facts.length === 0 && rhythms.length === 0 && (
-            <div className="h-3 md:h-8" />
+          {shown !== "neck" && (
+            <div
+              className={cn(
+                "h-2 md:h-8",
+                hasFacts && "md:hidden",
+                (facts.length > 0 || strumShown) && "hidden",
+              )}
+            />
           )}
           {reading.shapes && shown !== "neck" && (
             <ShapeRail
@@ -553,11 +586,17 @@ export function SongView({
               onSelect={(next) => change({ part: next })}
               player={player}
               presetsOf={(of) =>
-                presetsOf(of).map(({ id, name }) => ({
-                  id,
-                  name: name[locale],
-                }))
+                takesAmp(of)
+                  ? [
+                      ...rigs.tones,
+                      ...presetsOf(of).map(({ id, name }) => ({
+                        id,
+                        name: name[locale],
+                      })),
+                    ]
+                  : []
               }
+              songId={preview ? null : arrangement.id}
             />
           ) : null
         }
@@ -611,6 +650,7 @@ export function SongView({
             {!preview && (
               <SongInfo
                 arrangement={arrangement}
+                basics={basics}
                 views={actions.stats.views}
                 isAuthor={isAuthor}
               />
@@ -638,11 +678,12 @@ export function SongView({
   );
 }
 
-/** Sounds of the amp that suit a part; only strings go through it. */
+/** Only strings go through an amp. */
+const takesAmp = ({ instrument }: SongPart) =>
+  instrument === "guitar" || instrument === "bass";
+
+/** Sounds of the amp that suit a part. */
 function presetsOf(part: SongPart) {
-  if (part.instrument !== "guitar" && part.instrument !== "bass") {
-    return [];
-  }
   return RIG_PRESETS.filter(
     ({ instrument, group }) =>
       instrument === part.instrument && group !== "song",

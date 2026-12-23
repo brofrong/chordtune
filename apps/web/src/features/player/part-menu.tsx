@@ -4,6 +4,7 @@ import { CHORDS_TRACK } from "@chordtune/audio";
 import type { SongPart } from "@chordtune/chord-sheet";
 import {
   ChevronDown,
+  ChevronRight,
   Drum,
   Guitar,
   KeyboardMusic,
@@ -21,6 +22,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
+import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 import type { SongPlayer } from "./engine";
@@ -56,6 +58,7 @@ export function PartMenu({
   onSelect,
   player,
   presetsOf,
+  songId,
 }: {
   parts: readonly SongPart[];
   /** Id of a part, or `chords`. */
@@ -63,9 +66,15 @@ export function PartMenu({
   onSelect: (id: string) => void;
   player: SongPlayer;
   presetsOf: (part: SongPart) => PresetChoice[];
+  /** The song a guitar can be plugged in for; an unsaved one has none. */
+  songId: string | null;
 }) {
   const t = useTranslations("player");
   const tracks = usePlayerState(player, (state) => state.tracks);
+  const source = usePlayerState(player, (state) => state.source);
+  // The video is one sound for all; the tracks of the original have no strumming of ours.
+  const mixed = (id: string) =>
+    source !== "video" && (source !== "stems" || id !== CHORDS_TRACK);
   const entries: Entry[] = [
     {
       id: CHORDS_TRACK,
@@ -133,27 +142,34 @@ export function PartMenu({
                       active ? "text-chord" : "text-muted-foreground",
                     )}
                   />
-                  <span className={cn("truncate", !on && "opacity-50")}>
+                  <span
+                    className={cn(
+                      "truncate",
+                      !on && mixed(entry.id) && "opacity-50",
+                    )}
+                  >
                     {entry.name}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  aria-pressed={!on}
-                  aria-label={t(on ? "mute" : "unmute", { name: entry.name })}
-                  onClick={() =>
-                    player.setTrack(entry.id, { muted: on, solo: false })
-                  }
-                  className={cn(barButton, "px-0", !on && "opacity-50")}
-                >
-                  {on ? (
-                    <Volume2 className="size-4.5" />
-                  ) : (
-                    <VolumeX className="size-4.5" />
-                  )}
-                </button>
+                {mixed(entry.id) && (
+                  <button
+                    type="button"
+                    aria-pressed={!on}
+                    aria-label={t(on ? "mute" : "unmute", { name: entry.name })}
+                    onClick={() =>
+                      player.setTrack(entry.id, { muted: on, solo: false })
+                    }
+                    className={cn(barButton, "px-0", !on && "opacity-50")}
+                  >
+                    {on ? (
+                      <Volume2 className="size-4.5" />
+                    ) : (
+                      <VolumeX className="size-4.5" />
+                    )}
+                  </button>
+                )}
               </div>
-              {active && (
+              {active && mixed(entry.id) && (
                 <div className="flex flex-col gap-1.5 px-3 pb-2.5">
                   <div className="flex items-center gap-3">
                     <Slider
@@ -185,7 +201,7 @@ export function PartMenu({
                       {t("solo")}
                     </button>
                   </div>
-                  {entry.presets.length > 0 && (
+                  {source !== "stems" && entry.presets.length > 0 && (
                     <label className="flex items-center justify-between gap-3 text-muted-foreground text-xs">
                       {t("preset")}
                       <select
@@ -205,6 +221,21 @@ export function PartMenu({
                         ))}
                       </select>
                     </label>
+                  )}
+                  {songId && entry.presets.length > 0 && (
+                    <Link
+                      href={{
+                        pathname: "/processor",
+                        query: { song: songId, part: entry.id },
+                      }}
+                      className="-mx-3 -mb-2.5 flex h-11 items-center justify-between rounded-xl px-3 font-medium text-foreground text-sm outline-none hover:bg-background/40 focus-visible:ring-3 focus-visible:ring-ring"
+                    >
+                      {t("myTone")}
+                      <ChevronRight
+                        aria-hidden
+                        className="size-4 text-muted-foreground"
+                      />
+                    </Link>
                   )}
                 </div>
               )}

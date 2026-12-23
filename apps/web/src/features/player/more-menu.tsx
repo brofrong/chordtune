@@ -100,15 +100,14 @@ export function MoreMenu({
       )}
       <Rule />
       {sources.length > 1 && (
-        <Setting label={t("source")}>
-          <Segmented
-            label={t("source")}
-            options={sources.map((id) => ({ id, label: t(`sources.${id}`) }))}
-            value={source === "mic" ? null : source}
-            onChange={(next) => player.setSource(next)}
-            className="-mr-1 bg-transparent"
-          />
-        </Setting>
+        // The switch names itself: three words fill the row.
+        <Segmented
+          label={t("source")}
+          options={sources.map((id) => ({ id, label: t(`sources.${id}`) }))}
+          value={source === "mic" ? null : source}
+          onChange={(next) => player.setSource(next)}
+          className="my-1 w-full"
+        />
       )}
       <Toggle
         label={t("loop")}
@@ -211,10 +210,13 @@ export function SongMenu({
 /** Files of the song and who wrote it. */
 export function SongInfo({
   arrangement,
+  basics,
   views,
   isAuthor,
 }: {
   arrangement: ArrangementView;
+  /** Key and tempo: a phone has no room for them over the song. */
+  basics: readonly string[];
   views: number;
   isAuthor: boolean;
 }) {
@@ -228,6 +230,11 @@ export function SongInfo({
       {!isCapacitor && <ExportSong arrangement={arrangement} />}
       <div className="flex items-center gap-1 px-1 pt-1 text-muted-foreground text-xs">
         <span className="min-w-0 flex-1 truncate px-2">
+          {basics.length > 0 && (
+            <span className="block truncate tabular-nums md:hidden">
+              {basics.join(" · ")}
+            </span>
+          )}
           {author?.username ? (
             <Link
               href={profileHref(author.username)}

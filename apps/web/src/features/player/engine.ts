@@ -26,6 +26,8 @@ export type PlayerState = {
   heard: Heard | null;
   /** Grows every time the song is played to its end. */
   finished: number;
+  /** Grows every time the original's tracks fail to load and the band steps in. */
+  stemsLost: number;
 };
 
 const IDLE: PlayerState = {
@@ -40,6 +42,7 @@ const IDLE: PlayerState = {
   tracks: {},
   heard: null,
   finished: 0,
+  stemsLost: 0,
 };
 
 /** At least this share of the song has to sound for its end to count as played. */
@@ -197,7 +200,20 @@ export class SongPlayer {
     band.setMetronome(metronome);
     band.setCountIn(countIn ? 1 : 0);
     for (const [id, settings] of Object.entries(tracks)) {
-      band.setTrack(id, settings);
+      this.mix(band, id, settings);
+    }
+  }
+
+  /** A part and the same instrument of the original are one line of the mixer. */
+  private mix(
+    band: BandPlayer,
+    id: string,
+    { preset, ...rest }: TrackSettings,
+  ) {
+    band.setTrack(id, preset === undefined ? rest : { ...rest, preset });
+    const part = this.song?.parts.find((other) => other.id === id);
+    if (part) {
+      band.setTrack(`stem:${part.instrument}`, rest);
     }
   }
 
@@ -246,7 +262,24 @@ export class SongPlayer {
     band.setSource(source === "stems" ? "stems" : "band");
     this.set({ playing: true });
     this.run();
-    await band.play(start);
+    try {
+      await band.play(start);
+    } catch (error) {
+      if (turn !== this.turn || !this.state.playing) {
+        return;
+      }
+      this.pause();
+      if (source !== "stems") {
+        throw error;
+      }
+      // Separated instruments live on another server: without it the band goes on from here.
+      this.set({ source: "band", stemsLost: this.state.stemsLost + 1 });
+      const stopped = this.turn;
+      await this.fill(band);
+      if (stopped === this.turn) {
+        await this.play(start);
+      }
+    }
   }
 
   setVideoBox(box: HTMLElement | null) {
@@ -366,7 +399,9 @@ export class SongPlayer {
   setTrack(id: string, patch: TrackSettings) {
     const { tracks } = this.state;
     this.set({ tracks: { ...tracks, [id]: { ...tracks[id], ...patch } } });
-    this.band?.setTrack(id, patch);
+    if (this.band) {
+      this.mix(this.band, id, patch);
+    }
   }
 
   dispose() {

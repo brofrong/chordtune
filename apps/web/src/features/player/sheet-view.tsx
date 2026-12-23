@@ -173,7 +173,17 @@ const isSilent = (ink: Ink | null) =>
     ink.strokes.length ===
     0;
 
+/** Silent bars in a row that are worth a line of their own; words make bars wide. */
+const LONG_REST = 4;
+const LONG_SUNG_REST = 2;
+
 type InkedCell = StreamCell & { ink: Ink | null; repeats: boolean };
+
+const hasWords = (cells: readonly StreamCell[]) =>
+  cells.some(
+    ({ cell, tail }) =>
+      tail.length > 0 || cell.pieces.some(({ text }) => text.trim()),
+  );
 
 function Stream({
   cells,
@@ -182,7 +192,7 @@ function Stream({
   cells: StreamCell[];
   score: Score | null;
 }) {
-  // Where the part rests for long there is nothing to draw: only the words and the chords go on.
+  // Every bar keeps its line: a long rest is a thin one, a short rest stays on the staff.
   const runs: { silent: boolean; cells: InkedCell[] }[] = [];
   let chord: string | null = null;
   for (const { cell, tail } of cells) {
@@ -206,7 +216,10 @@ function Stream({
   const joinedRuns: typeof runs = [];
   for (const run of runs) {
     const last = joinedRuns.at(-1);
-    const short = run.silent && run.cells.length < 2;
+    const short =
+      run.silent &&
+      runs.length > 1 &&
+      run.cells.length < (hasWords(run.cells) ? LONG_SUNG_REST : LONG_REST);
     if (last && !last.silent && (short || !run.silent)) {
       last.cells.push(...run.cells);
     } else {
@@ -240,15 +253,12 @@ function Run({
     marked: cells.some(({ ink }) => ink !== null && ink.notes.length > 0),
   };
   const sung = cells.some(({ ink }) => ink !== null && ink.sung.length > 0);
-  const worded = cells.some(
-    ({ cell, tail }) =>
-      tail.length > 0 || cell.pieces.some(({ text }) => text.trim()),
-  );
+  const worded = hasWords(cells);
   return (
     <div
       className={cn(
         "flex flex-wrap items-stretch",
-        silent ? "gap-x-[0.8em]" : "gap-y-[0.9em]",
+        silent ? "gap-y-[0.35em]" : "gap-y-[0.9em]",
       )}
     >
       {cells.map(({ cell, tail, ink, repeats }) => (
@@ -380,6 +390,9 @@ function ChordGrid({ cells }: { cells: Cell[] }) {
   );
 }
 
+/** Room for the name of a chord over a bar of rest, in letters. */
+const REST_WIDTH = 4.2;
+
 function StaffCell({
   cell,
   tail,
@@ -410,13 +423,17 @@ function StaffCell({
       data-cell={cell.id}
       className={cn(
         "-ml-px relative flex min-w-0 break-inside-avoid max-w-full cursor-pointer flex-col justify-end",
-        pickup || silent ? "grow-0" : "max-w-[26rem] grow",
+        pickup ? "grow-0" : "max-w-[26rem] grow",
         repeats && "[&_[data-chord]]:opacity-45",
       )}
       style={
-        pickup || silent
+        pickup
           ? undefined
-          : { minWidth: `min(100%, ${staffWidth(ink)}px)` }
+          : {
+              minWidth: silent
+                ? `${Math.max(1, chords.length) * REST_WIDTH}em`
+                : `min(100%, ${staffWidth(ink)}px)`,
+            }
       }
     >
       {worded ? (
@@ -450,6 +467,14 @@ function StaffCell({
             <Times cell={cell} />
           </span>
         )
+      )}
+      {silent && !pickup && (
+        <span
+          aria-hidden
+          className="mt-[0.35em] mb-[0.5em] flex h-2 items-center border-(--staff-line) border-x"
+        >
+          <span className="h-px flex-1 bg-(--staff-line)" />
+        </span>
       )}
       {score && (
         <span className={cn("block", pickup && "opacity-0")} aria-hidden>

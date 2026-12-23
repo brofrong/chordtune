@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { authErrorKey } from "@/features/auth/auth-errors";
+import { usePathname } from "@/i18n/navigation";
 
 import { passkeysQuery } from "./auth-queries";
 import { passkeyOfferStore, shouldOfferPasskey } from "./passkey-offer-state";
@@ -15,11 +16,15 @@ import { addPasskey } from "./passkeys";
 import { usePasskeySupport } from "./use-passkey-support";
 import { useSession } from "./use-session";
 
+/** Pages of a song: the player and the words are there, and somebody is playing. */
+const SONG = /^\/song(\/?$|s\/[^/]+\/[^/]+)/;
+
 /** A one-time nudge after sign-in; closing it means never again on this device. */
 export function PasskeyOffer() {
   const t = useTranslations("auth.passkeyOffer");
   const tAuth = useTranslations("auth");
   const toast = useToast();
+  const onSong = SONG.test(usePathname());
   const session = useSession();
   const queryClient = useQueryClient();
   const [dismissed, setDismissed] = useState(() =>
@@ -33,6 +38,7 @@ export function PasskeyOffer() {
   });
 
   if (
+    onSong ||
     !shouldOfferPasskey({
       signedIn,
       supported,
