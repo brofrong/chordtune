@@ -56,25 +56,31 @@ def _alike(a: str, b: str) -> float:
 
 def search(artist: str, title: str, duration: float) -> list[Text]:
     """Candidates, best first. An unreachable service means no candidates, not an error."""
-    query = urllib.parse.urlencode({"track_name": title, "artist_name": artist})
-    request = urllib.request.Request(f"{API}?{query}", headers={"User-Agent": AGENT})
+    found = choose(_ask(track_name=title, artist_name=artist), artist, title, duration)
+    # Some bands are filed under a transliteration: then the title and the length must do.
+    return found or choose(_ask(track_name=title), None, title, duration)
+
+
+def _ask(**query: str) -> list[dict]:
+    url = f"{API}?{urllib.parse.urlencode(query)}"
+    request = urllib.request.Request(url, headers={"User-Agent": AGENT})
     for attempt in range(2):
         try:
             with urllib.request.urlopen(request, timeout=15) as r:
-                found = json.loads(r.read(5_000_000))
-            break
+                return json.loads(r.read(5_000_000))
         except (OSError, ValueError) as e:
             log.warning("lrclib is not available (attempt %d): %s", attempt + 1, type(e).__name__)
-    else:
-        return []
-    return choose(found, artist, title, duration)
+    return []
 
 
-def choose(found: list[dict], artist: str, title: str, duration: float) -> list[Text]:
+def choose(found: list[dict], artist: str | None, title: str, duration: float) -> list[Text]:
     texts = []
     for x in found:
-        same = _alike(x.get("trackName") or "", title) > 0.8
-        if not same or _alike(x.get("artistName") or "", artist) < 0.6 or x.get("instrumental"):
+        if artist is None:
+            same = abs(float(x.get("duration") or 0) - duration) <= 3
+        else:
+            same = _alike(x.get("artistName") or "", artist) >= 0.6
+        if not same or _alike(x.get("trackName") or "", title) <= 0.8 or x.get("instrumental"):
             continue
         text = read(x.get("syncedLyrics"), x.get("plainLyrics"))
         if text:

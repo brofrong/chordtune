@@ -66,6 +66,15 @@ def test_choose_prefers_the_same_recording_and_drops_other_songs():
     assert [t.ident for t in known.choose(found, "Группа", "Песня", 30)] == [2, 6, 5]
 
 
+def test_a_band_under_another_spelling_needs_the_same_length():
+    found = [
+        entry(id=1, artistName="Gruppa", duration=31),
+        entry(id=2, artistName="X", duration=90),
+    ]
+    assert known.choose(found, "Группа", "Песня", 30) == []
+    assert [t.ident for t in known.choose(found, None, "Песня", 30)] == [1]
+
+
 def test_match_keeps_order_and_forgives_misheard_words():
     pairs = known.match(["группа", "крови", "на", "рукаве"], ["ну", "круппа", "крови", "рукаве"])
     assert pairs == [(0, 1), (1, 2), (3, 3)]
