@@ -1,7 +1,7 @@
 "use client";
 
 import { suggestPresets } from "@chordtune/audio";
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 
 import { setMuted, startGuitar, stopGuitar, wakeLiveRig } from "./live-rig";
 import { isLive } from "./live-state";
@@ -15,6 +15,25 @@ export type SongForTone = {
   /** Name of the part being played: «Соло», "Bass". */
   part?: string | null;
   tempo?: number | null;
+};
+
+/** Puts on the best preset for a song. */
+function takeToneFor({ artist, title, part, tempo }: SongForTone) {
+  const [best] = suggestPresets(
+    { artist, song: title, instrument: part ?? undefined },
+    1,
+  );
+  toneActions.takePreset(best.preset, tempo);
+}
+
+const actions = {
+  takeToneFor,
+  start(song?: SongForTone) {
+    if (song) takeToneFor(song);
+    return startGuitar();
+  },
+  stop: stopGuitar,
+  setMuted,
 };
 
 /**
@@ -31,24 +50,6 @@ export function useLiveRig() {
   const tone = useTone();
   const toneName = useToneName(tone);
   useEffect(wakeLiveRig, []);
-  const actions = useMemo(
-    () => ({
-      takeToneFor({ artist, title, part, tempo }: SongForTone) {
-        const [best] = suggestPresets(
-          { artist, song: title, instrument: part ?? undefined },
-          1,
-        );
-        toneActions.takePreset(best.preset, tempo);
-      },
-      start(song?: SongForTone) {
-        if (song) this.takeToneFor(song);
-        return startGuitar();
-      },
-      stop: stopGuitar,
-      setMuted,
-    }),
-    [],
-  );
   return {
     ...actions,
     status: state.input,
