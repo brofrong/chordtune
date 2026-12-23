@@ -6,6 +6,7 @@
       "tuner": "Tuner",
       "songs": "Songs",
       "chords": "Chords",
+      "processor": "Processor",
       "library": "Library"
     },
     "language": "Language",
@@ -690,6 +691,417 @@
     "export": "Download",
     "asText": "Text",
     "strumming": "Chords"
+  },
+  "processor": {
+    "title": "Processor",
+    "description": "Guitar amps, cabinets and pedals in the browser: ready presets for songs and chains of your own",
+    "chooseTone": "Choose a tone",
+    "tones": "Tones",
+    "touched": "Changed",
+    "restore": "Put it back",
+    "sharedTone": "Shared tone",
+    "guitarOff": "Turn the guitar on",
+    "guitarOffShort": "Turn on",
+    "guitarOn": "The guitar is on",
+    "guitarMuted": "The guitar is muted",
+    "starting": "Connecting…",
+    "allowMic": "Allow the microphone",
+    "lostTitle": "The guitar is gone",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "latency": "{ms} ms",
+    "withoutGuitar": "Without a guitar",
+    "choosePhrase": "What to play without a guitar",
+    "playPhrase": "Listen without a guitar",
+    "stopPhrase": "Stop",
+    "phrases": {
+      "strums": "Strumming",
+      "picking": "Picking",
+      "riff": "Riff",
+      "lead": "Lead",
+      "bass": "Bass",
+      "own": "My recording"
+    },
+    "openRecording": "Open a recording…",
+    "recordingHint": "A dry guitar without effects. The file stays on this device.",
+    "phraseFailed": "Could not play it",
+    "badFile": "The browser could not read this file",
+    "input": "Input",
+    "output": "Output",
+    "add": "Add",
+    "full": "No more room: remove something",
+    "openDevice": "{name}: open",
+    "turnOn": "Turn on",
+    "turnOff": "Turn off",
+    "moveLeft": "Closer to the guitar",
+    "moveRight": "Closer to the speakers",
+    "remove": "Remove",
+    "knobHint": "Double click for the default, Shift to be precise",
+    "typeValue": "{name}: {value}, type a number",
+    "units": {
+      "dB": "dB",
+      "Hz": "Hz",
+      "kHz": "kHz",
+      "ms": "ms",
+      "s": "s"
+    },
+    "tempo": "Tempo",
+    "tapTempo": "Tap the tempo",
+    "openImpulse": "Open an impulse response",
+    "impulseOpened": "Cabinet: {name}",
+    "micPlace": "Microphone at the speaker",
+    "micCentre": "Mic at the centre: brighter",
+    "micBetween": "Mic halfway",
+    "micEdge": "Mic at the edge: darker",
+    "shelves": {
+      "dynamics": "Dynamics",
+      "drive": "Drive",
+      "amp": "Amp and cabinet",
+      "tone": "Tone",
+      "modulation": "Modulation",
+      "space": "Space"
+    },
+    "device": "Audio interface or microphone",
+    "chooseDevice": "Choose an input",
+    "unnamedDevice": "Input {n}",
+    "findDevices": "Find the interface",
+    "socket": "Socket of the guitar",
+    "socketN": "Socket {n}",
+    "oneChannel": "The browser gives one socket. If the guitar is silent, plug it into the first one or open the site in Chrome.",
+    "inputGain": "Input gain",
+    "gate": "Noise gate",
+    "gateOn": "Silence the noise in pauses",
+    "calibrate": "Set up for my guitar",
+    "calibrateHint": "A second of silence and a few loud strums",
+    "keepSilent": "Mute the strings and keep quiet…",
+    "strumHard": "Now strum as hard as you do!",
+    "calibrated": "Done: the level and the noise are set",
+    "calibrationSilent": "No guitar heard. Check the cable, the socket and the volume of the guitar.",
+    "calibrationNoisy": "It was not quiet: the noise is close to the guitar. Try again.",
+    "cancel": "Cancel",
+    "latencyGreat": "like an amp",
+    "latencyFine": "comfortable",
+    "latencyFelt": "you can feel it",
+    "latencyBad": "gets in the way",
+    "latencyHow": "How to lower it",
+    "latencyBluetooth": "The sound goes over Bluetooth now: another 100–200 ms. Take wired headphones.",
+    "latencyWired": "Wired headphones or speakers, not Bluetooth.",
+    "latencyBuffer": "Set the buffer to 64 or 128 in the program of the interface.",
+    "latencySame": "Listen through the same interface the guitar is plugged into.",
+    "latencyBrowser": "Chrome on a Mac is the best. On Windows a browser cannot use ASIO, so the delay is longer than in a studio program.",
+    "latencyPhone": "On a phone the delay is much longer and only the first socket works: a computer is better for playing live.",
+    "latencyEstimate": "This is what the browser estimates; the real delay can be a few milliseconds longer.",
+    "latencyPartly": "This browser does not tell everything: the real delay is longer.",
+    "outputDevice": "Where to play",
+    "systemOutput": "System default",
+    "outputHint": "The volume stays on this device, the level is kept with the tone.",
+    "volume": "Volume",
+    "tuner": "Tuner",
+    "tunerHint": "The guitar is silent while the tuner is open",
+    "undo": "Undo",
+    "redo": "Redo",
+    "compare": "Compare two versions",
+    "save": "Save",
+    "saveNew": "As a new one",
+    "saved": "Saved",
+    "savedHere": "It stays on this device.",
+    "signIn": "Sign in to have it everywhere",
+    "toneName": "Name",
+    "share": "Share",
+    "copyLink": "Copy a link",
+    "copyText": "Copy as text",
+    "shareTo": "Send…",
+    "copied": "Copied",
+    "notCopied": "Could not copy",
+    "paste": "Paste a shared tone",
+    "pasted": "The tone is on",
+    "nothingToPaste": "There is no tone in the clipboard",
+    "search": "Song, band or sound",
+    "clear": "Clear",
+    "close": "Close",
+    "nothingFound": "Nothing found",
+    "noOwn": "Bookmark a tone and it will be here",
+    "removeTone": "Delete “{name}”",
+    "songs": "Match a song",
+    "forSong": "For “{title}”",
+    "parts": {
+      "lead": "Lead",
+      "rhythm": "Rhythm",
+      "bass": "Bass"
+    },
+    "reason": {
+      "song": "Made for this song",
+      "artist": "The sound of this band"
+    },
+    "groups": {
+      "all": "All",
+      "own": "Mine",
+      "song": "Songs",
+      "clean": "Clean",
+      "drive": "Drive",
+      "heavy": "Heavy",
+      "ambient": "Ambient",
+      "acoustic": "Acoustic",
+      "bass": "Bass"
+    },
+    "tryAgain": "Try again",
+    "errors": {
+      "permission-denied": "The microphone is blocked, and to a browser a guitar is a microphone too. Allow it in the site settings next to the address.",
+      "no-device": "No interface or microphone in sight. Check the cable.",
+      "unsupported": "This browser cannot process live sound. Open the site in a recent Chrome, Firefox or Safari.",
+      "unknown": "The input did not open. Another program may be holding it."
+    },
+    "lost": "{name} is unplugged. Plug it back in and the sound returns by itself.",
+    "muted": {
+      "speakers": "The microphone will hear the speakers and howl. Put headphones on and unmute.",
+      "headphones-out": "The headphones are out, so the sound is off: the microphone would howl.",
+      "howl": "That sounded like feedback, so the sound is off. Put headphones on or turn it down."
+    },
+    "clipping": "The input is overloaded: turn down the gain on the interface.",
+    "quiet": "The guitar is barely heard. Turn up the guitar and the gain of the interface, or check the socket in Input.",
+    "badgeOn": "Guitar",
+    "badgeMuted": "Muted"
+  },
+  "fx": {
+    "gate": {
+      "name": "Gate",
+      "params": {
+        "threshold": "Threshold",
+        "release": "Release",
+        "range": "Range"
+      }
+    },
+    "compressor": {
+      "name": "Compressor",
+      "params": {
+        "threshold": "Threshold",
+        "ratio": "Ratio",
+        "attack": "Attack",
+        "release": "Release",
+        "gain": "Gain",
+        "mix": "Mix"
+      }
+    },
+    "wah": {
+      "name": "Wah",
+      "params": {
+        "mode": "Mode",
+        "position": "Pedal",
+        "sensitivity": "Sensitivity",
+        "resonance": "Resonance",
+        "mix": "Mix"
+      },
+      "options": {
+        "mode": {
+          "auto": "By picking",
+          "pedal": "Pedal"
+        }
+      }
+    },
+    "overdrive": {
+      "name": "Overdrive",
+      "params": {
+        "voice": "Voice",
+        "drive": "Drive",
+        "tone": "Tone",
+        "level": "Level"
+      },
+      "options": {
+        "voice": {
+          "screamer": "Screamer",
+          "blues": "Blues"
+        }
+      }
+    },
+    "distortion": {
+      "name": "Distortion",
+      "params": {
+        "voice": "Voice",
+        "drive": "Drive",
+        "tone": "Tone",
+        "level": "Level"
+      },
+      "options": {
+        "voice": {
+          "orange": "Orange",
+          "rodent": "Rodent",
+          "metal": "Metal"
+        }
+      }
+    },
+    "fuzz": {
+      "name": "Fuzz",
+      "params": {
+        "voice": "Voice",
+        "drive": "Fuzz",
+        "tone": "Tone",
+        "level": "Level"
+      },
+      "options": {
+        "voice": {
+          "muff": "Thick",
+          "face": "Vintage"
+        }
+      }
+    },
+    "amp": {
+      "name": "Amp",
+      "params": {
+        "voice": "Model",
+        "gain": "Gain",
+        "bass": "Bass",
+        "middle": "Middle",
+        "treble": "Treble",
+        "presence": "Presence",
+        "master": "Master"
+      },
+      "options": {
+        "voice": {
+          "american": "American",
+          "jazz": "Jazz",
+          "chime": "Chime",
+          "british": "British",
+          "highgain": "High gain",
+          "bass": "Bass"
+        }
+      }
+    },
+    "cabinet": {
+      "name": "Cabinet",
+      "params": {
+        "cab": "Model",
+        "mic": "Microphone",
+        "lowCut": "Low cut",
+        "highCut": "High cut",
+        "level": "Level"
+      },
+      "options": {
+        "cab": {
+          "american-2x12": "American 2×12",
+          "jazz-2x12": "Jazz 2×12",
+          "chime-2x12": "Chime 2×12",
+          "british-4x12": "British 4×12",
+          "modern-4x12": "Modern 4×12",
+          "tweed-1x12": "Tweed 1×12",
+          "bass-8x10": "Bass 8×10",
+          "bass-1x15": "Bass 1×15",
+          "acoustic-body": "Acoustic",
+          "direct": "No cabinet",
+          "user": "My impulse"
+        }
+      }
+    },
+    "eq": {
+      "name": "Equalizer",
+      "params": {
+        "lowCut": "Low cut",
+        "low": "Low",
+        "lowMidHz": "Freq 1",
+        "lowMid": "Mid 1",
+        "highMidHz": "Freq 2",
+        "highMid": "Mid 2",
+        "high": "High",
+        "highCut": "High cut",
+        "level": "Level"
+      }
+    },
+    "chorus": {
+      "name": "Chorus",
+      "params": {
+        "rate": "Rate",
+        "depth": "Depth",
+        "mix": "Mix"
+      }
+    },
+    "flanger": {
+      "name": "Flanger",
+      "params": {
+        "rate": "Rate",
+        "depth": "Depth",
+        "delay": "Delay",
+        "feedback": "Feedback",
+        "mix": "Mix"
+      }
+    },
+    "phaser": {
+      "name": "Phaser",
+      "params": {
+        "stages": "Stages",
+        "rate": "Rate",
+        "depth": "Depth",
+        "feedback": "Feedback",
+        "mix": "Mix"
+      },
+      "options": {
+        "stages": {
+          "4": "4 stages",
+          "6": "6 stages",
+          "8": "8 stages"
+        }
+      }
+    },
+    "tremolo": {
+      "name": "Tremolo",
+      "params": {
+        "shape": "Shape",
+        "rate": "Rate",
+        "depth": "Depth"
+      },
+      "options": {
+        "shape": {
+          "sine": "Smooth",
+          "square": "Chopped"
+        }
+      }
+    },
+    "delay": {
+      "name": "Delay",
+      "params": {
+        "time": "Time",
+        "sync": "Note",
+        "feedback": "Repeats",
+        "tone": "Tone",
+        "spread": "Spread",
+        "mix": "Mix"
+      },
+      "options": {
+        "sync": {
+          "off": "Free",
+          "1/2": "1/2",
+          "1/4": "1/4",
+          "1/4t": "1/4 triplet",
+          "1/8d": "1/8 dotted",
+          "1/8": "1/8",
+          "1/8t": "1/8 triplet",
+          "1/16": "1/16"
+        }
+      }
+    },
+    "reverb": {
+      "name": "Reverb",
+      "params": {
+        "space": "Space",
+        "decay": "Decay",
+        "preDelay": "Pre-delay",
+        "tone": "Tone",
+        "mix": "Mix"
+      },
+      "options": {
+        "space": {
+          "room": "Room",
+          "hall": "Hall",
+          "plate": "Plate",
+          "spring": "Spring"
+        }
+      }
+    },
+    "output": {
+      "name": "Output",
+      "params": {
+        "level": "Level",
+        "ceiling": "Ceiling"
+      }
+    }
   },
   "artists": {
     "title": "Artists",
