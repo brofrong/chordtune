@@ -1,8 +1,13 @@
 import { arrange } from "../band/arrange";
 import { MIX, volumeGain } from "../band/mix";
-import type { BandSong } from "../band/types";
-import { createBandMixer } from "./band-mixer";
+import { rigOf } from "../band/sounds";
+import type { BandNote, BandSong } from "../band/types";
+import { createBandMixer, type MixerTrack } from "./band-mixer";
 import { loadInstruments } from "./band-sounds";
+
+/** Falls on a border of the 128-frame blocks at 48 kHz, where rendering can pause. */
+const SLICE_SEC = 2;
+const EPSILON = 1e-6;
 
 export type RenderOptions = {
   /** Bars. */
@@ -13,6 +18,8 @@ export type RenderOptions = {
   sampleRate?: number;
   /** For the last notes to die away. */
   tailSec?: number;
+  /** Hear the stand-ins for the amps. */
+  liteRigs?: boolean;
 };
 
 /**
@@ -27,6 +34,7 @@ export async function renderBand(
     only,
     sampleRate = 48000,
     tailSec = 2,
+    liteRigs = false,
   }: RenderOptions = {},
 ): Promise<AudioBuffer> {
   const { time, tracks } = arrange(song);
@@ -44,6 +52,7 @@ export async function renderBand(
     new Set(heard.map(({ sound }) => sound)),
   );
   const mixer = createBandMixer(context);
+  const channels: { channel: MixerTrack; notes: readonly BandNote[] }[] = [];
   for (const { sound, pan, volume, preset, level, notes } of heard) {
     const instrument = instruments.get(sound);
     if (!instrument) {
@@ -56,15 +65,30 @@ export async function renderBand(
       trim: MIX[sound].trim * level,
     });
     channel.setGain(volumeGain(volume));
-    await channel.setRig(preset);
-    notes.forEach((note, i) => {
-      if (note.time >= start - 1e-6 && note.time < end - 1e-6) {
-        channel.play(note, i, {
-          when: Math.max(0, note.time - start),
-          end: Math.min(note.end, end) - start,
-          speed: 1,
-        });
-      }
+    await channel.setRig(rigOf(song, preset), liteRigs);
+    channels.push({ channel, notes });
+  }
+  /** Notes are handed over a slice at a time, or thousands of waiting ones slow it to a crawl. */
+  const hand = (slice: number) => {
+    const at = start + slice * SLICE_SEC;
+    const until = Math.min(at + SLICE_SEC, end);
+    for (const { channel, notes } of channels) {
+      notes.forEach((note, i) => {
+        if (note.time >= at - EPSILON && note.time < until - EPSILON) {
+          channel.play(note, i, {
+            when: Math.max(0, note.time - start),
+            end: Math.min(note.end, end) - start,
+            speed: 1,
+          });
+        }
+      });
+    }
+  };
+  hand(0);
+  for (let slice = 1; slice * SLICE_SEC < end - start; slice++) {
+    void context.suspend(slice * SLICE_SEC).then(() => {
+      hand(slice);
+      return context.resume();
     });
   }
   return context.startRendering();

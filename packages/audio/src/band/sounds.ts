@@ -1,5 +1,9 @@
 import type { SongPart } from "@chordtune/chord-sheet";
 
+import { rigPreset } from "../fx/presets";
+import type { Rig } from "../fx/rig";
+import type { BandSong } from "./types";
+
 /** Everything a part can sound like. Several General MIDI programs share one. */
 export type SoundId =
   | "guitar"
@@ -104,4 +108,14 @@ export function defaultPreset(
     }
   }
   return null;
+}
+
+/** The tone a part names: the player's own, a built-in one, or none when it is gone. */
+export function rigOf(
+  { rigs }: Pick<BandSong, "rigs">,
+  preset: string | null,
+): Rig | null {
+  return preset === null
+    ? null
+    : (rigs?.[preset] ?? rigPreset(preset)?.rig ?? null);
 }

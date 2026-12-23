@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { parse, type SongPart, songTuning } from "@chordtune/chord-sheet";
 
 import { arrange } from "./arrange";
+import { rigOf } from "./sounds";
 import type { BandSong } from "./types";
 
 const part = (more: Partial<SongPart>): SongPart => ({
@@ -85,5 +86,26 @@ describe("arrange", () => {
     const { tracks } = arrange(song("${Am}".repeat(150), parts));
     expect(tracks.at(-1)?.notes).toHaveLength(2400);
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  test("a song for two is about as loud as a band", () => {
+    const level = (count: number) =>
+      arrange(
+        song(
+          "",
+          Array.from({ length: count }, (_, i) => part({ id: `g${i}` })),
+        ),
+      ).tracks.at(-1)?.level ?? 0;
+    expect(level(6) / level(12)).toBeGreaterThan(1.2);
+    expect(level(2) / level(6)).toBeCloseTo(1.6);
+    expect(level(1)).toBe(level(2));
+  });
+
+  test("finds the player's own tone before a built-in one", () => {
+    const own = { ...rigOf({}, "metal")! };
+    expect(rigOf({ rigs: { mine: own } }, "mine")).toBe(own);
+    expect(rigOf({ rigs: {} }, "crunch")).not.toBeNull();
+    expect(rigOf({}, "deleted")).toBeNull();
+    expect(rigOf({}, null)).toBeNull();
   });
 });

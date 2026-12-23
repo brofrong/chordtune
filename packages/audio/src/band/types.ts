@@ -7,6 +7,7 @@ import type {
   Voicings,
 } from "@chordtune/chord-sheet";
 
+import type { Rig } from "../fx/rig";
 import type { ScheduledNote } from "../strum-schedule";
 
 export type BandSong = {
@@ -18,6 +19,8 @@ export type BandSong = {
   recording?: SongRecording | null;
   /** Separated instruments of the original by name: `{ bass: "/…/bass.m4a" }`. */
   stems?: Readonly<Record<string, string | Blob>>;
+  /** Tones saved by the player, by the id a part names in `preset`; built-in ones are known. */
+  rigs?: Readonly<Record<string, Rig>>;
 };
 
 /** The strumming from the text of the song, next to the parts. */

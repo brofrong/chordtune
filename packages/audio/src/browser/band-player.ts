@@ -1,13 +1,14 @@
 import { arrange, type ArrangedTrack, type Arrangement } from "../band/arrange";
 import { type BandClock, clicks } from "../band/clock";
 import { MIX, volumeGain } from "../band/mix";
-import type { SoundId } from "../band/sounds";
+import { rigOf, type SoundId } from "../band/sounds";
 import type { Instrument } from "../band/tone";
 import { songSecAt, stretches, type Transport } from "../band/transport";
 import { type BandSong, STEM_PREFIX } from "../band/types";
 import { getAudioContext } from "./audio-context";
 import { createClickTrack } from "./band-click";
 import { type BandMixer, createBandMixer, type MixerTrack } from "./band-mixer";
+import { measureRigBudget } from "./band-rig-budget";
 import { loadInstruments } from "./band-sounds";
 import { createStemDeck, type StemDeck } from "./band-stems";
 
@@ -18,6 +19,12 @@ const HIDDEN_LOOKAHEAD_SEC = 3;
 const START_DELAY_SEC = 0.06;
 const SEEK_DELAY_SEC = 0.02;
 const FADE_SEC = 0.03;
+/**
+ * The sound card works ahead of `currentTime` by up to its buffer: a note due this soon may
+ * already sound, so changes on the fly leave it alone.
+ */
+const MIN_GUARD_SEC = 0.02;
+const MAX_GUARD_SEC = 0.2;
 /** Notes this close to the start are ready before the clock runs, so they are not late. */
 const READY_SEC = 0.6;
 /** Later ones are rendered this far ahead, one track at a time. */
@@ -105,6 +112,8 @@ type Track = BandTrack & {
   until: number;
   /** The first note not yet rendered ahead. */
   prepared: number;
+  /** What stands in for its amp now: the engine is dear, `lite` is not. */
+  rig: "engine" | "lite" | null;
 };
 
 type Loaded = Omit<Arrangement, "tracks"> & {
@@ -137,12 +146,18 @@ export function createBandPlayer(): BandPlayer {
   let click: ReturnType<typeof createClickTrack> | null = null;
   let deck: StemDeck | null = null;
   let transport: Transport | null = null;
+  /** What is still heard until `transport` begins, after a change of speed or loop. */
+  let before: Transport | null = null;
+  /** The first note after a count-in, on the clock of the sound card. */
+  let countedIn = 0;
   let clickedUntil = 0;
   let timer: ReturnType<typeof setInterval> | undefined;
   let quiet: ReturnType<typeof setTimeout> | undefined;
   /** Grows with everything that makes an answer still on its way outdated. */
   let request = 0;
   let loads = 0;
+  /** How many amp engines this device can run at once. */
+  let rigBudget = 1;
 
   const emit = (change: Partial<BandState>) => {
     state = { ...state, ...change };
@@ -174,12 +189,22 @@ export function createBandPlayer(): BandPlayer {
   const heardAt = () =>
     (context?.currentTime ?? 0) - Math.min(0.3, context?.outputLatency || 0);
 
+  /** The soonest moment at which nothing can sound yet. */
+  const soon = () =>
+    (context?.currentTime ?? 0) +
+    Math.min(
+      MAX_GUARD_SEC,
+      Math.max(MIN_GUARD_SEC, context?.outputLatency || 0),
+    );
+
   const here = (): number => {
     const time = clock();
     if (!time || !transport) {
       return state.bar;
     }
-    const bar = time.barAtSec(songSecAt(transport, heardAt()));
+    const at = heardAt();
+    const heard = before && at < transport.at ? before : transport;
+    const bar = time.barAtSec(songSecAt(heard, at));
     return Math.min(time.durationBars, Math.max(0, bar));
   };
 
@@ -234,13 +259,28 @@ export function createBandPlayer(): BandPlayer {
   /** Mutes, volumes and rigs as they are set. Rigs of silent tracks do not exist. */
   const applyTracks = async () => {
     const rigs: Promise<void>[] = [];
-    for (const track of loaded?.tracks ?? []) {
+    const tracks = loaded?.tracks ?? [];
+    for (const track of tracks) {
+      if (!audible(track) || track.preset === null) {
+        track.rig = null;
+      }
+    }
+    for (const track of tracks) {
       const on = audible(track);
       const gain = on ? volumeGain(track.volume) : 0;
       if (track.arranged) {
         track.channel?.setGain(gain);
         if (track.channel) {
-          rigs.push(track.channel.setRig(on ? track.preset : null));
+          if (on && track.preset !== null) {
+            const engines = tracks.filter(({ rig }) => rig === "engine");
+            track.rig ??= engines.length < rigBudget ? "engine" : "lite";
+          }
+          rigs.push(
+            track.channel.setRig(
+              on && loaded ? rigOf(loaded.song, track.preset) : null,
+              track.rig === "lite",
+            ),
+          );
         }
       } else {
         deck?.setGain(track.name, gain);
@@ -392,6 +432,7 @@ export function createBandPlayer(): BandPlayer {
       return;
     }
     transport = { at, sec, speed: state.speed, loop: loopSec(time) };
+    before = null;
     clickedUntil = at;
     click?.cancelAfter(at);
     for (const track of loaded?.tracks ?? []) {
@@ -553,6 +594,7 @@ export function createBandPlayer(): BandPlayer {
             channel: null,
             until: 0,
             prepared: 0,
+            rig: null,
           })),
           ...stems.map((name): Track => ({
             id: STEM_PREFIX + name,
@@ -566,6 +608,7 @@ export function createBandPlayer(): BandPlayer {
             channel: null,
             until: 0,
             prepared: 0,
+            rig: null,
           })),
         ],
       };
@@ -579,12 +622,15 @@ export function createBandPlayer(): BandPlayer {
         loop: null,
       };
       emitTracks();
-      loading = loadInstruments(
-        new Set(arrangement.tracks.map(({ sound }) => sound)),
-      ).then((found) => {
+      const amps = arrangement.tracks.filter(({ preset }) => preset !== null);
+      loading = Promise.all([
+        loadInstruments(new Set(arrangement.tracks.map(({ sound }) => sound))),
+        amps.length > 1 ? measureRigBudget() : rigBudget,
+      ]).then(([found, budget]) => {
         if (mine !== loads) {
           return;
         }
+        rigBudget = budget;
         for (const [sound, instrument] of found) {
           instruments.set(sound, instrument);
         }
@@ -633,6 +679,7 @@ export function createBandPlayer(): BandPlayer {
       mixer.fade(1, ready.currentTime, 0.01);
 
       let at = ready.currentTime + START_DELAY_SEC;
+      countedIn = 0;
       if (state.countIn > 0) {
         const first = Math.floor(bar + EPSILON);
         const barSec =
@@ -647,6 +694,7 @@ export function createBandPlayer(): BandPlayer {
           }
         }
         at += state.countIn * barSec;
+        countedIn = at;
       }
       emit({ playing: true, bar });
       run(at, sec);
@@ -704,10 +752,7 @@ export function createBandPlayer(): BandPlayer {
       return {
         bar,
         sec: time?.secAtBar(bar) ?? 0,
-        countIn:
-          transport && transport.at !== WAITING
-            ? Math.max(0, transport.at - heardAt())
-            : 0,
+        countIn: transport ? Math.max(0, countedIn - heardAt()) : 0,
       };
     },
 
@@ -716,13 +761,9 @@ export function createBandPlayer(): BandPlayer {
       if (speed === state.speed) {
         return;
       }
-      const now = context?.currentTime ?? 0;
-      const from = transport && { ...transport };
       emit({ speed });
       deck?.setSpeed(speed);
-      if (from) {
-        replan(songSecAt(from, now), Math.max(now, from.at));
-      }
+      replan();
     },
 
     setLoop(loop) {
@@ -736,9 +777,8 @@ export function createBandPlayer(): BandPlayer {
       const outside = valid && (bar < valid.from || bar >= valid.to);
       if (outside) {
         seekSec(valid.from);
-      } else if (transport && context) {
-        const now = context.currentTime;
-        replan(songSecAt(transport, now), Math.max(now, transport.at));
+      } else {
+        replan();
       }
     },
 
@@ -756,20 +796,20 @@ export function createBandPlayer(): BandPlayer {
       if (!track) {
         return;
       }
-      const before = new Map(
+      const audibleBefore = new Map(
         loaded?.tracks.map((other) => [other, audible(other)]),
       );
       Object.assign(track, settings);
       track.volume = Math.min(1, Math.max(0, track.volume));
-      const now = context?.currentTime ?? 0;
-      for (const [other, was] of before) {
+      const at = Math.max(soon(), transport?.at ?? 0);
+      for (const [other, was] of audibleBefore) {
         const is = audible(other);
         if (was && !is) {
-          other.channel?.cancelAfter(now);
+          other.channel?.cancelAfter(at);
         } else if (!was && is && transport && other.channel) {
-          other.until = Math.max(now, transport.at);
-          other.channel.cancelAfter(now);
-          pickUp(other, other.until, songSecAt(transport, now));
+          other.until = at;
+          other.channel.cancelAfter(at);
+          pickUp(other, at, songSecAt(transport, at));
         }
       }
       void applyTracks();
@@ -799,12 +839,22 @@ export function createBandPlayer(): BandPlayer {
     },
   };
 
-  /** Plans anew from `sec` at `at`, leaving what already sounds alone. */
-  function replan(sec: number, at: number) {
+  /** Plans anew after a change of speed or loop, leaving what already sounds alone. */
+  function replan() {
+    if (!transport || transport.at === WAITING) {
+      return;
+    }
+    const old = transport;
+    // Stems follow at once, and the clock follows them.
+    const at = Math.max(
+      old.at,
+      state.source === "stems" ? (context?.currentTime ?? 0) : soon(),
+    );
     for (const { channel } of loaded?.tracks ?? []) {
       channel?.cancelAfter(at);
     }
-    run(at, sec);
+    run(at, songSecAt(old, at));
+    before = old;
     tick();
   }
 }

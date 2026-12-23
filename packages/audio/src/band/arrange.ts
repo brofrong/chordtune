@@ -43,6 +43,16 @@ const DEFAULT_VOLUME = 0.8;
 
 /** Everything there is to know about a song before a sound is made. */
 export function arrange(song: BandSong): Arrangement {
+  const arrangement = arrangeTracks(song);
+  const heard = arrangement.tracks.filter(({ muted }) => !muted).length;
+  const gain = bandLevel(heard);
+  for (const track of arrangement.tracks) {
+    track.level *= gain;
+  }
+  return arrangement;
+}
+
+function arrangeTracks(song: BandSong): Arrangement {
   const events = timeline(song.doc, song.rhythms);
   const parts = song.parts.map((part) => ({
     part,
@@ -114,6 +124,14 @@ export function arrange(song: BandSong): Arrangement {
       }),
     ],
   };
+}
+
+const FULL_BAND = 6;
+const MAX_BAND_GAIN = 1.6;
+
+/** Two guitars alone may each be louder than in a full band, so songs are about equally loud. */
+function bandLevel(tracks: number): number {
+  return Math.min(MAX_BAND_GAIN, (FULL_BAND / Math.max(1, tracks)) ** 0.6);
 }
 
 /** Notes of a strum count as one hit. */

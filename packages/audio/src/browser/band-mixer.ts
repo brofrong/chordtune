@@ -1,16 +1,16 @@
 import { RIG_LEVEL } from "../band/mix";
 import type { Instrument } from "../band/tone";
 import type { BandNote } from "../band/types";
-import { rigPreset } from "../fx/presets";
 import type { Rig } from "../fx/rig";
 import { mulberry32 } from "../random";
+import { createLiteRig } from "./band-lite-rig";
 import {
   type BufferCache,
   createBufferCache,
   startVoice,
   type Voice,
 } from "./band-voice";
-import { createRigNode, type RigNode } from "./fx-node";
+import { canProcessLive, createRigNode, type RigNode } from "./fx-node";
 import { softClip } from "./output";
 
 /** Time constant of knobs and mutes: quick, without a click. */
@@ -50,7 +50,11 @@ export type MixerTrack = {
   /** Render or decode what the note needs, ahead of its time. True when it was work. */
   prepare(note: BandNote, hit: number): boolean;
   setGain(gain: number): void;
-  setRig(id: string | null): Promise<void>;
+  /**
+   * The amp and pedals, or none. `lite` takes a cheap likeness instead of the engine;
+   * a rig that is already there keeps its kind.
+   */
+  setRig(rig: Rig | null, lite?: boolean): Promise<void>;
   /** Stops what sounds, and what is planned, at `at`. */
   cut(at: number, fadeSec: number): void;
   /** Drops only what has not started by `at`. */
@@ -167,8 +171,11 @@ function createTrack(
 
   const voices = new Set<Voice>();
   const choked = new Map<string, Voice>();
-  let rig: RigNode | null = null;
-  let wanted: string | null = null;
+  let rig: Pick<
+    RigNode,
+    "input" | "output" | "setRig" | "reset" | "dispose"
+  > | null = null;
+  let wanted: Rig | null = null;
   const forget = (voice: Voice) => {
     voices.delete(voice);
     for (const [group, other] of choked) {
@@ -186,6 +193,8 @@ function createTrack(
       param.value = to;
     }
   };
+  // Asked anew after waiting, when it may have changed.
+  const latestOf = () => wanted;
   const mix = (withRig: boolean) => {
     turn(dry.gain, withRig ? 0 : trim, RIG_FADE_SEC / 4);
     turn(wet.gain, withRig ? RIG_LEVEL : 0, RIG_FADE_SEC / 4);
@@ -226,9 +235,11 @@ function createTrack(
     setGain(gain) {
       turn(level.gain, gain, GLIDE_SEC);
     },
-    async setRig(id) {
-      wanted = id;
-      const settings = id === null ? null : rigFor(id);
+    async setRig(settings, lite = false) {
+      if (settings === wanted) {
+        return;
+      }
+      wanted = settings;
       if (!settings) {
         if (rig) {
           mix(false);
@@ -242,27 +253,23 @@ function createTrack(
         rig.setRig(settings);
         return;
       }
-      try {
-        const node = await createRigNode(context, settings, {
-          inputGainDb: rigInputDb,
-        });
-        if (wanted === null || rig) {
-          node.dispose();
-          return;
-        }
-        rig = node;
-        if (wanted !== id) {
-          const newer = rigFor(wanted);
-          if (newer) {
-            node.setRig(newer);
-          }
-        }
-        input.connect(node.input);
-        node.output.connect(wet);
-        mix(true);
-      } catch {
-        // Without AudioWorklet the guitar stays clean; the song still plays.
+      const engine =
+        lite || !canProcessLive()
+          ? null
+          : await createRigNode(context, settings, {
+              inputGainDb: rigInputDb,
+            }).catch(() => null);
+      // Another preset, or none, may have been asked for in the meantime.
+      const latest = latestOf();
+      if (!latest || rig) {
+        engine?.dispose();
+        return;
       }
+      rig = engine ?? createLiteRig(context, latest, rigInputDb);
+      rig.setRig(latest);
+      input.connect(rig.input);
+      rig.output.connect(wet);
+      mix(true);
     },
     cut(at, fadeSec) {
       for (const voice of voices) {
@@ -288,10 +295,6 @@ function createTrack(
       panner.disconnect();
     },
   };
-}
-
-function rigFor(id: string): Rig | null {
-  return rigPreset(id)?.rig ?? null;
 }
 
 /** A medium room: early darker noise in each ear, one for the whole band. */
