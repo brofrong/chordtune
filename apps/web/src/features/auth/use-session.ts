@@ -17,6 +17,7 @@ export function useSignOut() {
     await authClient.signOut();
     authToken.set(null);
     await session.refetch();
-    await queryClient.invalidateQueries();
+    // Not `invalidateQueries`: it keeps the old answers, and the next account would see them.
+    await queryClient.resetQueries();
   }, [queryClient, session]);
 }

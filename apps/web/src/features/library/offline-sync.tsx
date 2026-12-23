@@ -8,7 +8,7 @@ import { isNetworkError } from "@/features/song/play-route";
 import { useOnline } from "@/lib/network";
 import { useTRPC, useTRPCClient } from "@/lib/trpc";
 
-import { flushQueue, OFFLINE_SONGS_KEY } from "./offline-store";
+import { claimDevice, flushQueue, OFFLINE_SONGS_KEY } from "./offline-store";
 import { syncSaved } from "./saved-songs";
 import { useSavedSongsApi } from "./use-saved-songs-api";
 
@@ -36,15 +36,19 @@ export function OfflineSync() {
       return;
     }
     let cancelled = false;
-    // A song the server rejects (deleted, gone private) is dropped from the queue; network
-    // failures keep it. The saved list syncs regardless of how the queue went.
-    void flushQueue(
-      async (id, times) => {
-        await client.arrangements.played.mutate({ id, times });
-      },
-      { drop: (error) => !isNetworkError(error) && !isUnauthorized(error) },
-    );
-    syncSaved(api)
+    const sync = async () => {
+      await claimDevice(userId);
+      // A song the server rejects (deleted, gone private) is dropped from the queue; network
+      // failures keep it. The saved list syncs regardless of how the queue went.
+      void flushQueue(
+        async (id, times) => {
+          await client.arrangements.played.mutate({ id, times });
+        },
+        { drop: (error) => !isNetworkError(error) && !isUnauthorized(error) },
+      );
+      await syncSaved(api);
+    };
+    sync()
       .catch((error: unknown) => {
         // Whatever is left is picked up on the next start or connection.
         console.warn("Saved songs are not in step yet", error);

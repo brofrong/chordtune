@@ -43,7 +43,11 @@ const MATCH = { ignoreVary: true };
 self.addEventListener("install", (event) => {
   // The new version takes over at once: pages open on the old one still find their scripts, since
   // the previous cache is kept.
-  event.waitUntil(precache().then(() => self.skipWaiting()));
+  event.waitUntil(
+    precache()
+      .then(renewBand)
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener("activate", (event) => {
@@ -232,8 +236,15 @@ async function cleanUp() {
       ...oldBands,
     ].map((name) => caches.delete(name)),
   );
-  if (oldBands.length > 0) {
-    // The sounds were kept for songs on this device, so the new ones are too.
+}
+
+/**
+ * The sounds were kept for songs on this device, so the new ones are too. Done before the new
+ * version takes over: while it does, every page waits for it.
+ */
+async function renewBand() {
+  const names = await caches.keys();
+  if (names.some((name) => name.startsWith(`${PREFIX}band-`))) {
     await keepBand().catch(() => {});
   }
 }

@@ -236,6 +236,34 @@ export async function listSaved(): Promise<SavedSong[]> {
     }));
 }
 
+const OWNER_KEY = "chordtune.offline-owner";
+let owner: string | null = null;
+
+/**
+ * Called before the device and the account are brought together. Songs removed and played while
+ * another account was signed in are that account's news: here they would take songs away from this
+ * one. Songs saved without an account stay for whoever signs in.
+ */
+export async function claimDevice(userId: string) {
+  try {
+    owner = localStorage.getItem(OWNER_KEY) ?? owner;
+  } catch {
+    // Storage may be refused; then it is known until the page is closed.
+  }
+  if (owner !== null && owner !== userId) {
+    const tx = (await db()).transaction(["removed", "queue"], "readwrite");
+    await tx.objectStore("removed").clear();
+    await tx.objectStore("queue").clear();
+    await tx.done;
+  }
+  owner = userId;
+  try {
+    localStorage.setItem(OWNER_KEY, userId);
+  } catch {
+    // As above.
+  }
+}
+
 /** What the account has to be told about: songs saved and removed without it. */
 export async function pendingChanges() {
   const database = await db();

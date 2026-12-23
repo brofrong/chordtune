@@ -50,7 +50,7 @@ const site = {
     if (path.split("/").length === 5 && path.includes("/songs/")) {
       return new Response("song", { status: site.mode === "up" ? 200 : 404 });
     }
-    const body = site.files[path];
+    const body = path.startsWith("/band/") ? "sound" : site.files[path];
     const response = new Response(body ?? "", {
       status: body === undefined ? 404 : 200,
     });
@@ -225,4 +225,22 @@ test("a version that failed to download does not replace the current one", async
   delete site.files["/_next/static/chunks/lazy_b.js"];
   site.files["/ru"] = `<script src="/_next/static/chunks/gone.js"></script>`;
   await expect(start("two").install()).rejects.toThrow("gone.js");
+});
+
+test("sounds kept for saved songs are renewed before the new version takes over", async () => {
+  const bands = async () =>
+    (await caches.keys()).filter((name) => name.includes("band"));
+  await installed("one");
+  // Nobody kept a song here: the sounds are not downloaded for nothing.
+  expect(await bands()).toEqual([]);
+  await caches.open("chordtune-band-old");
+  const worker = start("two");
+  await worker.install();
+  expect(site.asked.some((path) => path.startsWith("/band/"))).toBe(true);
+  site.asked = [];
+  await worker.activate();
+  // Pages wait for the activation, so it must not wait for the network.
+  expect(site.asked).toEqual([]);
+  expect(await bands()).toHaveLength(1);
+  expect(await bands()).not.toContain("chordtune-band-old");
 });

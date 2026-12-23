@@ -9,6 +9,7 @@ import { openDB } from "idb";
 import type { ArrangementView } from "@/lib/trpc";
 
 import {
+  claimDevice,
   enqueuePlayed,
   findOnDevice,
   flushQueue,
@@ -32,6 +33,23 @@ const song = (id: string, title = id) =>
 
 beforeEach(async () => {
   await resetOfflineStore();
+});
+
+test("what one account left to tell is not told to another", async () => {
+  await claimDevice("alice");
+  await saveOffline(song("a"));
+  await removeOffline("a", { tellAccount: true });
+  await enqueuePlayed("b");
+  await saveOffline(song("c"), { pending: true });
+  await claimDevice("alice");
+  expect((await pendingChanges()).removed).toEqual(["a"]);
+
+  await claimDevice("bob");
+  // A song kept without an account goes to whoever signs in.
+  expect(await pendingChanges()).toEqual({ saved: ["c"], removed: [] });
+  const sent: string[] = [];
+  await flushQueue(async (id) => void sent.push(id));
+  expect(sent).toEqual([]);
 });
 
 describe("songs", () => {
