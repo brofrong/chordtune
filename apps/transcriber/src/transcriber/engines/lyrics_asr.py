@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import platform
 
@@ -9,6 +10,7 @@ import numpy as np
 
 from .. import config
 
+log = logging.getLogger(__name__)
 RATE = 16000
 MLX = {"large-v3-turbo": "mlx-community/whisper-large-v3-turbo"}
 CT2 = {"large-v3-turbo": "deepdml/faster-whisper-large-v3-turbo-ct2"}
@@ -42,10 +44,27 @@ def transcribe(
         return [], language or ""
     engine = _Mlx() if use_mlx() else _Ct2()
     if not language:
-        language = _vote([engine.languages(x) for x in _longest([x for _, x in parts], 5)])
+        longest = _longest([x for _, x in parts], 5)
+        try:
+            language = _vote([engine.languages(x) for x in longest])
+        except RuntimeError as e:
+            if isinstance(engine, _Ct2):
+                raise
+            log.warning("GPU speech recognition failed, going on with the CPU: %s", str(e)[:200])
+            engine = _Ct2()
+            language = _vote([engine.languages(x) for x in longest])
     out = []
     for offset, x in parts:
-        for s in engine.run(x, language):
+        try:
+            found = engine.run(x, language)
+        except RuntimeError as e:
+            # macOS kills GPU work that holds up the screen. Slower on the CPU, but it finishes.
+            if isinstance(engine, _Ct2):
+                raise
+            log.warning("GPU speech recognition failed, going on with the CPU: %s", str(e)[:200])
+            engine = _Ct2()
+            found = engine.run(x, language)
+        for s in found:
             s["start"] += offset
             s["end"] += offset
             for w in s["words"]:
@@ -53,6 +72,26 @@ def transcribe(
                 w["end"] += offset
             out.append(s)
     return out, language
+
+
+def aligner(mono16: np.ndarray, language: str):
+    """align(start, end, text) -> [{start, end, text, p}]: when each word of a known text is sung."""
+    engine = _Mlx() if use_mlx() else _Ct2()
+
+    def align(start: float, end: float, text: str) -> list[dict]:
+        nonlocal engine
+        x = mono16[int(start * RATE) : int(min(end, start + 30) * RATE)].astype(np.float32)
+        try:
+            found = engine.align(x, text, language)
+        except RuntimeError as e:
+            if isinstance(engine, _Ct2):
+                raise
+            log.warning("GPU alignment failed, going on with the CPU: %s", str(e)[:200])
+            engine = _Ct2()
+            found = engine.align(x, text, language)
+        return [{**w, "start": w["start"] + start, "end": w["end"] + start} for w in found]
+
+    return align
 
 
 def _longest(parts: list[np.ndarray], n: int) -> list[np.ndarray]:
@@ -92,6 +131,29 @@ class _Mlx:
         )
         return probs
 
+    def align(self, x: np.ndarray, text: str, language: str) -> list[dict]:
+        import mlx.core as mx
+        from mlx_whisper.audio import N_FRAMES, N_SAMPLES, log_mel_spectrogram, pad_or_trim
+        from mlx_whisper.timing import find_alignment
+        from mlx_whisper.tokenizer import get_tokenizer
+
+        model = self.model
+        tokenizer = get_tokenizer(
+            model.is_multilingual,
+            num_languages=model.num_languages,
+            language=language,
+            task="transcribe",
+        )
+        mel = log_mel_spectrogram(x, n_mels=model.dims.n_mels, padding=N_SAMPLES)
+        mel = pad_or_trim(mel, N_FRAMES, axis=-2).astype(mx.float16)
+        found = find_alignment(
+            model, tokenizer, tokenizer.encode(" " + text)[:440], mel, len(x) // 160
+        )
+        return [
+            {"start": float(w.start), "end": float(w.end), "text": w.word, "p": w.probability}
+            for w in found
+        ]
+
     def run(self, x: np.ndarray, language: str) -> list[dict]:
         import mlx_whisper
 
@@ -123,6 +185,30 @@ class _Ct2:
 
     def languages(self, x: np.ndarray) -> dict[str, float]:
         return dict(self.model.detect_language(x)[2])
+
+    def align(self, x: np.ndarray, text: str, language: str) -> list[dict]:
+        from faster_whisper.audio import pad_or_trim
+        from faster_whisper.tokenizer import Tokenizer
+
+        model = self.model
+        tokenizer = Tokenizer(
+            model.hf_tokenizer,
+            model.model.is_multilingual,
+            task="transcribe",
+            language=language,
+        )
+        encoded = model.encode(pad_or_trim(model.feature_extractor(x)))
+        tokens = tokenizer.encode(" " + text)[:440]
+        found = model.find_alignment(tokenizer, [tokens], encoded, len(x) // 160)[0]
+        return [
+            {
+                "start": float(w["start"]),
+                "end": float(w["end"]),
+                "text": w["word"],
+                "p": float(w["probability"]),
+            }
+            for w in found
+        ]
 
     def run(self, x: np.ndarray, language: str) -> list[dict]:
         found, _ = self.model.transcribe(x, language=language, beam_size=5, **_OPTIONS)

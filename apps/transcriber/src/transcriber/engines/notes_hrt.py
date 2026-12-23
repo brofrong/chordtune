@@ -12,6 +12,7 @@ from .weights import fetch
 RATE = 16000
 SEGMENT = 10 * RATE
 FPS = 100
+SILENCE = 0.003  # peak below -50 dBFS: nothing is played
 CHECKPOINTS = {
     "guitar": "hrt/guitar-gaps.pth",
     "guitar-fl": "hrt/guitar-fl.pth",
@@ -28,7 +29,16 @@ def transcribe(
     frame: float = 0.1,
 ) -> list[dict]:
     """[{start, end, pitch, velocity}]"""
-    return decode(activations(mono16, kind), onset, offset, frame)
+    # Means of two models are better than either: the guitar one is lost in distortion, the jazz
+    # double bass one misses soft and repeated notes, the piano one slips an octave now and then.
+    share = {"guitar": 0.7, "bass": 0.5}.get(kind, 1.0)
+    act = activations(mono16, kind)
+    if share < 1:
+        other = activations(mono16, "piano")
+        act = {k: share * act[k] + (1 - share) * other[k] for k in act}
+    if kind == "bass":
+        onset, frame = 0.2, 0.05
+    return decode(act, onset, offset, frame)
 
 
 def activations(mono16: np.ndarray, kind: str) -> dict[str, np.ndarray]:
@@ -47,27 +57,32 @@ def activations(mono16: np.ndarray, kind: str) -> dict[str, np.ndarray]:
         model = model.note_model
     else:
         model.load_state_dict(state, strict=False)
-    device = config.device()
+    # The recurrent layers run faster on the CPU than on an Apple GPU.
+    device = "cuda" if config.device() == "cuda" else "cpu"
     model.to(device).eval()
 
     n = len(mono16)
-    hop = SEGMENT // 2
-    padded = np.pad(mono16, (hop // 2, SEGMENT + hop))
-    frames = SEGMENT // (RATE // FPS)
-    keep = frames // 4
+    margin = RATE  # context on both sides of the part that is kept
+    hop = SEGMENT - 2 * margin
+    padded = np.pad(mono16, (margin, SEGMENT))
+    size = RATE // FPS
+    keep = slice(margin // size, (SEGMENT - margin) // size)
     keys = ("reg_onset_output", "reg_offset_output", "frame_output", "velocity_output")
-    parts: dict[str, list[np.ndarray]] = {k: [] for k in keys}
-    starts = range(0, n + hop, hop)
+    starts = range(0, n, hop)
+    out = {k: np.zeros((len(starts) * (keep.stop - keep.start), 88), np.float32) for k in keys}
+    windows = [(i, padded[s : s + SEGMENT]) for i, s in enumerate(starts)]
+    windows = [(i, w) for i, w in windows if np.abs(w).max() > SILENCE]
     with torch.inference_mode():
-        for b in range(0, len(starts), 4):
-            batch = np.stack([padded[s : s + SEGMENT] for s in starts[b : b + 4]])
-            y = model(torch.from_numpy(batch.astype(np.float32)).to(device))
+        for b in range(0, len(windows), 4):
+            batch = windows[b : b + 4]
+            y = model(
+                torch.from_numpy(np.stack([w for _, w in batch]).astype(np.float32)).to(device)
+            )
             for k in keys:
-                a = y[k].float().cpu().numpy()[:, :frames]
-                parts[k].extend(a[:, keep : keep + frames // 2])
-    total = int(np.ceil(n / RATE * FPS)) + 1
-    # Every kept window starts a quarter segment in, which is exactly the padding in front.
-    return {k: np.concatenate(v)[:total] for k, v in parts.items()}
+                for (i, _), a in zip(batch, y[k].float().cpu().numpy(), strict=True):
+                    part = a[keep]
+                    out[k][i * len(part) : (i + 1) * len(part)] = part
+    return {k: v[: int(np.ceil(n / RATE * FPS)) + 1] for k, v in out.items()}
 
 
 def decode(act: dict, onset: float, offset: float, frame: float) -> list[dict]:

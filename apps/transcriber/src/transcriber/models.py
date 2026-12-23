@@ -57,18 +57,28 @@ class Note(Strict):
     velocity: float = Field(ge=0, le=1)
 
 
+class BeatRange(Strict):
+    startBeat: float
+    endBeat: float
+
+
 class Track(Strict):
     id: str
     name: str
     instrument: Instrument
     program: int = Field(ge=0, le=127, description="GM program, 0 for drums")
     notes: list[Note] = []
+    weak: list[BeatRange] = Field(
+        default=[],
+        description="Bars where it plays but its notes could not be made out: a rough guess at best",
+    )
 
 
 class ScoreDraft(Strict):
     version: Literal[1] = 1
     title: str | None = None
     artist: str | None = None
+    youtubeId: str | None = Field(default=None, description="The video it was made from")
     duration: float
     tempo: float = Field(description="Entries of beats per minute (median)")
     timeSignature: TimeSignature = "4/4"
@@ -78,6 +88,9 @@ class ScoreDraft(Strict):
     chords: list[Chord] = []
     sections: list[Section] = []
     lyrics: list[LyricLine] = []
+    lyricsSource: Literal["lrclib", "whisper", "midi"] | None = Field(
+        default=None, description="lrclib: published words, timed to this recording"
+    )
     language: str | None = None
     tracks: list[Track] = []
     stems: dict[str, str] = {}

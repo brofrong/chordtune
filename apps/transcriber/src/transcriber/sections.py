@@ -50,7 +50,95 @@ def bar_features(grid: Grid, chords: list[Chord], loudness: dict[str, np.ndarray
     return bars, chroma, np.array(levels).T if levels else np.zeros((len(bars), 0))
 
 
-def boundaries(chroma: np.ndarray, levels: np.ndarray, sung: np.ndarray, phrase: int = 4):
+def stanzas(lyrics: list[LyricLine], blocks: list[int]) -> list[tuple[int, int, bool]]:
+    """(first line, last line, is the chorus) of each stanza of the published text."""
+    runs = [list(g) for _, g in itertools.groupby(range(len(blocks)), blocks.__getitem__)]
+    texts = [" ".join(lyrics[i].text for i in r) for r in runs]
+    groups: list[list[int]] = []
+    for k, text in enumerate(texts):
+        for g in groups:
+            if text_similarity(texts[g[0]], text) > 0.7:
+                g.append(k)
+                break
+        else:
+            groups.append([k])
+    again = [g for g in groups if len(g) > 1]
+    if not again:
+        return [(r[0], r[-1], False) for r in runs]
+    # The chorus is what comes back most often. Of several, a verse sung twice comes first.
+    main = max(again, key=lambda g: (len(g), g[0]))
+    chorus = set(main)
+    for g in again:  # a chorus printed as two stanzas
+        if all({k - 1, k + 1} & set(main) for k in g):
+            chorus.update(g)
+    return [(r[0], r[-1], k in chorus) for k, r in enumerate(runs)]
+
+
+def _openings(start: float, starts: np.ndarray) -> list[int]:
+    """The bar where a phrase sung from `start` begins: words often come before the bar line."""
+    i = max(int(np.searchsorted(starts, start, side="right") - 1), 0)
+    into = (start - starts[i]) / _bar(starts)
+    if into < 0.3 or i + 1 >= len(starts):
+        return [i]
+    return [i + 1] if into > 0.6 else [i, i + 1]
+
+
+def refrains(lyrics: list[LyricLine]) -> list[tuple[int, int]]:
+    """Runs of lines (first, last) whose words come back elsewhere in the song."""
+    n = len(lyrics)
+    texts = [_plain(x.text) for x in lyrics]
+    twins = np.zeros(n, dtype=bool)
+    for i in range(n):
+        for j in range(n):
+            # Two lines at a time: a single short line repeats by chance.
+            if abs(lyrics[i].start - lyrics[j].start) < 15:
+                continue
+            pair = " ".join(texts[i : i + 2]), " ".join(texts[j : j + 2])
+            if text_similarity(*pair) > 0.7 and text_similarity(texts[i], pair[1]) > 0.7:
+                twins[i] = True
+    runs: list[list[int]] = []
+    for i in np.flatnonzero(twins):
+        close = runs and i - runs[-1][1] <= 2
+        if close and lyrics[i].start - lyrics[runs[-1][1]].end < 9:
+            runs[-1][1] = int(i)
+        else:
+            runs.append([int(i), int(i)])
+    return [(a, b) for a, b in runs if b > a and lyrics[b].end - lyrics[a].start > 6]
+
+
+def forced_cuts(
+    lyrics: list[LyricLine], bars, grid: Grid, blocks: list[int] | None = None
+) -> dict[int, float]:
+    """Bars at which a refrain starts or the text after it does, with a bonus for cutting there."""
+    starts = np.array([float(grid.to_time(a)) for a, _ in bars])
+    out: dict[int, float] = {}
+    if blocks and len(set(blocks)) > 2:
+        for a, _, chorus in stanzas(lyrics, blocks):
+            for bar in _openings(lyrics[a].start, starts):
+                out[bar] = 2.5 if chorus else 1.5
+        return out
+    for a, b in refrains(lyrics):
+        # Words often come in just before the bar line.
+        first = int(np.searchsorted(starts, lyrics[a].start + 0.35 * _bar(starts)) - 1)
+        out[max(first, 0)] = 2.5
+        if b + 1 < len(lyrics):
+            after = int(np.searchsorted(starts, lyrics[b + 1].start + 0.35 * _bar(starts)) - 1)
+            if after > first + 1:
+                out[after] = max(out.get(after, 0), 1.0)
+    return out
+
+
+def _bar(starts: np.ndarray) -> float:
+    return float(np.median(np.diff(starts))) if len(starts) > 1 else 2.0
+
+
+def boundaries(
+    chroma: np.ndarray,
+    levels: np.ndarray,
+    sung: np.ndarray,
+    bonus: dict[int, float] | None = None,
+    phrase: int = 4,
+):
     """Bars where a new section starts: peaks of change, preferring 4-bar phrases."""
     n = len(chroma)
     if n < 8:
@@ -66,7 +154,7 @@ def boundaries(chroma: np.ndarray, levels: np.ndarray, sung: np.ndarray, phrase:
     back = np.zeros(n + 1, dtype=int)
     best[0] = 0
     for end in range(1, n + 1):
-        gain = novelty[end] / scale if end < n else 1.0
+        gain = novelty[end] / scale + (bonus or {}).get(end, 0) if end < n else 1.0
         for start in range(max(0, end - 32), end):
             size = end - start
             odd = size % phrase
@@ -103,12 +191,19 @@ def label(
     grid: Grid,
     lyrics: list[LyricLine],
     loud: np.ndarray,
+    blocks: list[int] | None = None,
 ) -> list[Section]:
+    known: set[int] = set()
+    if blocks:
+        for a, b, chorus in stanzas(lyrics, blocks):
+            known.update(id(x) for x in lyrics[a : b + 1] if chorus)
     edges = [*cuts, len(bars)]
     parts = []
     for a, b in itertools.pairwise(edges):
         t0, t1 = (float(x) for x in grid.to_time([bars[a][0], bars[b - 1][1]]))
-        inside = [x for x in lyrics if t0 - 0.6 <= x.start < t1 - 0.6]
+        early = 0.55 * _bar(np.array([float(grid.to_time(x)) for x, _ in bars]))
+        inside = [x for x in lyrics if t0 - early <= x.start < t1 - early]
+        words = sum(len(x.words) for x in inside)
         sung = sum(min(x.end, t1) - max(x.start, t0) for x in inside) / max(t1 - t0, 0.1)
         parts.append(
             {
@@ -117,10 +212,20 @@ def label(
                 "t0": t0,
                 "t1": t1,
                 "text": " ".join(x.text for x in inside),
+                "chorus": sum(len(x.words) for x in inside if id(x) in known) > words / 2,
                 "sung": sung > 0.12 and len(inside) > 0,
                 "loud": float(loud[a:b].mean()),
             }
         )
+    # A bar or two without words between sung parts ends the part before it.
+    joined: list[dict] = []
+    for i, p in enumerate(parts):
+        short = not p["sung"] and p["b"] - p["a"] <= 2
+        if short and joined and joined[-1]["sung"] and any(q["sung"] for q in parts[i:]):
+            joined[-1].update(b=p["b"], t1=p["t1"])
+        else:
+            joined.append(p)
+    parts = joined
     vocal = [p for p in parts if p["sung"]]
     # A chorus is the text that comes back; between candidates the louder one wins.
     groups: list[list[dict]] = []
@@ -133,7 +238,9 @@ def label(
             groups.append([p])
     repeated = [g for g in groups if len(g) > 1]
     chorus: list[dict] = []
-    if repeated:
+    if known:
+        chorus = [p for p in vocal if p["chorus"]]
+    elif repeated:
         mean = np.mean([p["loud"] for p in vocal])
         chorus = max(repeated, key=lambda g: len(g) + 4 * (np.mean([p["loud"] for p in g]) - mean))
     for i, p in enumerate(parts):
@@ -213,6 +320,7 @@ def build(
     lyrics: list[LyricLine],
     loudness: dict[str, np.ndarray],
     hop: float,
+    blocks: list[int] | None = None,
 ) -> list[Section]:
     bars, chroma, levels = bar_features(grid, chords, loudness, hop)
     if len(bars) < 4:
@@ -222,5 +330,5 @@ def build(
         t0, t1 = grid.to_time([a, b])
         sung[i] = any(x.start < t1 - 0.3 and x.end > t0 + 0.3 for x in lyrics)
     loud = levels.mean(axis=1) if levels.size else np.zeros(len(bars))
-    cuts = boundaries(chroma, levels, sung)
-    return label(cuts, bars, chroma, levels, grid, lyrics, loud)
+    cuts = boundaries(chroma, levels, sung, forced_cuts(lyrics, bars, grid, blocks))
+    return label(cuts, bars, chroma, levels, grid, lyrics, loud, blocks)

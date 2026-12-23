@@ -27,6 +27,10 @@ SEPARATOR = os.environ.get("TRANSCRIBER_SEPARATOR", "bsroformer")
 WHISPER = os.environ.get("TRANSCRIBER_WHISPER", "large-v3-turbo")
 
 
+# Published lyrics are looked up by artist and title. Set to 0 to send nothing out.
+LRCLIB = os.environ.get("TRANSCRIBER_LRCLIB", "1") != "0"
+
+
 def device() -> str:
     """Torch device: TRANSCRIBER_DEVICE, or CUDA, Apple GPU, CPU in that order."""
     forced = os.environ.get("TRANSCRIBER_DEVICE")

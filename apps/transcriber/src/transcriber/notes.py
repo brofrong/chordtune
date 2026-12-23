@@ -8,6 +8,7 @@ import numpy as np
 
 from .grid import Grid, quantise
 from .models import Note
+from .theory import parse
 
 
 @dataclass(frozen=True)
@@ -148,6 +149,48 @@ def drop_silent(notes: list[dict], env_db: np.ndarray, hop: float, below: float 
         if env_db[max(0, i - 1) : i + 6].max(initial=-90) > floor:
             out.append(n)
     return out
+
+
+def weak_bars(
+    raw: list[dict], env_db: np.ndarray, hop: float, grid: Grid, enough: float = 0.5
+) -> list[tuple[int, int]]:
+    """Bars where the stem sounds but few notes were found, joined into (startBeat, endBeat)."""
+    sounding = env_db > float(np.percentile(env_db, 95)) - 20
+    covered = np.zeros(len(env_db), dtype=bool)
+    for n in raw:
+        covered[int(n["start"] / hop) : int(n["end"] / hop) + 1] = True
+    out: list[tuple[int, int]] = []
+    for a, b in grid.bars():
+        lo, hi = (int(float(t) / hop) for t in grid.to_time([a, b]))
+        heard = sounding[lo:hi]
+        if not len(heard) or heard.mean() < 0.3 or covered[lo:hi][heard].mean() >= enough:
+            continue
+        if out and out[-1][1] == a:
+            out[-1] = (out[-1][0], b)
+        else:
+            out.append((a, b))
+    return out
+
+
+def fill_weak(
+    raw: list[dict], rough: list[dict], weak: list[tuple[int, int]], chords, grid: Grid
+) -> list[dict]:
+    """In weak bars take the notes of a coarser model that belong to the chord being played."""
+    spans = [tuple(float(t) for t in grid.to_time([a, b])) for a, b in weak]
+
+    def inside(n: dict) -> bool:
+        return any(a - 0.05 <= n["start"] < b - 0.05 for a, b in spans)
+
+    def fits(n: dict) -> bool:
+        t = n["start"] + 0.05
+        c = next((c for c in chords if c.start <= t < c.end), None)
+        if c is None:
+            return False
+        name = parse(c.chord)
+        return n["pitch"] % 12 in {name.root, *name.pitches}
+
+    out = [n for n in raw if not inside(n)] + [dict(n) for n in rough if inside(n) and fits(n)]
+    return sorted(out, key=lambda n: (n["start"], n["pitch"]))
 
 
 def to_notes(raw: list[dict], grid: Grid) -> list[Note]:

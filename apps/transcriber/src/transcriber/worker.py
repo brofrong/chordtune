@@ -24,7 +24,7 @@ def main(folder: Path) -> None:
     title, artist = job.get("title"), job.get("artist")
     try:
         source = folder / "input"
-        share = 0.0
+        share, youtube = 0.0, None
         if job.get("url"):
             share = 0.05
             _send(stage="download", progress=0.0)
@@ -32,6 +32,7 @@ def main(folder: Path) -> None:
                 job["url"], folder / "tmp", lambda x: _send(stage="download", progress=x * share)
             )
             source, title, artist = got["path"], title or got["title"], artist or got["artist"]
+            youtube = got["id"]
         elif not title and job.get("filename"):
             title = Path(job["filename"]).stem or None
         pipeline.transcribe(
@@ -41,6 +42,7 @@ def main(folder: Path) -> None:
             artist,
             job.get("language"),
             lambda stage, x: _send(stage=stage, progress=share + (1 - share) * x),
+            youtube,
         )
     except (AudioError, MidiError, download.DownloadError) as e:
         _send(error=str(e))

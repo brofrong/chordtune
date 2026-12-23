@@ -102,7 +102,7 @@ _DEGREES_MINOR = {
 def estimate_key(
     chords: list[tuple[ChordName, float]],
     pitch_weights: np.ndarray | None = None,
-    bar_starts: list[ChordName] | None = None,
+    bar_starts: list[ChordName | None] | None = None,
 ) -> str | None:
     """Key from (chord, duration) pairs, optionally backed by a pitch-class histogram."""
     total = sum(d for _, d in chords)
@@ -123,9 +123,16 @@ def estimate_key(
                 for c, w in ((chords[-1][0], 0.12), (chords[0][0], 0.10)):
                     if c.root == tonic and c.family in (want, "sus"):
                         s += w
+
+                def home(c: ChordName | None) -> bool:
+                    return c is not None and c.root == tonic and c.family == want  # noqa: B023
+
                 if bar_starts:
-                    hits = [c.root == tonic and c.family == want for c in bar_starts]
-                    s += 0.35 * float(np.mean(hits))
+                    s += 0.35 * float(np.mean([home(c) for c in bar_starts if c]))
+                    # Em C G D has the notes of G, but the loop starts and rests on Em. Later in the
+                    # song a break may shift the phrases, so only the beginning is asked.
+                    first = next(i for i, c in enumerate(bar_starts) if c)
+                    s += 0.3 * float(np.mean([home(c) for c in bar_starts[first : first + 16 : 4]]))
             if pitch_weights is not None and pitch_weights.sum() > 0:
                 profile = np.roll(_MINOR if minor else _MAJOR, tonic)
                 s += 0.5 * float(np.corrcoef(profile, pitch_weights)[0, 1])

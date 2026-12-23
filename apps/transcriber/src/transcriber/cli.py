@@ -31,14 +31,17 @@ def main() -> None:
     try:
         with tempfile.TemporaryDirectory(prefix="transcriber-") as tmp:
             source, title, artist = Path(args.source), args.title, args.artist
+            youtube = None
             if args.source.startswith(("http://", "https://")):
                 report("download", 0)
                 got = download.fetch(args.source, Path(tmp))
                 source, title = got["path"], title or got["title"]
-                artist = artist or got["artist"]
+                artist, youtube = artist or got["artist"], got["id"]
             elif not source.is_file():
                 sys.exit(f"No such file: {source}")
-            draft = pipeline.transcribe(source, args.out, title, artist, args.language, report)
+            draft = pipeline.transcribe(
+                source, args.out, title, artist, args.language, report, youtube
+            )
     except (AudioError, MidiError, download.DownloadError) as e:
         sys.exit(f"\n{e}")
     print(file=sys.stderr)

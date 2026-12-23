@@ -1,5 +1,24 @@
 {
   "$defs": {
+    "BeatRange": {
+      "additionalProperties": false,
+      "properties": {
+        "startBeat": {
+          "title": "Startbeat",
+          "type": "number"
+        },
+        "endBeat": {
+          "title": "Endbeat",
+          "type": "number"
+        }
+      },
+      "required": [
+        "startBeat",
+        "endBeat"
+      ],
+      "title": "BeatRange",
+      "type": "object"
+    },
     "Chord": {
       "additionalProperties": false,
       "properties": {
@@ -211,6 +230,15 @@
           },
           "title": "Notes",
           "type": "array"
+        },
+        "weak": {
+          "default": [],
+          "description": "Bars where it plays but its notes could not be made out: a rough guess at best",
+          "items": {
+            "$ref": "#/$defs/BeatRange"
+          },
+          "title": "Weak",
+          "type": "array"
         }
       },
       "required": [
@@ -278,6 +306,19 @@
       ],
       "default": null,
       "title": "Artist"
+    },
+    "youtubeId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The video it was made from",
+      "title": "Youtubeid"
     },
     "duration": {
       "title": "Duration",
@@ -350,6 +391,24 @@
       },
       "title": "Lyrics",
       "type": "array"
+    },
+    "lyricsSource": {
+      "anyOf": [
+        {
+          "enum": [
+            "lrclib",
+            "whisper",
+            "midi"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "lrclib: published words, timed to this recording",
+      "title": "Lyricssource"
     },
     "language": {
       "anyOf": [

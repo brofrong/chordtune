@@ -117,6 +117,7 @@ def fetch(url: str, folder: Path, progress: Callable[[float], None] = lambda _: 
         )
     artist, title = split_title(info.get("title") or "", info.get("channel"))
     return {
+        "id": video_id(url),
         "path": files[0],
         "title": info.get("track") or title,
         "artist": info.get("artist") or artist,

@@ -1,13 +1,32 @@
 import numpy as np
 import pytest
 
-from transcriber.grid import Grid, build_grid, cover, fill_gaps, quantise, smooth, track_bars
+from transcriber.grid import Grid, build_grid, cover, quantise, smooth, track_bars, track_beats
 
 
-def test_fill_gaps_inserts_missed_and_drops_doubled_beats():
-    beats = np.arange(0, 10, 0.5)
-    broken = np.sort(np.append(np.delete(beats, [5, 6]), 7.1))
-    assert np.allclose(fill_gaps(broken), beats)
+def activations(beats, seconds, fps=50, downs=()):
+    beat, down = np.full(int(seconds * fps), 0.01), np.full(int(seconds * fps), 0.01)
+    for t in beats:
+        beat[round(t * fps)] = 0.95
+    for t in downs:
+        down[round(t * fps)] = 0.95
+    return beat, down
+
+
+def test_track_beats_keeps_one_octave_and_bridges_gaps():
+    beats = np.arange(1, 40, 0.6)
+    twice = np.arange(1 + 0.6 * 20, 1 + 0.6 * 30, 0.3)  # the network doubles the tempo here
+    heard = np.union1d(np.delete(beats, [40, 41, 42]), twice).round(3)
+    got = track_beats(*activations(heard, 41, downs=beats[::4]), 50)
+    assert len(got) == len(beats)
+    assert np.abs(got - beats).max() < 0.03
+
+
+def test_track_beats_follows_a_changing_tempo():
+    beats = np.cumsum(np.concatenate([np.linspace(0.5, 0.62, 30), np.linspace(0.62, 0.52, 30)]))
+    got = track_beats(*activations(beats, beats[-1] + 1), 50)
+    assert len(got) == len(beats)
+    assert np.abs(got - beats).max() < 0.03
 
 
 def test_smooth_removes_frame_rounding_but_keeps_tempo_changes():

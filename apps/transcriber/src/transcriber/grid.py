@@ -47,26 +47,133 @@ class Grid:
         return list(itertools.pairwise(edges))
 
 
-def fill_gaps(beats: np.ndarray) -> np.ndarray:
-    """Insert beats the tracker missed and drop doubled ones."""
-    beats = np.unique(np.asarray(beats, dtype=float))
-    if len(beats) < 4:
+def _peaks(act: np.ndarray, threshold: float = 0.4) -> np.ndarray:
+    mid = act[1:-1]
+    return 1 + np.flatnonzero((mid >= threshold) & (mid >= act[:-2]) & (mid > act[2:]))
+
+
+def _period(peaks: np.ndarray, fps: float) -> float | None:
+    """The beat length, in frames, that covers most of the song."""
+    gaps = np.diff(peaks).astype(float)
+    gaps = gaps[(gaps > 0.2 * fps) & (gaps < 2.0 * fps)]
+    if len(gaps) < 6:
+        return None
+    # Weighted by time: a passage tracked at double speed has twice the beats, not more music.
+    near = np.abs(np.log(gaps[:, None] / gaps[None, :])) < 0.09
+    best = int(np.argmax(near @ gaps))
+    return float(np.average(gaps[near[best]], weights=gaps[near[best]]))
+
+
+def track_beats(beat: np.ndarray, down: np.ndarray, fps: float) -> np.ndarray:
+    """Beat times from activations: the best evenly paced path in one tempo octave.
+
+    The network's own peaks are right almost everywhere, but it may switch to half or double time
+    in quiet passages and skip beats in breaks. Here every step has to stay near the local tempo.
+    """
+    n = len(beat)
+    peaks = _peaks(beat)
+    period = _period(peaks, fps)
+    if period is None:
+        return np.array([])
+    first, last = max(int(peaks[0]) - 2, 0), min(int(peaks[-1]) + 3, n)
+    # Local tempo: the median of nearby gaps in the chosen octave, which follows a live player.
+    gaps, at = np.diff(peaks).astype(float), (peaks[1:] + peaks[:-1]) / 2
+    ok = np.abs(np.log(gaps / period)) < 0.3
+    knots = np.arange(first, last + 1, max(int(2 * fps), 1))
+    local = []
+    for k in knots:
+        near = gaps[ok & (np.abs(at - k) < 6 * fps)]
+        local.append(np.median(near) if len(near) >= 4 else np.nan)
+    local = np.array(local)
+    known = ~np.isnan(local)
+    pace = (
+        np.interp(np.arange(n), knots[known], local[known]) if known.any() else np.full(n, period)
+    )
+
+    gain = 2.0 * beat + 0.8 * down - 0.2
+    score, back = np.full(n, -np.inf), np.full(n, -1)
+    for t in range(first, last):
+        score[t] = gain[t] - 0.02 * (t - first) / fps  # start early rather than late
+        lo, hi = max(first, t - int(1.45 * pace[t])), t - int(np.ceil(0.68 * pace[t]))
+        if hi < lo:
+            continue
+        steps = t - np.arange(lo, hi + 1)
+        value = score[lo : hi + 1] - 45 * np.log(steps / pace[t]) ** 2
+        k = int(np.argmax(value))
+        if value[k] + gain[t] > score[t]:
+            score[t], back[t] = value[k] + gain[t], lo + k
+    tail = np.arange(max(first, last - int(1.5 * pace[last - 1])), last)
+    t = int(tail[np.argmax(score[tail])])
+    path = []
+    while t >= 0:
+        w = beat[max(0, t - 1) : t + 2]
+        shift = float(w @ (np.arange(len(w)) + max(0, t - 1) - t) / w.sum()) if w.sum() > 0.5 else 0
+        path.append((t + shift) / fps)
+        t = back[t]
+    return np.array(path[::-1])
+
+
+def downbeat_probability(
+    down: np.ndarray,
+    beats: np.ndarray,
+    fps: float,
+    change: np.ndarray | None = None,
+    change_fps: float = 1.0,
+) -> np.ndarray:
+    """The network's downbeat probability at each beat, nudged by harmonic change."""
+
+    def at(x, rate, reach):
+        c = np.round(beats * rate).astype(int)
+        return np.array([x[max(0, i - reach) : i + reach + 1].max(initial=0) for i in c])
+
+    p = np.clip(at(down, fps, 2), 0.02, 0.98)
+    if change is None or not len(p):
+        return p
+    h = at(change, change_fps, 3)
+    logit = np.log(p / (1 - p)) + 1.5 * (np.clip(h / (np.percentile(h, 90) + 1e-6), 0, 1) - 0.5)
+    return 1 / (1 + np.exp(-logit))
+
+
+def align_to_harmony(beats: np.ndarray, change: np.ndarray, fps: float) -> np.ndarray:
+    """Move passages tracked on the off-beat back onto the beat.
+
+    `change` is the strength of harmonic change per frame. Chords change on beats, so where the
+    half-beats collect clearly more of it over several bars, the tracker had the wrong phase.
+    """
+    if len(beats) < 16:
         return beats
-    period = float(np.median(np.diff(beats)))
-    keep = [beats[0]]
-    for b in beats[1:]:
-        if b - keep[-1] >= 0.6 * period:
-            keep.append(b)
-    beats = np.array(keep)
-    gaps = np.diff(beats)
-    out = [beats[0]]
-    for i, gap in enumerate(gaps):
-        near = np.median(gaps[max(0, i - 8) : i + 9])
-        n = round(gap / near)
-        for k in range(1, n):
-            out.append(beats[i] + gap * k / n)
-        out.append(beats[i + 1])
-    return np.array(out)
+
+    def at(times):
+        c = np.round(times * fps).astype(int)
+        return np.array([change[max(0, i - 3) : i + 4].max(initial=0) for i in c])
+
+    half = (beats[1:] + beats[:-1]) / 2
+    on, off = at(beats[:-1]), at(half)
+    scale = np.percentile(on, 75) + 1e-6
+    gain = np.stack([on / scale + 0.15, off / scale])
+    switch, n = 4.0, len(half)
+    score, back = np.zeros((2, n)), np.zeros((2, n), dtype=int)
+    score[:, 0] = gain[:, 0] - [0, switch]
+    for i in range(1, n):
+        for k in (0, 1):
+            stay, move = score[k, i - 1], score[1 - k, i - 1] - switch
+            back[k, i] = k if stay >= move else 1 - k
+            score[k, i] = max(stay, move) + gain[k, i]
+    state = np.empty(n, dtype=int)
+    state[-1] = int(np.argmax(score[:, -1]))
+    for i in range(n - 1, 0, -1):
+        state[i - 1] = back[state[i], i]
+    if not state.any():
+        return beats
+    out = [half[i] if state[i] else beats[i] for i in range(n)]
+    if not state[-1]:
+        out.append(beats[-1])
+    # A switch leaves one step of half or one and a half beats; spread it over its neighbours.
+    out = np.array(out)
+    for i in np.flatnonzero(np.diff(state)):
+        lo, hi = max(0, i - 3), min(len(out) - 1, i + 4)
+        out[lo : hi + 1] = np.linspace(out[lo], out[hi], hi - lo + 1)
+    return out
 
 
 def smooth(beats: np.ndarray, reach: int = 4, tolerance: float = 0.03) -> np.ndarray:
@@ -145,26 +252,21 @@ def build_grid(
     duration: float,
     onsets: np.ndarray | None = None,
 ) -> Grid:
-    """`downbeat_prob[i]` belongs to `beats[i]`; inserted beats get a neutral low value."""
+    """`downbeat_prob[i]` belongs to `beats[i]`."""
     raw = np.asarray(beats, dtype=float)
     warnings: list[str] = []
     if len(raw) < 8:
         warnings.append("Ритм не распознан: сетка долей условная, 120 ударов в минуту")
         grid = np.arange(0, max(duration, 2) + 0.5, 0.5)
         return Grid(grid, list(range(0, len(grid), 4)), "4/4", warnings)
-    filled = fill_gaps(raw)
-    prob = np.full(len(filled), 0.05)
-    for t, p in zip(raw, np.asarray(downbeat_prob, dtype=float)):
-        i = int(np.argmin(np.abs(filled - t)))
-        prob[i] = max(prob[i], p)
+    prob = np.asarray(downbeat_prob, dtype=float)
     meter, downs = track_bars(prob, meters=(2, 3, 4))
     if meter == 2:  # two-beat bars are written as 4/4 (or become 6/8 below)
         meter2_downs = downs
         meter, downs = track_bars(prob, meters=(4,))
     else:
         meter2_downs = None
-    filled = smooth(filled)
-    full, before = cover(filled, duration)
+    full, before = cover(smooth(raw), duration)
     signature = f"{meter}/4"
 
     ternary = False

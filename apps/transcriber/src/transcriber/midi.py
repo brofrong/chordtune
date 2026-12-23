@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import mido
@@ -153,6 +154,38 @@ def read(path: Path) -> dict:
         "lyrics": timed,
         "title": title,
     }
+
+
+def lyric_lines(timed: list[tuple[float, str]]) -> list[list[dict]]:
+    """Karaoke syllables [(seconds, text)] to lines of words.
+
+    A space, before or after, ends a word; a line ends at a break mark (newline, / or \\) or after
+    a pause.
+    """
+    out: list[list[dict]] = [[]]
+    fresh, before = True, None
+    for at, raw in timed:
+        if before is not None and at - before > 3:
+            out.append([])
+            fresh = True
+        before = at
+        for k, piece in enumerate(re.split(r"[\r\n/\\]+", raw)):
+            if k:
+                out.append([])
+                fresh = True
+            if not piece.strip():
+                fresh = fresh or bool(piece)
+                continue
+            if fresh or piece[0].isspace() or not out[-1]:
+                if out[-1]:
+                    out[-1][-1]["end"] = min(at, out[-1][-1]["end"] + 1)
+                out[-1].append({"start": at, "end": at + 0.4, "text": ""})
+            word = out[-1][-1]
+            joined = piece.strip()
+            word["text"] += joined[:-1] if joined.endswith("-") and len(joined) > 1 else joined
+            word["end"] = at + 0.4
+            fresh = piece[-1].isspace()
+    return [line for line in out if line]
 
 
 def _text(raw: str) -> str:

@@ -31,6 +31,7 @@ _STRUCTURE = {  # quality: (triad, seventh, ninth); None means "do not care"
 _ENTRY = {"": 0, "m": 0, "7": 6, "m7": 6, "maj7": 6, "sus4": 6, "sus2": 7, "7sus4": 9}
 _ENTRY |= {"add9": 9, "dim": 9, "m7b5": 11, "dim7": 11, "aug": 14}
 _SLASH = 7.0
+BASS_WEIGHT = 14.0
 _CHANGE = {"bar": 12.0, "half": 24.0, "beat": 45.0}
 
 
@@ -81,6 +82,52 @@ def beat_scores(frames: np.ndarray, fps: float, grid: Grid) -> np.ndarray:
     return (total[edges[1:]] - total[edges[:-1]]) / n[:, None] * 20
 
 
+def harmonic_change(probs: list[np.ndarray], fps: float, window: float = 0.25) -> np.ndarray:
+    """How much the harmony of the next quarter second differs from the last one, per frame."""
+    p = np.concatenate([probs[0], 0.5 * probs[1]], axis=1)
+    n, k = len(p), max(1, int(window * fps))
+    total = np.concatenate([np.zeros((1, p.shape[1])), np.cumsum(p, axis=0)])
+    out = np.zeros(n)
+    if n > 2 * k:
+        i = np.arange(k, n - k)
+        out[k : n - k] = np.abs(total[i + k] - 2 * total[i] + total[i - k]).sum(axis=1) / k / 2
+    return out
+
+
+def borrow(score: np.ndarray, probs, fps: float, grid: Grid, weight: float = 0.5) -> np.ndarray:
+    """Average each beat with the same place in similar passages.
+
+    Songs repeat: a chord that is faint in one round of the loop is usually clear in another.
+    """
+    n = len(score)
+    edges = np.clip(np.round(grid.beats * fps).astype(int), 0, len(probs[0]))
+    raw = np.concatenate([probs[0], probs[1]], axis=1)
+    total = np.concatenate([np.zeros((1, raw.shape[1])), np.cumsum(raw, axis=0)])
+    x = (total[edges[1:]] - total[edges[:-1]]) / np.maximum(np.diff(edges), 1)[:, None]
+    x = np.sqrt(np.maximum(x, 0))
+    x /= np.linalg.norm(x, axis=1, keepdims=True) + 1e-9
+    sim = x @ x.T
+    # Similarity of the surroundings: eight beats either way along the diagonal.
+    reach, near, count = 8, np.zeros((n, n)), np.zeros((n, n))
+    for o in range(-reach, reach + 1):
+        a, b = max(0, -o), min(n, n - o)
+        near[a:b, a:b] += sim[a + o : b + o, a + o : b + o]
+        count[a:b, a:b] += 1
+    near /= count
+    place = np.full(n, -1)
+    for a, b in grid.bars():
+        place[a : min(b, n)] = np.arange(min(b, n) - a)
+    near[place[:, None] != place[None, :]] = 0
+    np.fill_diagonal(near, 0)
+    out = score.copy()
+    for i in range(n):
+        best = np.argsort(-near[i])[:8]
+        best = best[near[i, best] > 0.8]
+        if len(best) >= 2:
+            out[i] = (1 - weight) * score[i] + weight * score[best].mean(axis=0)
+    return out
+
+
 def change_costs(grid: Grid) -> np.ndarray:
     """Cost of changing the chord at each beat: cheap at bar lines, dear in between."""
     n = len(grid.beats) - 1
@@ -111,23 +158,63 @@ def viterbi(score: np.ndarray, change: np.ndarray, entry: np.ndarray) -> np.ndar
     return path
 
 
-def decode(probs: list[np.ndarray], fps: float, grid: Grid) -> tuple[list[Chord], str | None]:
-    """Chords on the grid and the key. Beats without harmony are left out."""
+def bass_evidence(notes: list[dict], grid: Grid, vocabulary: list[State]) -> np.ndarray:
+    """Per beat and state: does the bass guitar play the note this chord has at the bottom?"""
+    n = len(grid.beats) - 1
+    share = np.zeros((n, 12))
+    for note in notes:
+        s, e = (float(x) for x in grid.to_beat([note["start"], note["end"]]))
+        for i in range(max(0, int(s)), min(n, int(np.ceil(e)))):
+            share[i, note["pitch"] % 12] += max(0.0, min(e, i + 1) - max(s, i))
+    share = np.minimum(share, 1)
+    out = np.zeros((n, len(vocabulary)))
+    for j, state in enumerate(vocabulary):
+        c = state.chord
+        if c is None:
+            continue
+        tones = sorted(c.pitches)
+        bottom = c.root if c.bass is None else c.bass
+        foreign = share.sum(axis=1) - share[:, tones].sum(axis=1)
+        out[:, j] = share[:, bottom] - 1.5 * foreign
+    return out
+
+
+def decode(
+    probs: list[np.ndarray],
+    fps: float,
+    grid: Grid,
+    bass: list[dict] | None = None,
+    silent: np.ndarray | None = None,
+    pitch_weights: np.ndarray | None = None,
+) -> tuple[list[Chord], str | None]:
+    """Chords on the grid and the key. Beats without harmony are left out.
+
+    `bass`: notes of the bass guitar. `silent`: beats where nothing plays. `pitch_weights`: how long
+    each pitch class sounds in the transcribed notes, to settle the key.
+    """
     vocabulary = states()
     frames = frame_scores(probs, vocabulary)
     score = beat_scores(frames, fps, grid)
+    if bass:
+        score += BASS_WEIGHT * bass_evidence(bass, grid, vocabulary)
+    score = borrow(score, probs, fps, grid)
+    if silent is not None:
+        score[silent[: len(score)], 0] += 200
     entry = np.array([s.entry for s in vocabulary])
     path = viterbi(score, change_costs(grid), entry)
     spans = _spans([vocabulary[i].chord for i in path])
     spans = tidy(spans, grid.beats_per_bar)
-    return finish(spans, grid, lambda c, a, b: _confidence(probs, fps, grid, c, a, b))
+    return finish(
+        spans, grid, lambda c, a, b: _confidence(probs, fps, grid, c, a, b), pitch_weights
+    )
 
 
 def finish(spans, grid: Grid, confidence, pitch_weights=None) -> tuple[list[Chord], str | None]:
     """Name the chords in the spelling of the key they form."""
     named = [(c, float(grid.beats[b] - grid.beats[a])) for c, a, b in spans if c]
-    bars = {a for a, _ in grid.bars()}
-    starts = [c for c, a, _ in spans if c and a in bars]
+    starts = [next((c for c, a, b in spans if a <= bar < b), None) for bar, _ in grid.bars()]
+    if not any(starts):
+        starts = None
     key = estimate_key(named, pitch_weights, starts) if named else None
     names = spelling(key)
     out = [
