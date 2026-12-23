@@ -28,3 +28,18 @@ export function youtubeId(link: string): string | null {
           : url.searchParams.get("v");
   return id && ID_RE.test(id) ? id : null;
 }
+
+/** What the video is called; null when YouTube does not say (private, removed, unreachable). */
+export async function videoTitle(id: string): Promise<string | null> {
+  try {
+    const link = encodeURIComponent(`https://www.youtube.com/watch?v=${id}`);
+    const response = await fetch(
+      `https://www.youtube.com/oembed?format=json&url=${link}`,
+      { signal: AbortSignal.timeout(5_000) },
+    );
+    const { title } = (await response.json()) as { title?: unknown };
+    return typeof title === "string" && title.trim() ? title.trim() : null;
+  } catch {
+    return null;
+  }
+}

@@ -541,9 +541,11 @@ export function importScore(
   alphaTab: typeof AlphaTab,
 ): ImportedScore {
   const bars = playedBars(score, alphaTab);
-  const staves = score.tracks
-    .flatMap((track) => track.staves)
-    .filter((staff) => noteCount(staff) >= MIN_NOTES);
+  const written = score.tracks.flatMap((track) => track.staves);
+  const enough = written.some((staff) => noteCount(staff) >= MIN_NOTES)
+    ? MIN_NOTES
+    : 1;
+  const staves = written.filter((staff) => noteCount(staff) >= enough);
   const counts = new Map<PartInstrument, number>();
   const named = staves.map((staff) => {
     const instrument = instrumentOf(staff);

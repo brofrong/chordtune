@@ -16,6 +16,7 @@ import {
   MAX_PER_DAY,
   MAX_UPLOAD_BYTES,
   STALE_AFTER,
+  UPLOAD_LOST_AFTER,
 } from "./transcriptions";
 
 const link = (n: number) =>
@@ -38,6 +39,8 @@ const start = () =>
     db,
     transcriber: createTranscriber({ url: fake.url, token: fake.token }),
     now: () => new Date(time),
+    titleOf: async (video) =>
+      video === "video000007" ? "Кино - Кукушка" : null,
   });
 let service: ReturnType<typeof start>;
 
@@ -100,6 +103,14 @@ describe("a link", () => {
       draft: DRAFT,
     });
     expect((await service.list(owner))[0]).not.toHaveProperty("draft");
+  });
+
+  test("is called by the name of the video as soon as that is known", async () => {
+    const named = await create(7);
+    const nameless = await create(8);
+    await Bun.sleep(20);
+    expect((await row(named))?.title).toBe("Кино - Кукушка");
+    expect((await row(nameless))?.title).toBe("youtu.be/video000008");
   });
 
   test("must be YouTube", async () => {
@@ -329,6 +340,28 @@ describe("files over HTTP", () => {
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: "transcriber-away" });
     expect(await service.list(owner)).toEqual([]);
+  });
+
+  test("an upload cut off by a restart of the API does not hold a place for long", async () => {
+    const [cut] = await db
+      .insert(transcription)
+      .values({
+        userId: owner,
+        title: "Кукушка",
+        createdAt: new Date(time),
+        updatedAt: new Date(time),
+      })
+      .returning();
+    later(UPLOAD_LOST_AFTER - 1000);
+    service = start();
+    await service.sync();
+    expect(await row(cut?.id ?? "")).toMatchObject({ status: "queued" });
+    later(2000);
+    await service.sync();
+    expect(await row(cut?.id ?? "")).toMatchObject({
+      status: "failed",
+      error: "upload-lost",
+    });
   });
 
   test("an empty file is refused", async () => {

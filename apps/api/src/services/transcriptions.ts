@@ -20,6 +20,9 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 /** A job that shows no life for this long has failed. */
 export const STALE_AFTER = 30 * MINUTE;
+/** An upload under way says so this often; one silent for `UPLOAD_LOST_AFTER` was cut off. */
+const UPLOAD_BEAT = 20_000;
+export const UPLOAD_LOST_AFTER = 2 * MINUTE;
 /** A link whose job the transcriber forgot is sent again only while it is this young. */
 const RESEND_WITHIN = 60 * MINUTE;
 const PAUSE_WHEN_AWAY = 20_000;
@@ -59,11 +62,14 @@ export function createTranscriptions({
   db,
   transcriber,
   now = () => new Date(),
+  titleOf = async () => null,
 }: {
   db: Database;
   /** `null` when the server has none: nothing can be started. */
   transcriber: Transcriber | null;
   now?: () => Date;
+  /** Names a video before it is downloaded; until then a row is called by its link. */
+  titleOf?: (videoId: string) => Promise<string | null>;
 }) {
   const startedAt = now();
   let awayUntil = 0;
@@ -211,7 +217,7 @@ export function createTranscriptions({
         await check(row, row.jobId);
       } else if (row.youtubeId) {
         await send(row);
-      } else if (isStale(row)) {
+      } else if (now().getTime() - +row.updatedAt > UPLOAD_LOST_AFTER) {
         await fail(row.id, "upload-lost");
       }
     } catch (error) {
@@ -293,6 +299,22 @@ export function createTranscriptions({
         title: `youtu.be/${video}`,
         youtubeId: video,
       });
+      void titleOf(video)
+        .then(
+          (title) =>
+            title &&
+            // The transcriber may have been quicker, and its title is the better one.
+            db
+              .update(transcription)
+              .set({ title: title.slice(0, MAX_TITLE) })
+              .where(
+                and(
+                  eq(transcription.id, id),
+                  inArray(transcription.status, ACTIVE),
+                ),
+              ),
+        )
+        .catch((error) => console.error("A video was left unnamed", error));
       // The row is safe now; whether the transcriber is there decides only how soon it starts.
       void this.sync();
       return { id };
@@ -325,6 +347,10 @@ export function createTranscriptions({
           },
         }),
       );
+      const beat = setInterval(
+        () => void update(id, {}).catch(() => undefined),
+        UPLOAD_BEAT,
+      );
       try {
         const jobId = await target.createFromFile({ ...upload, body: counted });
         if (bytes === 0) {
@@ -346,6 +372,8 @@ export function createTranscriptions({
           throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
         }
         throw error;
+      } finally {
+        clearInterval(beat);
       }
     },
 

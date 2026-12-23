@@ -124,9 +124,9 @@ describe("a Guitar Pro file", () => {
     }
     const [first] = block.bars;
     expect(first?.beats).toHaveLength(8);
-    expect(first?.beats[0]?.notes.map((note) => note.string).sort()).toEqual([
-      1, 6,
-    ]);
+    expect(
+      first?.beats[0]?.notes.map((note) => note.string).sort((a, b) => a - b),
+    ).toEqual([1, 6]);
     // The bass note sounds on under the melody.
     expect(first?.beats[1]?.notes.find((note) => note.string === 6)?.tie).toBe(
       true,
@@ -166,8 +166,26 @@ function midiFile(events: number[][], name = "Tune.mid"): File {
   return new File(
     [
       new Uint8Array([
-        ...[0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 1, 0xe0],
-        ...[0x4d, 0x54, 0x72, 0x6b, ...size, ...data],
+        0x4d,
+        0x54,
+        0x68,
+        0x64,
+        0,
+        0,
+        0,
+        6,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0xe0,
+        0x4d,
+        0x54,
+        0x72,
+        0x6b,
+        ...size,
+        ...data,
       ]),
     ],
     name,

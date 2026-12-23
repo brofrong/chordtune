@@ -39,6 +39,9 @@ export type LocalImport = {
   skipped: string[];
 };
 
+/** The file was read, but nobody plays anything in it. */
+export class NoNotes extends Error {}
+
 /** Turns a score or a MIDI file into a song right here; nothing is sent anywhere. */
 export async function importFile(file: File): Promise<LocalImport> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -67,7 +70,7 @@ export async function importFile(file: File): Promise<LocalImport> {
     alphaTab,
   );
   if (parts.length === 0) {
-    throw new Error("No notes in the score");
+    throw new NoNotes();
   }
   const song = songFromDraft(
     {
