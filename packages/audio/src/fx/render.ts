@@ -12,9 +12,10 @@ import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { decodeWavPcm16Mono } from "../test-utils/wav";
-import { DEMO_TRACKS, type DemoTrack, REFERENCE_PEAK_DB } from "./demo-track";
+import { DEMO_TRACKS, type DemoTrack } from "./demo-track";
 import { RigEngine, type RigMeter } from "./dsp/engine";
 import { loudness, spectrumDb } from "./dsp/measure";
+import { REFERENCE_PEAK_DB } from "./level";
 import { partOfPreset, RIG_PRESETS, type RigPreset } from "./presets";
 
 export const TARGET_LUFS = -16;

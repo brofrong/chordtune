@@ -2,9 +2,7 @@
 import { CHORD_CATALOG } from "../guitar-synth";
 import { midiToHz } from "../pitch";
 import { renderString, STRING_RATE, type StringTouch } from "../string-synth";
-
-/** Hard strums of the reference performances peak here, as a live guitar should. */
-export const REFERENCE_PEAK_DB = -10;
+import { REFERENCE_PEAK_DB } from "./level";
 
 type Hit = {
   at: number;
