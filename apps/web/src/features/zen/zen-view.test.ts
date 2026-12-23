@@ -7,6 +7,7 @@ import { parse } from "@chordtune/chord-sheet";
 import { zenLines, zenPosition } from "./zen-timing";
 import {
   clampNudge,
+  nearbyLines,
   ownsSpaceKey,
   resolveZenMode,
   rowEmphasis,
@@ -78,6 +79,10 @@ describe("ownsSpaceKey", () => {
     expect(ownsSpaceKey(element("DIV", {}, true), zen)).toBe(true);
   });
 
+  test("the song slider has no use for Space: it still starts and pauses", () => {
+    expect(ownsSpaceKey(element("INPUT", { type: "range" }), zen)).toBe(false);
+  });
+
   test("the page itself and plain elements leave Space to zen", () => {
     expect(ownsSpaceKey(null, zen)).toBe(false);
     expect(ownsSpaceKey(element("BODY"), zen)).toBe(false);
@@ -99,6 +104,33 @@ describe("ownsSpaceKey", () => {
     expect(ownsSpaceKey(behind(element("BUTTON", {}, false, layer)), zen)).toBe(
       true,
     );
+  });
+});
+
+describe("nearbyLines", () => {
+  const near = (section: number, line: number, repeat = false) =>
+    nearbyLines(SONG, section, line, 3, repeat).map(
+      (entry) => `${entry.section}:${entry.line}`,
+    );
+
+  test("the current line and the next ones, sung lines without chords included", () => {
+    expect(near(0, 0)).toEqual(["0:0", "0:1", "0:2"]);
+    expect(near(0, 2)).toEqual(["0:2", "1:0"]);
+  });
+
+  test("a repeated section goes round its own lines", () => {
+    expect(near(0, 2, true)).toEqual(["0:2", "0:0", "0:1"]);
+    expect(near(1, 0, true)).toEqual(["1:0"]);
+  });
+
+  test("blank lines and tabs are not words", () => {
+    const song = doc("${Am}a\n\n{start_of_tab}\ne|--|\n{end_of_tab}\n${C}b");
+    expect(
+      nearbyLines(song, 0, 0, 3, false).map((entry) => entry.items[0]),
+    ).toEqual([
+      { type: "chord", chord: "Am" },
+      { type: "chord", chord: "C" },
+    ]);
   });
 });
 

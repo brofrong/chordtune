@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { GUITAR_TUNINGS, parseAlphaTex } from "@chordtune/chord-sheet";
+import {
+  GUITAR_TUNINGS,
+  parseAlphaTex,
+  refretBlock,
+} from "@chordtune/chord-sheet";
 
 import { scheduleTab } from "./tab-schedule";
 
@@ -29,6 +33,22 @@ describe("scheduleTab", () => {
       [4, 40, true],
     ]);
     expect(notes[1]?.gain ?? 1).toBeLessThan(notes[0]?.gain ?? 0);
+  });
+
+  test("notes the capo made unplayable can be left out", () => {
+    const { block: moved } = refretBlock(
+      block("0.6 7.1"),
+      GUITAR_TUNINGS.standard,
+      0,
+      5,
+    );
+    expect(moved.bars[0]?.beats[0]?.notes[0]?.unreachable).toBe(true);
+    const times = (skipUnreachable?: boolean) =>
+      scheduleTab(moved, { bpm: 60, capo: 5, skipUnreachable }).map(
+        (n) => n.time,
+      );
+    expect(times()).toEqual([0, 1]);
+    expect(times(true)).toEqual([1]);
   });
 
   test("repeats play again", () => {

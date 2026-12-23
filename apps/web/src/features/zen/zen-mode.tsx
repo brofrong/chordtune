@@ -1,72 +1,49 @@
 "use client";
 
-import {
-  type Rhythm,
-  type SongDoc,
-  tabBeats,
-  type ZenModeId,
-} from "@chordtune/chord-sheet";
-import { Pause, Play, RotateCcw, X } from "lucide-react";
+import type { Rhythm, SongDoc, ZenModeId } from "@chordtune/chord-sheet";
+import { RotateCcw, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useTranslations } from "next-intl";
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import type { SongSound } from "@/features/rhythm/playback";
-import { LineView, TabView } from "@/features/song/line-view";
-import { tabBeatQuarters } from "@/features/tab/tab-layout";
-import { TabStaff } from "@/features/tab/tab-staff";
+import type { ActiveBeat, SongSound } from "@/features/rhythm/playback";
 import { spring } from "@/lib/motion";
-import { cn } from "@/lib/utils";
 
-import { useWakeLock } from "./use-wake-lock";
-import { advanceClock } from "./zen-clock";
-import { ZenPanel } from "./zen-panel";
-import { ZenStrip } from "./zen-strip";
-import { zenLines, zenOffset, zenPosition, zenRowGlide } from "./zen-timing";
 import {
-  clampNudge,
-  ownsSpaceKey,
-  type RowEmphasis,
-  rowEmphasis,
-  sectionStrip,
-  seekTime,
-} from "./zen-view";
+  displayFor,
+  locate,
+  type PlayerView,
+  positionAt,
+  prepareScore,
+  writtenTime,
+} from "./breakdown";
+import { BreakdownView } from "./breakdown-view";
+import { ChordsView } from "./chords-view";
+import { PlayerControls } from "./player-controls";
+import { SoloView } from "./solo-view";
+import { TextView } from "./text-view";
+import { useWakeLock } from "./use-wake-lock";
+import { unlockSound, useZenClock } from "./use-zen-clock";
+import { ViewSwitch } from "./view-switch";
+import { ZenPanel } from "./zen-panel";
+import { zenLines } from "./zen-timing";
+import { ownsSpaceKey, seekTime } from "./zen-view";
 
 const COUNT_FROM = 3;
 const COUNT_MS = 700;
-const ANCHOR = 0.34;
-/** Below this many pixels of pointer movement, a drag on the paused text is still a tap. */
-const DRAG_THRESHOLD_PX = 6;
 
 type Phase = "ready" | "count" | "play" | "pause" | "done";
 
-/** How bright a row is, by its distance from the row currently playing. */
-const EMPHASIS: Record<RowEmphasis, string> = {
-  current: "opacity-100",
-  next: "opacity-75",
-  after: "opacity-55",
-  later: "opacity-30",
-  past: "opacity-15",
-};
-
-function clock(seconds: number) {
-  const s = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
+/** Arrow keys inside these already move something of their own. */
+const ARROW_OWNERS =
+  '[data-slot="toggle-group"], [data-slot="popover-content"]';
 
 /**
- * Full-screen play-along: a ready panel picks how chords look, speed and capo, then after a
- * 3-2-1 count the lyrics scroll by themselves in tempo — each line stays as long as its chords
- * last, then the next one glides in.
+ * Full-screen play-along. After a 3-2-1 count the song runs in tempo, with the guitar sounding,
+ * in one of three views: the breakdown (strings, frets and count of the bar, where the song has
+ * them), the chords with the nearest lines, or the whole text. Switching views, speed or sound
+ * keeps the place in the song.
  */
 export function ZenMode({
   doc,
@@ -80,10 +57,12 @@ export function ZenMode({
   capoControl,
   title,
   artist,
+  songKey,
   played,
   onFinished,
   onClose,
 }: {
+  /** Has at least one event in its timeline. */
   doc: SongDoc;
   rhythms: Rhythm[];
   /** The song tempo; section and block tempos come from the document. */
@@ -91,46 +70,52 @@ export function ZenMode({
   /** Playback speed: time is song time, so changing it keeps the place in the song. */
   speed: number;
   onSpeedChange: (speed: number) => void;
-  /** Chords above the words, or the section's chord strip. */
+  /** In the whole text: chords above the words, or the section's chord strip. */
   mode: ZenModeId;
   onModeChange: (mode: ZenModeId) => void;
   sound: SongSound;
-  /** The listener's capo picker, shown in the ready/pause panel. */
+  /** The listener's capo picker, shown in the header. */
   capoControl?: React.ReactNode;
   title: string;
   artist: string;
+  songKey?: string | null;
   /** The viewer's play count, shown on the finish card. */
   played: number;
   onFinished: () => void;
   onClose: () => void;
 }) {
   const t = useTranslations("zen");
+  const tSong = useTranslations("song");
   const [phase, setPhase] = useState<Phase>("ready");
   const [count, setCount] = useState(COUNT_FROM);
-  const [time, setTime] = useState(0);
-  const timeRef = useRef(0);
-  const speedRef = useRef(speed);
-  speedRef.current = speed;
+  const [muted, setMuted] = useState(false);
+  const [repeat, setRepeat] = useState(false);
   const finished = useRef(false);
+
+  const score = useMemo(
+    () => prepareScore(doc, rhythms, bpm, sound),
+    [doc, rhythms, bpm, sound],
+  );
   const lines = useMemo(() => zenLines(doc, rhythms, bpm), [doc, rhythms, bpm]);
-  const total = lines.at(-1)?.end ?? 0;
-  const position = zenPosition(lines, time);
-  const current = lines[position.index];
-  const next = lines[position.index + 1];
-  const currentLine = current
-    ? doc.sections[current.section]?.lines[current.line]
-    : undefined;
-  // The active beat of the current line's tab block, if it is one — shared by the staff
-  // highlight below and by the row-to-row scroll glide in the layout effect further down.
-  const activeTabBeat =
-    current && currentLine?.type === "alphatex"
-      ? (() => {
-          const beat = tabBeats(currentLine.block)[
-            current.chordItems[position.chord] ?? -1
-          ];
-          return beat ? { bar: beat.bar, beat: beat.beat } : null;
-        })()
-      : null;
+  // Songs without notes to break down open on the text, as they always have.
+  const [view, setView] = useState<PlayerView>(
+    score.available ? "breakdown" : "text",
+  );
+  const { time, seek, now } = useZenClock(score, {
+    playing: phase === "play",
+    speed,
+    muted,
+    repeat,
+  });
+  // The clock ticks every frame, the position only on a step: the views are memo'd on it.
+  const { cell, count: beat } = locate(score, time);
+  const position = useMemo(
+    () => positionAt(score, { cell, count: beat }, repeat),
+    [score, cell, beat, repeat],
+  );
+  const { current, bar, number } = position;
+  const display = displayFor(view, current);
+  const paused = phase === "ready" || phase === "pause";
 
   useWakeLock(phase !== "done");
 
@@ -147,144 +132,76 @@ export function ZenMode({
     return () => clearTimeout(timer);
   }, [phase, count]);
 
-  // The playback clock.
+  const over = phase === "play" && !repeat && time >= score.total - 1e-6;
   useEffect(() => {
-    if (phase !== "play") {
-      return;
-    }
-    let frame = 0;
-    let last = performance.now();
-    const tick = (now: number) => {
-      timeRef.current = advanceClock(
-        timeRef.current,
-        now - last,
-        speedRef.current,
-      );
-      last = now;
-      setTime(timeRef.current);
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [phase]);
-
-  useEffect(() => {
-    if (phase === "play" && position.done && !finished.current) {
+    if (over && !finished.current) {
       finished.current = true;
       setPhase("done");
       onFinished();
     }
-  }, [phase, position.done, onFinished]);
+  }, [over, onFinished]);
 
   // Leaving the app pauses the song instead of letting it run on unseen.
   useEffect(() => {
     const onVisibility = () => {
       if (document.hidden) {
-        setPhase((current) => (current === "play" ? "pause" : current));
+        setPhase((current) =>
+          current === "play" || current === "count" ? "pause" : current,
+        );
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, []);
 
-  // While paused: the listener can drag/scroll the text and tap a line or chord to pick where
-  // the next start/resume plays from. `paused` covers both the ready panel and an in-song pause.
-  const paused = phase === "ready" || phase === "pause";
-  const [nudge, setNudge] = useState(0);
-  const [startAt, setStartAt] = useState<{
-    time: number;
-    key: string;
-    item: number | null;
-  } | null>(null);
-  const content = useRef<HTMLDivElement>(null);
-  // The empty run-out below the last row: its top is where the rows end.
-  const runOut = useRef<HTMLDivElement>(null);
-  const drag = useRef<{
-    y: number;
-    from: number;
-    moved: boolean;
-    captured: boolean;
-  } | null>(null);
-  const dragged = useRef(false);
-
-  const clamp = (value: number) => {
-    const height = viewport.current?.clientHeight ?? 0;
-    // Up to the bottom of the last row, not the content's full height: that includes the
-    // run-out, and a drag clamped to it could leave nothing but empty run-out on screen.
-    const length = runOut.current?.offsetTop ?? 0;
-    return clampNudge(offset, value, height, length);
-  };
-
-  // Not a useCallback: it now reads startAt state, so it must stay fresh on every render.
-  // togglePause (reassigned to togglePauseRef below on every render) closes over this, so the
-  // keyboard handler that calls togglePauseRef.current() always reaches the latest version.
-  const start = () => {
-    if (startAt) {
-      timeRef.current = startAt.time;
-      finished.current = false;
-      setTime(startAt.time);
+  const startFrom = (at: number) => {
+    if (!muted) {
+      unlockSound();
     }
-    setStartAt(null);
-    setNudge(0);
-    drag.current = null;
-    dragged.current = false;
+    finished.current = false;
+    seek(at);
     setCount(COUNT_FROM);
     setPhase("count");
+  };
+
+  const togglePause = () => {
+    if (phase === "play" || phase === "count") {
+      setPhase("pause");
+    } else if (paused) {
+      // From the attack of the note on screen, not from the middle of its ring.
+      startFrom(current.start);
+    }
   };
 
   const fromStart = () => {
-    timeRef.current = 0;
-    finished.current = false;
-    setTime(0);
-    setStartAt(null);
-    setNudge(0);
-    drag.current = null;
-    // Back at the top of the song, the panel offers «Начать» again, not «Продолжить».
+    seek(0);
     setPhase("ready");
   };
 
-  /**
-   * A tap on a paused line (its first chord) or one of its chords (`item`). An untimed line has
-   * no `ZenLine` of its own, so `seekTime` resolves it to the next timed line; the ring (and the
-   * highlighted chord, if any) goes on that resolved line, not the tapped one, so it always
-   * matches where playback will actually start. Cleared by the next start/resume.
-   */
-  const pick = (section: number, line: number, item: number | null = null) => {
-    const time = seekTime(lines, section, line, item);
-    if (time === null) {
-      return;
-    }
-    const resolved = lines.find(
-      (zen) =>
-        zen.section > section || (zen.section === section && zen.line >= line),
-    );
-    const onTappedLine =
-      resolved?.section === section && resolved.line === line;
-    const key = resolved
-      ? `${resolved.section}:${resolved.line}`
-      : `${section}:${line}`;
-    setStartAt({ time, key, item: onTappedLine ? item : null });
-  };
-
-  const restart = useCallback(() => {
-    timeRef.current = 0;
-    finished.current = false;
-    setTime(0);
-    setCount(COUNT_FROM);
-    setPhase("count");
-  }, []);
-
-  const togglePause = () => {
-    if (phase === "play") {
-      setPhase("pause");
-    } else if (phase === "ready" || phase === "pause") {
-      start();
-    }
-  };
-  // The key handler below runs from an effect with a narrow dependency list (so it does not
-  // resubscribe on every phase change), so it reads the latest togglePause through a ref.
-  const togglePauseRef = useRef(togglePause);
-  togglePauseRef.current = togglePause;
+  const partName = useCallback(
+    (section: number) =>
+      doc.sections[section]?.label ?? t("part", { number: section + 1 }),
+    [doc, t],
+  );
+  // A line that takes no time starts at the next one that does.
+  const seekLine = useCallback(
+    (section: number, line: number, item: number | null) => {
+      const at = seekTime(lines, section, line, item);
+      if (at !== null) {
+        seek(at);
+      }
+    },
+    [lines, seek],
+  );
+  const seekBeat = useCallback(
+    (section: number, line: number, place: ActiveBeat) => {
+      const at = writtenTime(score, { section, line, ...place }, now());
+      if (at !== null) {
+        seek(at);
+      }
+    },
+    [score, seek, now],
+  );
 
   // Zen takes focus when it opens, so Space starts the song instead of pressing the dock's play
   // button behind it again; that button (or whatever had focus) gets it back on close.
@@ -299,139 +216,59 @@ export function ZenMode({
     };
   }, []);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        // An open popover (the capo list) closes first; zen only on the next Escape.
-        if (
-          !event.defaultPrevented &&
-          !document.querySelector('[data-slot="popover-content"][data-open]')
-        ) {
-          onClose();
-        }
-      } else if (event.key === " ") {
-        // Space on a focused button, chip or row in zen presses that control, not start/pause.
-        const target = event.target instanceof Element ? event.target : null;
-        const zen = root.current;
-        if (event.defaultPrevented || (zen && ownsSpaceKey(target, zen))) {
-          return;
-        }
-        event.preventDefault();
-        togglePauseRef.current();
+  const onKey = (event: KeyboardEvent) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (event.key === "Escape") {
+      // An open popover (the capo list) closes first; zen only on the next Escape.
+      if (
+        !event.defaultPrevented &&
+        !document.querySelector('[data-slot="popover-content"][data-open]')
+      ) {
+        onClose();
       }
-    };
+    } else if (event.key === " ") {
+      // Space on a focused button, chip or row in zen presses that control, not start/pause.
+      const zen = root.current;
+      if (event.defaultPrevented || (zen && ownsSpaceKey(target, zen))) {
+        return;
+      }
+      event.preventDefault();
+      togglePause();
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      const { previousBar, nextBar } = position;
+      const modified = event.altKey || event.ctrlKey || event.metaKey;
+      if (
+        phase === "done" ||
+        modified ||
+        event.defaultPrevented ||
+        target?.closest(ARROW_OWNERS)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      const to = event.key === "ArrowLeft" ? (previousBar ?? bar) : nextBar;
+      if (to) {
+        seek(to.start);
+      }
+    }
+  };
+  // The listener is added once and reaches the latest handler through a ref.
+  const onKeyRef = useRef(onKey);
+  onKeyRef.current = onKey;
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKeyRef.current(event);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", listener);
     return () => {
       document.body.style.overflow = overflow;
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", listener);
     };
-  }, [onClose]);
-
-  // Scroll: the current line sits at 34% of the screen and glides to the next near its end.
-  const viewport = useRef<HTMLDivElement>(null);
-  const rows = useRef(new Map<string, HTMLElement>());
-  const [offset, setOffset] = useState(0);
-  // Bumped whenever the viewport or the text changes size while the clock may be standing still
-  // (a view switch re-lays the chord rows and adds/removes the strip, the strip's shapes open,
-  // the tall panel gives way to the short play footer), so the effect below re-places the line.
-  const [layout, setLayout] = useState(0);
-  useEffect(() => {
-    const observer = new ResizeObserver(() => setLayout((n) => n + 1));
-    for (const element of [viewport.current, content.current]) {
-      if (element) {
-        observer.observe(element);
-      }
-    }
-    return () => observer.disconnect();
   }, []);
-  // `mode` and `layout` change the rows' measured positions
-  useLayoutEffect(() => {
-    const height = viewport.current?.clientHeight ?? 0;
-    const element = (key?: string) => (key ? rows.current.get(key) : undefined);
-    const currentElement = element(
-      current ? `${current.section}:${current.line}` : undefined,
-    );
-    const nextElement = next
-      ? element(`${next.section}:${next.line}`)
-      : undefined;
 
-    let from = currentElement?.offsetTop ?? 0;
-    let to = nextElement?.offsetTop ?? from;
-    let progress = position.progress;
-
-    // Inside a multi-row tab block, glide row to row within the active beat's own row (by its
-    // share of the block, in quarter notes) instead of the whole line's progress, which would
-    // otherwise jump by a row's height the moment the highlighted row changes.
-    if (currentElement && currentLine?.type === "alphatex" && activeTabBeat) {
-      const rowElements = Array.from(
-        currentElement.querySelectorAll<HTMLElement>("[data-row-start-beat]"),
-      );
-      if (rowElements.length > 0) {
-        const starts = rowElements.map((row) =>
-          Number(row.dataset.rowStartBeat),
-        );
-        const total = tabBeatQuarters(
-          currentLine.block,
-          currentLine.block.bars.length,
-        );
-        const quarters = tabBeatQuarters(
-          currentLine.block,
-          activeTabBeat.bar,
-          activeTabBeat.beat,
-        );
-        const glide = zenRowGlide(starts, total, quarters);
-        from = rowElements[glide.index]?.offsetTop ?? from;
-        to = rowElements[glide.index + 1]?.offsetTop ?? to;
-        progress = glide.progress;
-      }
-    }
-
-    setOffset(height * ANCHOR - (from + (to - from) * zenOffset(progress)));
-  }, [
-    current,
-    next,
-    currentLine,
-    activeTabBeat,
-    position.progress,
-    mode,
-    layout,
-  ]);
-
-  // Every line of the document, in the order it is shown, so each one's brightness can be set
-  // by its distance from the row currently playing.
-  const rowIndex = useMemo(
-    () =>
-      new Map(
-        doc.sections
-          .flatMap((section, s) => section.lines.map((_, l) => `${s}:${l}`))
-          .map((key, index) => [key, index]),
-      ),
-    [doc],
-  );
-  const currentRow = current
-    ? (rowIndex.get(`${current.section}:${current.line}`) ?? -1)
-    : -1;
-
-  // `position` is a fresh object every frame: memo the strip on the values that actually
-  // change it, so it is not rebuilt on every tick (and the memo'd ZenStrip skips those renders).
-  const { index: playingIndex, chord: playingChord } = position;
-  const strip = useMemo(
-    () =>
-      sectionStrip(doc, lines, {
-        index: playingIndex,
-        chord: playingChord,
-        progress: 0,
-        done: false,
-      }),
-    [doc, lines, playingIndex, playingChord],
-  );
-
-  const beatSec = 60 / (current?.tempo ?? bpm);
-  const beat =
-    Math.floor(Math.max(0, time - (current?.start ?? 0)) / beatSec) % 4;
-  const currentSection = current ? doc.sections[current.section]?.label : null;
+  const sectionName = partName(bar.part.section);
+  const tempo = t("tempo", { bpm: Math.round(bar.tempo * speed) });
+  const meter = current.tab || current.rhythm?.key ? bar.meter : null;
 
   return (
     <motion.div
@@ -443,258 +280,129 @@ export function ZenMode({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[60] flex flex-col bg-background outline-none"
+      className="dark zen-player fixed inset-0 z-[60] flex flex-col bg-background text-foreground outline-none md:bg-[#080d0c]"
     >
-      <div className="absolute inset-x-0 top-0 z-20 h-0.5 bg-surface-2">
-        <div
-          className="h-full bg-primary shadow-glow"
-          style={{
-            width: `${total ? Math.min(100, (time / total) * 100) : 0}%`,
-          }}
+      <div
+        inert={phase === "done"}
+        className="@container mx-auto flex min-h-0 w-full max-w-[820px] flex-1 flex-col overflow-hidden bg-background md:my-auto md:max-h-[820px] md:rounded-[22px] low:rounded-none"
+      >
+        <div className="shrink-0 low:mb-2 low:flex low:items-center low:gap-4 low:px-(--pad) low:pt-[calc(0.5rem+env(safe-area-inset-top))]">
+          <header className="relative isolate flex min-h-32 items-center gap-3 px-(--pad) pt-[env(safe-area-inset-top)] pb-3 @max-[500px]:min-h-24 short:min-h-16 short:pb-1.5 low:min-h-0 low:min-w-0 low:flex-1 low:p-0">
+            <div
+              aria-hidden
+              className="absolute inset-0 -z-10 bg-[#142437] bg-[url(/zen/dusk.svg)] bg-center bg-cover bg-no-repeat @max-[500px]:bg-[length:500px_auto] @max-[500px]:bg-[position:left_bottom] after:absolute after:inset-0 after:bg-[linear-gradient(0deg,#111716,transparent_30%),linear-gradient(90deg,#0d1719cc,transparent_80%)] low:hidden"
+            />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("close")}
+              className="size-11 shrink-0 rounded-full border border-white/20 bg-[#0d1416a6] backdrop-blur-lg"
+              onClick={onClose}
+            >
+              <X />
+            </Button>
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate font-semibold text-[clamp(1.375rem,4.7cqw,2.125rem)] leading-[1.15] tracking-[-0.04em] short:text-xl">
+                {title}
+              </h1>
+              <p className="mt-0.5 flex min-w-0 flex-wrap gap-x-2 text-[#dfdfd7] text-sm @max-[500px]:text-xs">
+                <span className="max-w-full truncate">
+                  {[artist, songKey, meter].filter(Boolean).join(" · ")}
+                </span>
+                {capoControl && (
+                  <span className="[&>button]:relative [&>button]:before:absolute [&>button]:before:-inset-x-2 [&>button]:before:-inset-y-3">
+                    {capoControl}
+                  </span>
+                )}
+              </p>
+            </div>
+          </header>
+          <ViewSwitch
+            view={view}
+            breakdown={score.available || view === "breakdown"}
+            onChange={setView}
+          />
+        </div>
+
+        {display === "text" ? (
+          <>
+            <TextView
+              doc={doc}
+              lines={lines}
+              time={time}
+              current={current}
+              mode={mode}
+              sound={sound}
+              paused={paused}
+              onLine={seekLine}
+              onBeat={seekBeat}
+              onPause={togglePause}
+            />
+            {paused && (
+              <ZenPanel
+                mode={mode}
+                onModeChange={onModeChange}
+                onFromStart={fromStart}
+              />
+            )}
+          </>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-(--pad)">
+            {display === "breakdown" ? (
+              <BreakdownView
+                position={position}
+                title={sectionName}
+                barLabel={t("bar", { bar: number, total: bar.part.count })}
+                pattern={`${current.rhythm?.name || t("tab")} · ${tempo}`}
+                warning={
+                  bar.lost > 0
+                    ? tSong("unreachable", {
+                        count: bar.lost,
+                        fret: sound.capo ?? 0,
+                      })
+                    : null
+                }
+                paused={paused}
+                partName={partName}
+                onSeek={seek}
+              />
+            ) : display === "tab" ? (
+              <SoloView
+                cell={current}
+                title={sectionName}
+                tempo={tempo}
+                onBeat={seekBeat}
+              />
+            ) : (
+              <ChordsView
+                doc={doc}
+                position={position}
+                repeat={repeat}
+                tempo={tempo}
+                partName={partName}
+                onSeekLine={seekLine}
+              />
+            )}
+          </div>
+        )}
+
+        <PlayerControls
+          score={score}
+          position={position}
+          time={time}
+          partName={partName}
+          playing={phase === "play" || phase === "count"}
+          ready={phase === "ready"}
+          speed={speed}
+          onSpeedChange={onSpeedChange}
+          repeat={repeat}
+          onRepeatChange={setRepeat}
+          muted={muted}
+          onMutedChange={setMuted}
+          onToggle={togglePause}
+          onSeek={seek}
         />
       </div>
-
-      <header className="relative z-10 flex items-center gap-3 bg-linear-to-b from-background from-60% to-transparent px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-6">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("close")}
-          className="rounded-xl bg-surface"
-          onClick={onClose}
-        >
-          <X />
-        </Button>
-        <div className="min-w-0 flex-1 text-sm">
-          <span className="font-semibold">{title}</span>
-          <span className="text-muted-foreground"> · {artist}</span>
-        </div>
-        {currentSection && (
-          <span className="text-muted-foreground text-xs">
-            {currentSection}
-          </span>
-        )}
-      </header>
-
-      {mode === "strip" && <ZenStrip strip={strip} sound={sound} />}
-
-      <div
-        ref={viewport}
-        className={cn(
-          "-mt-20 relative flex-1 overflow-hidden",
-          paused && "touch-none select-none",
-        )}
-        onWheel={(event) =>
-          paused && setNudge((value) => clamp(value - event.deltaY))
-        }
-        onPointerDown={(event) => {
-          // A touch drag that ends without a click never reaches onClickCapture to clear this,
-          // so each new press starts clean — otherwise it would swallow the next tap.
-          dragged.current = false;
-          // A non-primary mouse button (right-click, middle-click) does not start a drag.
-          if (paused && (event.pointerType !== "mouse" || event.button === 0)) {
-            drag.current = {
-              y: event.clientY,
-              from: nudge,
-              moved: false,
-              captured: false,
-            };
-          }
-        }}
-        onPointerMove={(event) => {
-          if (!paused) {
-            // Resuming/starting can leave the pointer still down; stop reacting to its moves
-            // immediately instead of waiting for a pointerup that may land outside the viewport.
-            drag.current = null;
-            return;
-          }
-          const current = drag.current;
-          if (!current) {
-            return;
-          }
-          const dy = event.clientY - current.y;
-          if (Math.abs(dy) > DRAG_THRESHOLD_PX) {
-            current.moved = true;
-            if (!current.captured) {
-              // Captured only once the drag is real, so a plain tap on a row/chord still
-              // dispatches its click to that element rather than being retargeted here.
-              event.currentTarget.setPointerCapture(event.pointerId);
-              current.captured = true;
-            }
-          }
-          if (current.moved) {
-            setNudge(clamp(current.from + dy));
-          }
-        }}
-        onPointerUp={(event) => {
-          dragged.current = drag.current?.moved ?? false;
-          if (drag.current?.captured) {
-            event.currentTarget.releasePointerCapture(event.pointerId);
-          }
-          drag.current = null;
-        }}
-        onPointerCancel={(event) => {
-          if (drag.current?.captured) {
-            event.currentTarget.releasePointerCapture(event.pointerId);
-          }
-          drag.current = null;
-        }}
-        onClickCapture={(event) => {
-          // A drag that ends over a line or a chord is not a tap.
-          if (dragged.current) {
-            dragged.current = false;
-            event.stopPropagation();
-            event.preventDefault();
-          }
-        }}
-      >
-        {phase === "play" && (
-          <button
-            type="button"
-            aria-label={t("pause")}
-            title={t("tapToPause")}
-            className="absolute inset-0 z-10 cursor-default"
-            onClick={togglePause}
-          />
-        )}
-        <div
-          ref={content}
-          className="absolute inset-x-0 top-0 mx-auto max-w-3xl px-6 will-change-transform"
-          style={{ transform: `translateY(${offset + nudge}px)` }}
-        >
-          {doc.sections.map((section, sectionIndex) => (
-            // Index as key: sections are positional
-            <Fragment key={sectionIndex}>
-              {section.label !== null && (
-                <p
-                  className={cn(
-                    "pt-5 pb-1 font-semibold text-muted-foreground text-xs uppercase tracking-[0.1em] transition-opacity duration-500 md:text-center",
-                    current && sectionIndex < current.section
-                      ? "opacity-20"
-                      : "opacity-70",
-                  )}
-                >
-                  {section.label}
-                </p>
-              )}
-              {section.lines.map((line, lineIndex) => {
-                const key = `${sectionIndex}:${lineIndex}`;
-                const emphasis = rowEmphasis(
-                  rowIndex.get(key) ?? -1,
-                  currentRow,
-                );
-                const isCurrent = emphasis === "current";
-                return (
-                  // A row holds chord buttons, so it cannot be a <button>
-                  <div
-                    key={key}
-                    ref={(element) => {
-                      if (element) {
-                        rows.current.set(key, element);
-                      } else {
-                        rows.current.delete(key);
-                      }
-                    }}
-                    className={cn(
-                      "origin-left py-2 text-xl transition-[opacity,transform] duration-500 md:origin-center",
-                      EMPHASIS[emphasis],
-                      isCurrent && line.type === "line" && "scale-[1.04]",
-                      startAt?.key === key && "rounded-xl ring-2 ring-chord/60",
-                    )}
-                    role={paused ? "button" : undefined}
-                    tabIndex={paused ? 0 : undefined}
-                    onClick={
-                      paused ? () => pick(sectionIndex, lineIndex) : undefined
-                    }
-                    onKeyDown={
-                      paused
-                        ? (event) => {
-                            if (event.target !== event.currentTarget) {
-                              return;
-                            }
-                            if (event.key === "Enter" || event.key === " ") {
-                              event.preventDefault();
-                              pick(sectionIndex, lineIndex);
-                            }
-                          }
-                        : undefined
-                    }
-                  >
-                    {line.type === "tab" ? (
-                      <TabView lines={line.lines} />
-                    ) : line.type === "alphatex" ? (
-                      <TabStaff
-                        block={line.block}
-                        activeBeat={isCurrent ? activeTabBeat : null}
-                      />
-                    ) : (
-                      <LineView
-                        items={line.items}
-                        activeItem={
-                          paused && startAt?.key === key
-                            ? startAt.item
-                            : isCurrent
-                              ? (current?.chordItems[position.chord] ?? null)
-                              : null
-                        }
-                        marks={mode === "strip" ? "dots" : "chips"}
-                        className="md:justify-center md:text-center"
-                        onChord={
-                          paused
-                            ? (_chord, _anchor, item) =>
-                                pick(sectionIndex, lineIndex, item)
-                            : undefined
-                        }
-                      />
-                    )}
-                  </div>
-                );
-              })}
-            </Fragment>
-          ))}
-          <div ref={runOut} className="h-[70vh]" />
-        </div>
-      </div>
-
-      {phase === "ready" || phase === "pause" ? (
-        <footer className="relative z-30 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <ZenPanel
-            phase={phase}
-            mode={mode}
-            onModeChange={onModeChange}
-            speed={speed}
-            onSpeedChange={onSpeedChange}
-            capoControl={capoControl}
-            onStart={start}
-            onFromStart={fromStart}
-          />
-        </footer>
-      ) : (
-        <footer className="relative z-10 flex items-center gap-3 bg-linear-to-t from-background from-55% to-transparent px-4 pt-8 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <Button
-            size="icon"
-            aria-label={phase === "play" ? t("pause") : t("resume")}
-            className="size-11 rounded-2xl shadow-glow"
-            disabled={phase === "count" || phase === "done"}
-            onClick={togglePause}
-          >
-            {phase === "play" ? <Pause /> : <Play />}
-          </Button>
-          <div className="flex gap-1.5" aria-hidden>
-            {[0, 1, 2, 3].map((dot) => (
-              <span
-                key={dot}
-                className={cn(
-                  "size-2 rounded-full bg-surface-2 transition-colors duration-75",
-                  phase === "play" && dot === beat && "bg-primary shadow-glow",
-                )}
-              />
-            ))}
-          </div>
-          <span className="text-muted-foreground text-xs tabular-nums">
-            {clock(time / speed)} / {clock(total / speed)}
-          </span>
-        </footer>
-      )}
 
       <AnimatePresence>
         {phase === "count" && count > 0 && (
@@ -722,7 +430,7 @@ export function ZenMode({
             </span>
             <span className="text-sm">{t("doneText", { count: played })}</span>
             <div className="mt-2 flex gap-2">
-              <Button variant="outline" onClick={restart}>
+              <Button variant="outline" onClick={() => startFrom(0)}>
                 <RotateCcw />
                 {t("again")}
               </Button>

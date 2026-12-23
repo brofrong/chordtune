@@ -1,6 +1,7 @@
 import {
   chordKey,
   chordList,
+  type Item,
   type SongDoc,
   type ZenModeId,
 } from "@chordtune/chord-sheet";
@@ -66,6 +67,10 @@ export function ownsSpaceKey<T extends KeyTarget>(
   if (!target || (!zen.contains(target) && !target.closest(POPOVER_LAYER))) {
     return false;
   }
+  // Space does nothing on a range input: after a drag along the song it still starts and pauses.
+  if (target.tagName === "INPUT" && target.getAttribute("type") === "range") {
+    return false;
+  }
   if (SPACE_TAGS.has(target.tagName) || target.isContentEditable) {
     return true;
   }
@@ -99,6 +104,41 @@ export function clampNudge(
     return nudge;
   }
   return Math.min(max, Math.max(min, visible)) - offset;
+}
+
+export type NearbyLine = { section: number; line: number; items: Item[] };
+
+/**
+ * The line being played and the ones after it, words without chords included — they are sung
+ * too. Blank lines and tabs are skipped; with `repeat` the section's lines go round.
+ */
+export function nearbyLines(
+  doc: SongDoc,
+  section: number,
+  line: number,
+  count: number,
+  repeat: boolean,
+): NearbyLine[] {
+  const lines = doc.sections.flatMap(({ lines }, s) =>
+    repeat && s !== section
+      ? []
+      : lines.flatMap((entry, l) =>
+          entry.type === "line" &&
+          entry.items.some((item) => item.type !== "text" || item.text.trim())
+            ? [{ section: s, line: l, items: entry.items }]
+            : [],
+        ),
+  );
+  const from = lines.findIndex(
+    (entry) => entry.section === section && entry.line === line,
+  );
+  if (from < 0) {
+    return [];
+  }
+  const ordered = repeat
+    ? [...lines.slice(from), ...lines.slice(0, from)]
+    : lines.slice(from);
+  return ordered.slice(0, count);
 }
 
 export type RowEmphasis = "current" | "next" | "after" | "later" | "past";

@@ -3,6 +3,9 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* The player: small phones, then phones on their side. */
+@custom-variant short (@media (max-height: 700px));
+@custom-variant low (@media (max-height: 480px) and (min-width: 560px));
 
 @theme inline {
   --font-heading: var(--font-geist-sans);
@@ -186,6 +189,34 @@
   --tune-in: #a3e635;
   --tune-near: #fbbf24;
   --tune-off: #fb7185;
+}
+
+/* The player keeps its own evening palette in both themes; use it together with `dark`. */
+.zen-player {
+  --background: #111716;
+  --foreground: #f5f4ec;
+  --card: rgb(255 255 255 / 0.04);
+  --card-foreground: #f5f4ec;
+  --popover: #1d2524;
+  --popover-foreground: #f5f4ec;
+  --surface: rgb(255 255 255 / 0.05);
+  --surface-2: rgb(255 255 255 / 0.09);
+  --primary: #ff996c;
+  --primary-foreground: #211914;
+  --secondary: rgb(255 255 255 / 0.06);
+  --secondary-foreground: #f5f4ec;
+  --muted: rgb(255 255 255 / 0.06);
+  --muted-foreground: #9fadaa;
+  --accent: rgb(255 255 255 / 0.08);
+  --accent-foreground: #f5f4ec;
+  --border: rgb(255 255 255 / 0.1);
+  --input: rgb(255 255 255 / 0.14);
+  --ring: rgb(255 153 108 / 0.5);
+  --chord: #ff996c;
+  --glow: 0 8px 22px rgb(255 153 108 / 0.22);
+  /* Resolved where it is used, against the player's own container. */
+  --pad: clamp(16px, 4cqw, 32px);
+  color-scheme: dark;
 }
 
 @layer base {

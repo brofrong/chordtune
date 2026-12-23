@@ -9,7 +9,12 @@ import {
   type TimelineEvent,
 } from "@chordtune/chord-sheet";
 
-import { eventSeconds, scheduleNotes, strumShape } from "./strum-schedule";
+import {
+  eventSeconds,
+  scheduleChord,
+  scheduleNotes,
+  strumShape,
+} from "./strum-schedule";
 
 const preset = (id: string, key = "A"): Rhythm =>
   rhythmFromPreset(
@@ -209,5 +214,27 @@ describe("scheduleNotes strings", () => {
     expect(notes.every((note) => note.midi === 38 && note.string === 6)).toBe(
       true,
     );
+  });
+});
+
+describe("scheduleChord", () => {
+  test("keeps every written step, rests too, at its own time", () => {
+    const chord = event("Am", 0.5, 0.5);
+    if (chord.kind !== "chord") {
+      throw new Error("not a chord");
+    }
+    const { steps } = scheduleChord(chord, [preset("six")], { bpm: 60 }, 10);
+    expect(steps.map((step) => [step.index, step.time])).toEqual([
+      [4, 10],
+      [5, 10.5],
+      [6, 11],
+      [7, 11.5],
+    ]);
+    expect(steps.map((step) => step.notes.length > 0)).toEqual([
+      false,
+      true,
+      true,
+      true,
+    ]);
   });
 });

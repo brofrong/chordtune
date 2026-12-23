@@ -15,6 +15,10 @@ const CLICK_GAIN = 0.5;
 const MASTER_GAIN = 0.8;
 
 export type PlayOptions = {
+  /** Start partway through the first pass, in the same seconds as the notes. */
+  startSec?: number;
+  /** Keep ticking through rests, even for an entirely silent score. */
+  durationSec?: number;
   /** Repeat the notes every `loopSec` seconds until `stop()`. */
   loopSec?: number;
   /** Called every animation frame with the position in seconds (within the loop). */
@@ -65,13 +69,19 @@ function clickBuffer(context: AudioContext): AudioBuffer {
  * 200 ms are handed to the AudioContext, so timing does not depend on the main thread.
  */
 export function createStrumPlayer(): StrumPlayer {
+  let generation = 0;
   let stopCurrent: (() => void) | null = null;
 
   return {
     async play(notes, options = {}) {
+      const request = ++generation;
       stopCurrent?.();
       const context = await getAudioContext();
-      if (!context || notes.length === 0) {
+      if (
+        request !== generation ||
+        !context ||
+        (!notes.length && !options.durationSec)
+      ) {
         return;
       }
 
@@ -80,11 +90,16 @@ export function createStrumPlayer(): StrumPlayer {
         master.gain.value = MASTER_GAIN;
         master.connect(context.destination);
 
-        const startTime = context.currentTime + START_DELAY_SEC;
-        const endSec = (notes.at(-1)?.time ?? 0) + RING_SEC;
+        const offset = options.startSec ?? 0;
+        const startTime = context.currentTime + START_DELAY_SEC - offset;
+        const endSec =
+          options.durationSec ?? (notes.at(-1)?.time ?? 0) + RING_SEC;
         const ringing = new Map<number, GainNode>();
         const sources = new Set<AudioBufferSourceNode>();
         let next = 0;
+        while (next < notes.length && notes[next].time < offset - 1e-8) {
+          next++;
+        }
         let loopOffset = 0;
 
         const start = (
@@ -125,7 +140,7 @@ export function createStrumPlayer(): StrumPlayer {
           const horizon = context.currentTime - startTime + LOOKAHEAD_SEC;
           for (;;) {
             if (next >= notes.length) {
-              if (!options.loopSec) {
+              if (!options.loopSec || !notes.length) {
                 break;
               }
               next = 0;
@@ -143,13 +158,14 @@ export function createStrumPlayer(): StrumPlayer {
             next >= notes.length &&
             context.currentTime - startTime > endSec
           ) {
+            if (options.durationSec) options.onTick?.(endSec);
             finish();
           }
         };
 
         let frame = 0;
         const tick = () => {
-          const elapsed = Math.max(0, context.currentTime - startTime);
+          const elapsed = Math.max(offset, context.currentTime - startTime);
           options.onTick?.(
             options.loopSec ? elapsed % options.loopSec : elapsed,
           );
@@ -179,6 +195,7 @@ export function createStrumPlayer(): StrumPlayer {
     },
 
     stop() {
+      generation++;
       stopCurrent?.();
     },
   };

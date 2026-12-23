@@ -396,7 +396,7 @@ export function SongView({
         }}
       />
       <AnimatePresence>
-        {zenOpen && (
+        {zenOpen && canPlay && (
           <ZenMode
             doc={view}
             rhythms={rhythms}
@@ -426,6 +426,7 @@ export function SongView({
             }
             title={arrangement.song.title}
             artist={arrangement.artist.name}
+            songKey={arrangement.key}
             played={actions.me.played}
             onFinished={() => void actions.addPlayed(1)}
             onClose={() => setZenOpen(false)}

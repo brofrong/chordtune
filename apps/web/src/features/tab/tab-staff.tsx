@@ -6,7 +6,8 @@ import type {
   TabBlock,
   TabNote,
 } from "@chordtune/chord-sheet";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { ActiveBeat } from "@/features/rhythm/playback";
 import { cn } from "@/lib/utils";
@@ -56,14 +57,18 @@ function useWidth() {
 export function TabStaff({
   block,
   activeBeat = null,
+  onBeat,
   className,
 }: {
   block: TabBlock;
   activeBeat?: ActiveBeat | null;
+  /** A tap on a beat's column. */
+  onBeat?: (beat: ActiveBeat) => void;
   className?: string;
 }) {
+  const t = useTranslations("tab");
   const [ref, width] = useWidth();
-  const rows = layoutTab(block, width);
+  const rows = useMemo(() => layoutTab(block, width), [block, width]);
   const hasLyrics = block.bars.some((bar) =>
     bar.beats.some((beat) => beat.syllable),
   );
@@ -84,6 +89,7 @@ export function TabStaff({
         return (
           <div
             key={first}
+            className="relative"
             data-active-row={active || undefined}
             // The row's start, in quarter notes from the block's start (as drawn, repeats
             // ignored) — zen mode reads this to glide smoothly from row to row.
@@ -97,6 +103,20 @@ export function TabStaff({
             >
               <Row block={block} row={row} activeBeat={activeBeat} />
             </svg>
+            {onBeat &&
+              row.beats.map(({ x, width, bar, beat }) => (
+                <button
+                  key={`${bar}:${beat}`}
+                  type="button"
+                  aria-label={t("beat", { bar: bar + 1, beat: beat + 1 })}
+                  className="absolute inset-y-0 hover:bg-primary/10"
+                  style={{ left: x - width / 2, width }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onBeat({ bar, beat });
+                  }}
+                />
+              ))}
           </div>
         );
       })}
@@ -367,6 +387,17 @@ function Beat({
   );
 }
 
+/** What is written on the string: the fret, `x`, a tie in brackets, `?` when unreachable. */
+export function tabLabel(note: TabNote) {
+  return note.unreachable
+    ? "?"
+    : note.fret === "x"
+      ? "x"
+      : note.tie
+        ? `(${note.fret})`
+        : String(note.fret);
+}
+
 function NoteMark({
   note,
   x,
@@ -379,13 +410,7 @@ function NoteMark({
   target: { layout: BeatLayout; note: TabNote } | null;
 }) {
   const y = stringY(note.string);
-  const label = note.unreachable
-    ? "?"
-    : note.fret === "x"
-      ? "x"
-      : note.tie
-        ? `(${note.fret})`
-        : String(note.fret);
+  const label = tabLabel(note);
   const up =
     target &&
     typeof target.note.fret === "number" &&

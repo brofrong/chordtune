@@ -86,8 +86,6 @@ export function scheduleNotes(
   options: ScheduleOptions,
 ): ScheduledNote[] {
   const strings = options.strings ?? OPEN_STRING_MIDI;
-  const voicing =
-    options.voicing ?? ((chord: string) => voicingFor(chord, strings));
   const capo = options.capo ?? 0;
   const seconds = eventSeconds(events, rhythms, options.bpm);
   const notes: ScheduledNote[] = [];
@@ -104,33 +102,56 @@ export function scheduleNotes(
       }
       return;
     }
-    const frets = voicing(event.chord);
-    if (!frets) {
-      return;
-    }
-    const rhythm = rhythmOf(event, rhythms);
-    const barSec = barSeconds(rhythm, event.tempo ?? options.bpm);
-    const end = event.start + event.length;
-    const stepCount = rhythm.steps.length;
-
-    for (
-      let bar = Math.floor(event.start + EPSILON);
-      bar < end - EPSILON;
-      bar++
-    ) {
-      rhythm.steps.forEach((step, i) => {
-        const at = bar + i / stepCount;
-        if (step && at >= event.start - EPSILON && at < end - EPSILON) {
-          const time = offset + (at - event.start) * barSec;
-          notes.push(
-            ...playStep(step, rhythm.kind, frets, time, capo, strings),
-          );
-        }
-      });
+    const chord = scheduleChord(event, rhythms, options, offset);
+    for (const step of chord.steps) {
+      notes.push(...step.notes);
     }
   });
 
   return notes.sort((a, b) => a.time - b.time);
+}
+
+/** Preserve the written step boundaries (including rests) before spreading a strum. */
+export function scheduleChord(
+  event: ChordEvent,
+  rhythms: readonly Rhythm[],
+  options: ScheduleOptions,
+  offset: number,
+) {
+  const strings = options.strings ?? OPEN_STRING_MIDI;
+  const frets = options.voicing
+    ? options.voicing(event.chord)
+    : voicingFor(event.chord, strings);
+  const rhythm = rhythmOf(event, rhythms);
+  const barSec = barSeconds(rhythm, event.tempo ?? options.bpm);
+  const end = event.start + event.length;
+  const steps: {
+    bar: number;
+    index: number;
+    time: number;
+    notes: ScheduledNote[];
+  }[] = [];
+  for (let bar = event.bar; bar < end - EPSILON; bar++) {
+    rhythm.steps.forEach((step, index) => {
+      const at = bar + index / rhythm.steps.length;
+      if (at >= event.start - EPSILON && at < end - EPSILON) {
+        const time = offset + Math.max(0, at - event.start) * barSec;
+        const notes =
+          step && frets
+            ? playStep(
+                step,
+                rhythm.kind,
+                frets,
+                time,
+                options.capo ?? 0,
+                strings,
+              )
+            : [];
+        steps.push({ bar, index, time, notes });
+      }
+    });
+  }
+  return { rhythm, frets, steps, barSec };
 }
 
 const SHAPE_SPREAD_SEC = 0.03;

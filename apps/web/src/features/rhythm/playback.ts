@@ -92,6 +92,24 @@ function atSpeed(notes: ScheduledNote[], speed: number): ScheduledNote[] {
     : notes.map((note) => ({ ...note, time: note.time / speed }));
 }
 
+export function scheduleOptions(
+  bpm: number,
+  { capo, tuning, voicings }: SongSound,
+) {
+  const voicing = (chord: string) => {
+    const key = chordKey(chord);
+    return (
+      (key ? voicings[key] : undefined) ?? voicingFor(chord, tuning.strings)
+    );
+  };
+  return {
+    bpm,
+    capo: soundCapo(capo, tuning),
+    strings: tuning.strings,
+    voicing,
+  };
+}
+
 function schedule(
   events: TimelineEvent[],
   rhythms: Rhythm[],
@@ -115,19 +133,12 @@ function schedule(
     const start = seconds[index]?.start ?? 0;
     return tabBeats(event.block).map((beat) => start + beat.start * quarterSec);
   });
-  const voicing = (chord: string) => {
-    const key = chordKey(chord);
-    return (
-      (key ? voicings[key] : undefined) ?? voicingFor(chord, tuning.strings)
-    );
-  };
   const notes = atSpeed(
-    scheduleNotes(events, rhythms, {
-      bpm,
-      capo: soundCapo(capo, tuning),
-      strings: tuning.strings,
-      voicing,
-    }),
+    scheduleNotes(
+      events,
+      rhythms,
+      scheduleOptions(bpm, { capo: capo ?? null, tuning, voicings }),
+    ),
     speed,
   );
   return { events, seconds, beatStarts, notes };

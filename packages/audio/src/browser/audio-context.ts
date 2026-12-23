@@ -6,7 +6,8 @@ export async function getAudioContext(): Promise<AudioContext | null> {
     return null;
   }
   context ??= new AudioContext();
-  if (context.state === "suspended") {
+  // iOS leaves it `interrupted`, not `suspended`, after a call or a trip to the background.
+  if (context.state !== "running") {
     await context.resume();
   }
   return context;

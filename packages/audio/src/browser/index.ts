@@ -1,3 +1,4 @@
+export { getAudioContext } from "./audio-context";
 export {
   type StartTunerOptions,
   startTunerSession,

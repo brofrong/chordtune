@@ -16,7 +16,13 @@ const LEGATO_GAIN = 0.55;
  */
 export function scheduleTab(
   block: TabBlock,
-  options: { bpm: number; capo?: number; strings?: readonly number[] },
+  options: {
+    bpm: number;
+    capo?: number;
+    strings?: readonly number[];
+    /** Leave out the notes the capo made unplayable, for playing along rather than listening. */
+    skipUnreachable?: boolean;
+  },
 ): ScheduledNote[] {
   const quarterSec = 60 / options.bpm;
   const capo = options.capo ?? 0;
@@ -34,7 +40,7 @@ export function scheduleTab(
     const legatoHere = new Set(legato);
     legato.clear();
     for (const note of beat.notes) {
-      if (note.tie) {
+      if (note.tie || (options.skipUnreachable && note.unreachable)) {
         continue;
       }
       const dead = note.fret === "x";
