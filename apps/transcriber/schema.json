@@ -1,0 +1,399 @@
+{
+  "$defs": {
+    "Chord": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "title": "End",
+          "type": "number"
+        },
+        "startBeat": {
+          "description": "Index into beats, fractional between beats",
+          "title": "Startbeat",
+          "type": "number"
+        },
+        "endBeat": {
+          "title": "Endbeat",
+          "type": "number"
+        },
+        "chord": {
+          "description": "Am, F#m7, Csus4, Bdim, C/E",
+          "title": "Chord",
+          "type": "string"
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "startBeat",
+        "endBeat",
+        "chord",
+        "confidence"
+      ],
+      "title": "Chord",
+      "type": "object"
+    },
+    "LyricLine": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "title": "End",
+          "type": "number"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "words": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Word"
+          },
+          "title": "Words",
+          "type": "array"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "text"
+      ],
+      "title": "LyricLine",
+      "type": "object"
+    },
+    "Note": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "title": "End",
+          "type": "number"
+        },
+        "startBeat": {
+          "description": "Quantised to the beat grid",
+          "title": "Startbeat",
+          "type": "number"
+        },
+        "endBeat": {
+          "title": "Endbeat",
+          "type": "number"
+        },
+        "pitch": {
+          "maximum": 127,
+          "minimum": 0,
+          "title": "Pitch",
+          "type": "integer"
+        },
+        "velocity": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Velocity",
+          "type": "number"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "startBeat",
+        "endBeat",
+        "pitch",
+        "velocity"
+      ],
+      "title": "Note",
+      "type": "object"
+    },
+    "Section": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "title": "End",
+          "type": "number"
+        },
+        "startBeat": {
+          "title": "Startbeat",
+          "type": "number"
+        },
+        "endBeat": {
+          "title": "Endbeat",
+          "type": "number"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "intro",
+                "verse",
+                "chorus",
+                "bridge",
+                "instrumental",
+                "outro"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Language-neutral label",
+          "title": "Kind"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "startBeat",
+        "endBeat",
+        "label"
+      ],
+      "title": "Section",
+      "type": "object"
+    },
+    "Track": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "instrument": {
+          "enum": [
+            "guitar",
+            "bass",
+            "drums",
+            "piano",
+            "vocals",
+            "other"
+          ],
+          "title": "Instrument",
+          "type": "string"
+        },
+        "program": {
+          "description": "GM program, 0 for drums",
+          "maximum": 127,
+          "minimum": 0,
+          "title": "Program",
+          "type": "integer"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Note"
+          },
+          "title": "Notes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "instrument",
+        "program"
+      ],
+      "title": "Track",
+      "type": "object"
+    },
+    "Word": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "title": "End",
+          "type": "number"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "text"
+      ],
+      "title": "Word",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Title"
+    },
+    "artist": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Artist"
+    },
+    "duration": {
+      "title": "Duration",
+      "type": "number"
+    },
+    "tempo": {
+      "description": "Entries of beats per minute (median)",
+      "title": "Tempo",
+      "type": "number"
+    },
+    "timeSignature": {
+      "default": "4/4",
+      "enum": [
+        "4/4",
+        "3/4",
+        "6/8"
+      ],
+      "title": "Timesignature",
+      "type": "string"
+    },
+    "key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "C, F#, Am, Bbm",
+      "title": "Key"
+    },
+    "beats": {
+      "description": "Seconds; one entry per denominator unit of the meter",
+      "items": {
+        "type": "number"
+      },
+      "title": "Beats",
+      "type": "array"
+    },
+    "downbeats": {
+      "description": "Indices into beats where a bar starts",
+      "items": {
+        "type": "integer"
+      },
+      "title": "Downbeats",
+      "type": "array"
+    },
+    "chords": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Chord"
+      },
+      "title": "Chords",
+      "type": "array"
+    },
+    "sections": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Section"
+      },
+      "title": "Sections",
+      "type": "array"
+    },
+    "lyrics": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/LyricLine"
+      },
+      "title": "Lyrics",
+      "type": "array"
+    },
+    "language": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Language"
+    },
+    "tracks": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Track"
+      },
+      "title": "Tracks",
+      "type": "array"
+    },
+    "stems": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "title": "Stems",
+      "type": "object"
+    },
+    "warnings": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "duration",
+    "tempo",
+    "beats",
+    "downbeats"
+  ],
+  "title": "ScoreDraft",
+  "type": "object"
+}
