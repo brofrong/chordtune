@@ -10,6 +10,8 @@ export * from "./jtab";
 export * from "./line";
 export * from "./parse";
 export * from "./part";
+export * from "./part-source";
+export * from "./pitch";
 export * from "./refret";
 export * from "./rhythm";
 export * from "./rhythm-presets";

@@ -38,6 +38,8 @@ export type TabBeat = {
 
 export type TabBar = {
   beats: TabBeat[];
+  /** Set where a part has a bar of another length than the rest: `[2, 4]` in a 4/4 song. */
+  time?: [number, number];
   repeatOpen: boolean;
   repeatClose: number | null;
 };

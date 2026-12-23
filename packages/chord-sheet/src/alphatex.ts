@@ -1,3 +1,5 @@
+import type { PartNotation } from "./part";
+import { DRUM_PITCHES, parsePitch } from "./pitch";
 import {
   barQuarters,
   type NoteEffects,
@@ -29,13 +31,17 @@ const DURATIONS: readonly TabDuration[] = [1, 2, 4, 8, 16, 32];
 /** Length of one note of an n-tuplet relative to a plain one. */
 const TUPLETS: Record<number, number> = { 3: 2 / 3, 5: 4 / 5, 6: 4 / 6 };
 export const NOTE_RE = /^(\d+|x|-)\.(\d+)(?:\.(\d+))?$/;
+/** `c#4.8`, a tied `-c#4.8`, `-.8` for the whole beat before, `bd.8` or a raw `38.8` for drums. */
+const NAME_RE = /^(-?)([^.]*)(?:\.(\d+))?$/;
 const REST_RE = /^r(?:\.(\d+))?$/;
+const HOLD_RE = /^-(?:\.(\d+))?$/;
 const BEAT_DURATION_RE = /^\.(\d+)$/;
 const NUMBER_RE = /^\d+$/;
 const WORD_END_RE = /[\s{}()|"\\:]/;
 const PUNCT = "{}()|";
 const META = new Set(["tempo", "ts", "lyrics"]);
 const MAX_FRET = 24;
+const MAX_MIDI = 127;
 const MAX_NUMERATOR = 16;
 const EPSILON = 1e-6;
 
@@ -151,14 +157,28 @@ function playOrder(bars: readonly TabBar[]): number[] {
   return order;
 }
 
+export type AlphaTexOptions = {
+  notation?: PartNotation;
+  /** Number of strings for frets, 4–8. */
+  strings?: number;
+  /** `\ts` may change between bars, as in a part with an odd bar in the middle. */
+  timeChanges?: boolean;
+};
+
 /**
  * Parses the subset of alphaTex described in the spec: `\tempo`, `\ts`, `\lyrics`, notes
  * `fret.string[.duration]`, rests, `(…)` chords, `x` and `-` notes, `:N`, `{…}` effects, `|`,
- * `\ro`/`\rc N`. `firstLineNo` is the song line of `lines[0]`. Never throws.
+ * `\ro`/`\rc N`. Notes are note or drum names in the other notations (see `PartNotation`).
+ * `firstLineNo` is the song line of `lines[0]`. Never throws.
  */
 export function parseAlphaTex(
   lines: readonly string[],
   firstLineNo = 1,
+  {
+    notation = "frets",
+    strings = 6,
+    timeChanges = false,
+  }: AlphaTexOptions = {},
 ): { block: TabBlock; diagnostics: Diagnostic[] } {
   const diagnostics: Diagnostic[] = [];
   const tokens = tokenize(lines, firstLineNo, diagnostics);
@@ -183,9 +203,20 @@ export function parseAlphaTex(
     }
     return null;
   };
+  const timeSignature = (at: Token): [number, number] | null => {
+    const n = number();
+    const m = number();
+    if (n && m && n <= MAX_NUMERATOR && toDuration(String(m))) {
+      return [n, m];
+    }
+    report(at, "warning", "Time signature must look like \\ts 3 4");
+    return null;
+  };
 
   // Metadata comes first.
   let lyrics: Token | null = null;
+  let times = 0;
+  let time = block.time;
   for (
     let token = peek();
     token?.kind === "cmd" && META.has(token.value);
@@ -204,12 +235,11 @@ export function parseAlphaTex(
         );
       }
     } else if (token.value === "ts") {
-      const n = number();
-      const m = number();
-      if (n && m && n <= MAX_NUMERATOR && toDuration(String(m))) {
-        block.time = [n, m];
-      } else {
-        report(token, "warning", "Time signature must look like \\ts 3 4");
+      // A second one belongs to the first bar alone: `\ts 4 4 \ts 1 4`.
+      times++;
+      time = timeSignature(token) ?? time;
+      if (times === 1 || !timeChanges) {
+        block.time = time;
       }
     } else {
       const text = peek();
@@ -323,10 +353,35 @@ export function parseAlphaTex(
 
   let duration: TabDuration = 4;
   const lastFret = new Map<number, number | "x">();
+  /** What the beat before sounds, for a tie of the whole beat. */
+  let lastNotes: TabNote[] = [];
 
-  const readNote = (
-    token: Token,
-  ): { note: TabNote; duration: string | undefined } | null => {
+  type ReadNote = { note: TabNote; duration: string | undefined };
+
+  const readNamed = (token: Token): ReadNote | null => {
+    const [, tie, name = "", durationText] = NAME_RE.exec(token.value) ?? [];
+    const pitch =
+      notation === "pitches"
+        ? parsePitch(name)
+        : tie
+          ? null
+          : NUMBER_RE.test(name)
+            ? Number(name)
+            : (DRUM_PITCHES[name.toLowerCase()] ?? null);
+    if (pitch === null || pitch > MAX_MIDI) {
+      report(token, "error", `Not a note: ${token.value}`);
+      return null;
+    }
+    return {
+      note: { string: 0, fret: 0, tie: tie === "-", effects: {}, pitch },
+      duration: durationText,
+    };
+  };
+
+  const readNote = (token: Token): ReadNote | null => {
+    if (notation !== "frets") {
+      return readNamed(token);
+    }
     const match = NOTE_RE.exec(token.value);
     if (!match) {
       report(token, "error", `Not a note: ${token.value}`);
@@ -334,8 +389,8 @@ export function parseAlphaTex(
     }
     const [, fretText = "", stringText = "", durationText] = match;
     const string = Number(stringText);
-    if (string < 1 || string > 6) {
-      report(token, "error", `String must be 1–6: ${token.value}`);
+    if (string < 1 || string > strings) {
+      report(token, "error", `String must be 1–${strings}: ${token.value}`);
       return null;
     }
     let fret: number | "x";
@@ -395,6 +450,20 @@ export function parseAlphaTex(
     if (rest) {
       return makeBeat(token, [], rest[1], effects());
     }
+    const hold = notation === "pitches" && HOLD_RE.exec(token.value);
+    if (hold) {
+      const fx = effects();
+      if (lastNotes.length === 0) {
+        report(token, "error", "Nothing to tie");
+        return null;
+      }
+      const notes = lastNotes.map((note) => ({
+        ...note,
+        tie: true,
+        effects: fx.note,
+      }));
+      return makeBeat(token, notes, hold[1], fx);
+    }
     const read = readNote(token);
     const fx = effects();
     if (!read) {
@@ -449,10 +518,14 @@ export function parseAlphaTex(
     return makeBeat(open, notes, durationText, fx);
   };
 
+  if (time.join() === block.time.join()) {
+    time = block.time;
+  }
   const newBar = (): TabBar => ({
     beats: [],
     repeatOpen: false,
     repeatClose: null,
+    ...(time !== block.time && { time }),
   });
   let bar = newBar();
   const bars: TabBar[] = [bar];
@@ -482,6 +555,16 @@ export function parseAlphaTex(
           report(token, "error", "Expected \\rc N with N ≥ 2");
         }
         repeatOpen = false;
+      } else if (token.value === "ts" && timeChanges) {
+        const changed = timeSignature(token);
+        if (changed) {
+          time = changed.join() === block.time.join() ? block.time : changed;
+          if (time === block.time) {
+            delete bar.time;
+          } else {
+            bar.time = time;
+          }
+        }
       } else {
         report(token, "warning", `Unknown command: \\${token.value}`);
       }
@@ -514,6 +597,7 @@ export function parseAlphaTex(
         barAt[bars.length - 1] = token;
       }
       bar.beats.push(beat);
+      lastNotes = beat.notes;
     }
   }
 
@@ -525,8 +609,8 @@ export function parseAlphaTex(
     bars.pop();
   }
 
-  const expected = barQuarters(block.time);
   bars.forEach((current, index) => {
+    const expected = barQuarters(current.time ?? block.time);
     const total = current.beats.reduce((sum, beat) => sum + beat.quarters, 0);
     if (Math.abs(total - expected) > EPSILON) {
       report(
