@@ -27,9 +27,20 @@ describe("palettes", () => {
 });
 
 describe("restoring the scheme before the first paint", () => {
-  const { localStorage, document } = globalThis;
+  const names = ["localStorage", "document"] as const;
+  const originals = names.map((name) =>
+    Object.getOwnPropertyDescriptor(globalThis, name),
+  );
+  // A leftover `document: undefined` makes other modules think they run in a browser.
   afterEach(() => {
-    Object.assign(globalThis, { localStorage, document });
+    names.forEach((name, i) => {
+      const original = originals[i];
+      if (original) {
+        Object.defineProperty(globalThis, name, original);
+      } else {
+        Reflect.deleteProperty(globalThis, name);
+      }
+    });
   });
 
   const restore = (getItem: (key: string) => string | null) => {
