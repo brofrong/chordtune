@@ -1,5 +1,6 @@
 import {
   eventSeconds,
+  notesAtSpeed,
   type ScheduledNote,
   scheduleNotes,
   scheduleTab,
@@ -86,12 +87,6 @@ export type PlayingAt = {
   beat: ActiveBeat | null;
 };
 
-function atSpeed(notes: ScheduledNote[], speed: number): ScheduledNote[] {
-  return speed === 1
-    ? notes
-    : notes.map((note) => ({ ...note, time: note.time / speed }));
-}
-
 export function scheduleOptions(
   bpm: number,
   { capo, tuning, voicings }: SongSound,
@@ -133,7 +128,7 @@ function schedule(
     const start = seconds[index]?.start ?? 0;
     return tabBeats(event.block).map((beat) => start + beat.start * quarterSec);
   });
-  const notes = atSpeed(
+  const notes = notesAtSpeed(
     scheduleNotes(
       events,
       rhythms,
@@ -199,7 +194,7 @@ export function tabPlayback(
   const tempo = block.tempo ?? bpm;
   const beats = tabBeats(block);
   return {
-    notes: atSpeed(
+    notes: notesAtSpeed(
       scheduleTab(block, {
         bpm: tempo,
         capo: soundCapo(capo, tuning),

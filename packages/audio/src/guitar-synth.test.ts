@@ -6,7 +6,6 @@ import {
   CHORD_CATALOG,
   synthesizeChord,
   synthesizeNote,
-  synthesizePluck,
   voicingToMidi,
 } from "./guitar-synth";
 import { centsBetween, detectPitchYin, midiToHz } from "./pitch";
@@ -91,23 +90,5 @@ describe("synthesizeNote", () => {
         1,
       );
     }
-  });
-});
-
-describe("synthesizePluck", () => {
-  test("a quiet plucked note at the requested pitch", () => {
-    const sampleRate = 48000;
-    const target = midiToHz(45);
-    const samples = synthesizePluck(target, { sampleRate, durationSec: 1 });
-    expect(samples.length).toBe(sampleRate);
-    expect(Math.max(...samples.map(Math.abs))).toBeCloseTo(0.3, 5);
-    const from = Math.floor(0.1 * sampleRate);
-    const pitch = detectPitchYin(
-      samples.subarray(from, from + 4096),
-      sampleRate,
-    );
-    expect(Math.abs(centsBetween(pitch.frequency ?? 0, target))).toBeLessThan(
-      10,
-    );
   });
 });

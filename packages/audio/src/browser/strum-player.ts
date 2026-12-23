@@ -1,18 +1,34 @@
-import { synthesizePluck } from "../guitar-synth";
 import { midiToHz } from "../pitch";
+import { pitchCurve } from "../pitch-curve";
+import {
+  renderString,
+  STRING_RATE,
+  STRING_RING_SEC,
+  type StringTouch,
+} from "../string-synth";
 import type { ScheduledNote } from "../strum-schedule";
 import { getAudioContext } from "./audio-context";
+import { getOutput } from "./output";
 
 const LOOKAHEAD_SEC = 0.2;
 const SCHEDULE_EVERY_MS = 50;
 const START_DELAY_SEC = 0.05;
 /** A new hit on a string damps the previous one over roughly this time. */
 const CHOKE_SEC = 0.015;
-const MUTE_SEC = 0.04;
-const RING_SEC = 2.5;
-const CLICK_SEC = 0.03;
-const CLICK_GAIN = 0.5;
-const MASTER_GAIN = 0.8;
+const MASTER_GAIN = 1.7;
+/** Stopping lets go of the strings instead of cutting the wave, which would click. */
+const STOP_FADE_SEC = 0.03;
+const END_FADE_SEC = 0.5;
+/** Notes this close to the start are rendered before the clock runs, so they are not late. */
+const READY_SEC = 0.5;
+/** Later ones are rendered this far ahead, one at a time. */
+const RENDER_AHEAD_SEC = 3;
+const TAKES = 2;
+/** No hand hits twice the same. */
+const HIT_VARIATION = 0.14;
+/** Brightness of a plain hit, and how fast it grows with the force. */
+const HIT_HZ = 3800;
+const HIT_BRIGHTNESS = 2;
 
 export type PlayOptions = {
   /** Start partway through the first pass, in the same seconds as the notes. */
@@ -33,35 +49,41 @@ export type StrumPlayer = {
 
 const buffers = new Map<string, AudioBuffer>();
 
-function pluckBuffer(context: AudioContext, midi: number): AudioBuffer {
-  const key = `${context.sampleRate}:${midi}`;
+function touchOf(note: ScheduledNote): StringTouch {
+  if (note.dead) {
+    return "dead";
+  }
+  if (note.muted) {
+    return "palm";
+  }
+  return note.legato ? "legato" : "pick";
+}
+
+function stringBuffer(
+  context: AudioContext,
+  note: ScheduledNote,
+  take: number,
+): AudioBuffer {
+  const touch = touchOf(note);
+  const key = `${note.midi}:${touch}:${take}`;
   let buffer = buffers.get(key);
   if (!buffer) {
-    const samples = synthesizePluck(midiToHz(midi), {
-      sampleRate: context.sampleRate,
-      durationSec: RING_SEC,
-    });
-    buffer = context.createBuffer(1, samples.length, context.sampleRate);
+    const samples = renderString(midiToHz(note.midi), { touch, take });
+    buffer = context.createBuffer(1, samples.length, STRING_RATE);
     buffer.copyToChannel(samples, 0);
     buffers.set(key, buffer);
   }
   return buffer;
 }
 
-function clickBuffer(context: AudioContext): AudioBuffer {
-  const key = `${context.sampleRate}:click`;
-  let buffer = buffers.get(key);
-  if (!buffer) {
-    const length = Math.floor(context.sampleRate * CLICK_SEC);
-    const samples = new Float32Array(length);
-    for (let i = 0; i < length; i++) {
-      samples[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 3;
-    }
-    buffer = context.createBuffer(1, length, context.sampleRate);
-    buffer.copyToChannel(samples, 0);
-    buffers.set(key, buffer);
-  }
-  return buffer;
+/** Which take each note uses: the hits of a string take turns. */
+function takesOf(notes: readonly ScheduledNote[]): number[] {
+  const hits = new Map<number, number>();
+  return notes.map(({ string }) => {
+    const hit = hits.get(string) ?? 0;
+    hits.set(string, hit + 1);
+    return hit % TAKES;
+  });
 }
 
 /**
@@ -88,13 +110,16 @@ export function createStrumPlayer(): StrumPlayer {
       await new Promise<void>((resolve) => {
         const master = context.createGain();
         master.gain.value = MASTER_GAIN;
-        master.connect(context.destination);
+        master.connect(getOutput(context));
 
         const offset = options.startSec ?? 0;
-        const startTime = context.currentTime + START_DELAY_SEC - offset;
         const endSec =
-          options.durationSec ?? (notes.at(-1)?.time ?? 0) + RING_SEC;
-        const ringing = new Map<number, GainNode>();
+          options.durationSec ?? (notes.at(-1)?.time ?? 0) + STRING_RING_SEC;
+        const takes = takesOf(notes);
+        const ringing = new Map<
+          number,
+          { gain: GainNode; source: AudioBufferSourceNode }
+        >();
         const sources = new Set<AudioBufferSourceNode>();
         let next = 0;
         while (next < notes.length && notes[next].time < offset - 1e-8) {
@@ -102,38 +127,55 @@ export function createStrumPlayer(): StrumPlayer {
         }
         let loopOffset = 0;
 
-        const start = (
-          buffer: AudioBuffer,
-          destination: AudioNode,
-          when: number,
-        ) => {
+        let rendered = next;
+        const render = (untilSec: number, most = Infinity) => {
+          while (
+            most > 0 &&
+            rendered < notes.length &&
+            notes[rendered].time <= untilSec
+          ) {
+            const known = buffers.size;
+            stringBuffer(context, notes[rendered], takes[rendered]);
+            rendered++;
+            most -= buffers.size - known;
+          }
+        };
+        render(offset + READY_SEC);
+        // Read the clock only now: rendering takes time.
+        const startTime = context.currentTime + START_DELAY_SEC - offset;
+
+        const playNote = (index: number, when: number) => {
+          const note = notes[index];
+          const last = ringing.get(note.string);
+          last?.gain.gain.setTargetAtTime(0, when, CHOKE_SEC / 3);
+          last?.source.stop(when + CHOKE_SEC * 4);
+          const force = note.gain * (1 + (Math.random() - 0.5) * HIT_VARIATION);
+
+          const gain = context.createGain();
+          gain.gain.setValueAtTime(force, when);
+          gain.connect(master);
+          const tone = context.createBiquadFilter();
+          tone.type = "lowpass";
+          tone.frequency.value = HIT_HZ * force ** HIT_BRIGHTNESS;
+          tone.connect(gain);
+
           const source = context.createBufferSource();
-          source.buffer = buffer;
-          source.connect(destination);
-          source.onended = () => sources.delete(source);
+          source.buffer = stringBuffer(context, note, takes[index]);
+          pitchCurve(note, STRING_RING_SEC).forEach(({ time, rate }, i) => {
+            if (i === 0) {
+              source.playbackRate.setValueAtTime(rate, when + time);
+            } else {
+              source.playbackRate.linearRampToValueAtTime(rate, when + time);
+            }
+          });
+          source.connect(tone);
+          source.onended = () => {
+            sources.delete(source);
+            gain.disconnect();
+          };
           source.start(when);
           sources.add(source);
-        };
-
-        const playNote = (note: ScheduledNote, when: number) => {
-          ringing
-            .get(note.string)
-            ?.gain.setTargetAtTime(0, when, CHOKE_SEC / 3);
-          const gain = context.createGain();
-          gain.gain.setValueAtTime(note.gain, when);
-          if (note.muted) {
-            gain.gain.linearRampToValueAtTime(0, when + MUTE_SEC);
-          }
-          gain.connect(master);
-          start(pluckBuffer(context, note.midi), gain, when);
-          ringing.set(note.string, gain);
-
-          if (note.muted) {
-            const click = context.createGain();
-            click.gain.value = note.gain * CLICK_GAIN;
-            click.connect(master);
-            start(clickBuffer(context), click, when);
-          }
+          ringing.set(note.string, { gain, source });
         };
 
         const schedule = () => {
@@ -150,16 +192,17 @@ export function createStrumPlayer(): StrumPlayer {
             if (note.time + loopOffset > horizon) {
               break;
             }
-            playNote(note, startTime + loopOffset + note.time);
+            playNote(next, startTime + loopOffset + note.time);
             next++;
           }
+          render(horizon + RENDER_AHEAD_SEC, 1);
           if (
             !options.loopSec &&
             next >= notes.length &&
             context.currentTime - startTime > endSec
           ) {
             if (options.durationSec) options.onTick?.(endSec);
-            finish();
+            finish(END_FADE_SEC);
           }
         };
 
@@ -173,20 +216,24 @@ export function createStrumPlayer(): StrumPlayer {
         };
 
         const timer = setInterval(schedule, SCHEDULE_EVERY_MS);
-        const finish = () => {
+        const finish = (fadeSec: number) => {
           clearInterval(timer);
           cancelAnimationFrame(frame);
+          const now = context.currentTime;
+          master.gain.setValueAtTime(MASTER_GAIN, now);
+          master.gain.linearRampToValueAtTime(0, now + fadeSec);
           for (const source of sources) {
-            source.stop();
+            source.stop(now + fadeSec);
           }
-          master.disconnect();
-          if (stopCurrent === finish) {
+          setTimeout(() => master.disconnect(), fadeSec * 1000 + 200);
+          if (stopCurrent === stop) {
             stopCurrent = null;
           }
           resolve();
         };
 
-        stopCurrent = finish;
+        const stop = () => finish(STOP_FADE_SEC);
+        stopCurrent = stop;
         schedule();
         if (options.onTick) {
           frame = requestAnimationFrame(tick);

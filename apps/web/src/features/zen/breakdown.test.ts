@@ -2,7 +2,13 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { parse, type Rhythm, withCapo } from "@chordtune/chord-sheet";
+import { scheduleTab } from "@chordtune/audio";
+import {
+  parse,
+  parseAlphaTex,
+  type Rhythm,
+  withCapo,
+} from "@chordtune/chord-sheet";
 
 import { songPlayback, songSound } from "@/features/rhythm/playback";
 
@@ -285,6 +291,19 @@ describe("repeating a part", () => {
     const notes = notesBetween(song, 4, 8, 0.5);
     expect(notes).toHaveLength(8);
     expect(notes.map((note) => note.time)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  test("a slower slide still arrives together with its note", () => {
+    const [from, to] = notesBetween(
+      {
+        audio: scheduleTab(parseAlphaTex(["7.2{sl} 9.2"]).block, { bpm: 60 }),
+      },
+      0,
+      2,
+      0.5,
+    );
+    expect(to?.time).toBe(2);
+    expect(from?.bend?.at(-1)?.time).toBe(2);
   });
 });
 

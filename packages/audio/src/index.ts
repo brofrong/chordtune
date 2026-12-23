@@ -5,6 +5,7 @@ export * from "./fft";
 export * from "./guitar-synth";
 export * from "./pcm";
 export * from "./pitch";
+export type { BendPoint } from "./pitch-curve";
 export * from "./strum-schedule";
 export * from "./tab-schedule";
 export * from "./tunings";

@@ -3,33 +3,76 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import type { ScheduledNote } from "../strum-schedule";
 import { createStrumPlayer } from "./strum-player";
 
-/** Just enough Web Audio to see when each pluck is started, on a clock the test moves. */
+type Event = { kind: string; value: number; at: number };
+
+/** An AudioParam that remembers what it was told. */
+class FakeParam {
+  value = 1;
+  events: Event[] = [];
+  setValueAtTime(value: number, at: number) {
+    this.events.push({ kind: "set", value, at });
+  }
+  linearRampToValueAtTime(value: number, at: number) {
+    this.events.push({ kind: "ramp", value, at });
+  }
+  setTargetAtTime(value: number, at: number) {
+    this.events.push({ kind: "target", value, at });
+  }
+  cancelScheduledValues() {}
+}
+
+const node = () => ({ connect() {}, disconnect() {} });
+
+/** Just enough Web Audio to see what is started and how, on a clock the test moves. */
 class FakeContext {
   sampleRate = 8000;
   currentTime = 10;
   state = "running";
   destination = {};
   starts: number[] = [];
+  stops: (number | undefined)[] = [];
+  voices: { length: number; rate: FakeParam; cutoff: number }[] = [];
+  filters: { frequency: FakeParam }[] = [];
+  gains: FakeParam[] = [];
+  /** Stands in for the time it takes to render a buffer. */
+  renderSec = 0;
   createGain() {
-    const param = {
-      value: 1,
-      setValueAtTime() {},
-      linearRampToValueAtTime() {},
-      setTargetAtTime() {},
-    };
-    return { gain: param, connect() {}, disconnect() {} };
+    const gain = new FakeParam();
+    this.gains.push(gain);
+    return { ...node(), gain };
   }
-  createBuffer() {
-    return { copyToChannel() {} };
+  createBiquadFilter() {
+    const filter = { ...node(), type: "", frequency: new FakeParam() };
+    this.filters.push(filter);
+    return filter;
+  }
+  createConvolver() {
+    return { ...node(), buffer: null };
+  }
+  createWaveShaper() {
+    return { ...node(), curve: null, oversample: "none" };
+  }
+  createBuffer(_channels: number, length: number) {
+    this.currentTime += this.renderSec;
+    return { length, copyToChannel() {} };
   }
   createBufferSource() {
-    return {
-      buffer: null,
+    const source = {
+      ...node(),
+      buffer: null as { length: number } | null,
+      playbackRate: new FakeParam(),
       onended: null,
-      connect() {},
-      stop() {},
-      start: (when: number) => this.starts.push(when),
+      stop: (when?: number) => this.stops.push(when),
+      start: (when: number) => {
+        this.starts.push(when);
+        this.voices.push({
+          length: source.buffer?.length ?? 0,
+          rate: source.playbackRate,
+          cutoff: this.filters.at(-1)?.frequency.value ?? 0,
+        });
+      },
     };
+    return source;
   }
   async resume() {}
 }
@@ -45,12 +88,17 @@ const saved = {
   cancelAnimationFrame: globalThis.cancelAnimationFrame,
 };
 
-const note = (time: number, string = 1): ScheduledNote => ({
+const note = (
+  time: number,
+  string = 1,
+  more: Partial<ScheduledNote> = {},
+): ScheduledNote => ({
   time,
   midi: 64,
   string,
   gain: 1,
   muted: false,
+  ...more,
 });
 
 /** Moves the audio clock and lets the player's timer and animation frame run. */
@@ -70,6 +118,10 @@ const ready = async () => {
 beforeEach(() => {
   jest.useFakeTimers();
   context.starts = [];
+  context.stops = [];
+  context.voices = [];
+  context.gains = [];
+  context.renderSec = 0;
   frames = [];
   Object.assign(globalThis, {
     window: globalThis,
@@ -149,5 +201,108 @@ describe("createStrumPlayer", () => {
     player.stop();
     await run;
     expect(context.starts).toEqual([]);
+  });
+
+  test("a harder hit is brighter, not only louder", async () => {
+    const player = createStrumPlayer();
+    void player.play([
+      note(0, 1, { gain: 0.6 }),
+      note(0, 2, { gain: 1 }),
+      note(0, 3, { gain: 1.3 }),
+    ]);
+    await ready();
+    const [soft, plain, hard] = context.voices.map((voice) => voice.cutoff);
+    expect(plain).toBeGreaterThan((soft ?? 0) * 1.3);
+    expect(hard).toBeGreaterThan((plain ?? 0) * 1.3);
+    player.stop();
+  });
+
+  test("palm-muted and dead strings are short", async () => {
+    const player = createStrumPlayer();
+    void player.play([
+      note(0, 1),
+      note(0, 2, { muted: true }),
+      note(0, 3, { muted: true, dead: true }),
+    ]);
+    await ready();
+    const [open, palm, dead] = context.voices.map((voice) => voice.length);
+    expect(palm).toBeLessThan((open ?? 0) / 2);
+    expect(dead).toBeLessThan(palm ?? 0);
+    player.stop();
+  });
+
+  test("a bend moves the pitch from the moment of the attack", async () => {
+    const player = createStrumPlayer();
+    const from = context.currentTime + START_DELAY;
+    void player.play([
+      note(0, 1, {
+        bend: [
+          { time: 0, semitones: 0 },
+          { time: 0.3, semitones: 12 },
+        ],
+      }),
+      note(0.1, 2),
+    ]);
+    await ready();
+    const [bent, plain] = context.voices.map((voice) => voice.rate.events);
+    expect(bent?.[0]).toEqual({
+      kind: "set",
+      value: 1,
+      at: expect.closeTo(from, 9),
+    });
+    expect(bent?.at(-1)).toEqual({
+      kind: "ramp",
+      value: 2,
+      at: expect.closeTo(from + 0.3, 9),
+    });
+    expect(plain).toEqual([]);
+    player.stop();
+  });
+
+  test("stopping fades out instead of cutting the wave", async () => {
+    const player = createStrumPlayer();
+    void player.play([note(0)]);
+    await ready();
+    advance(0.5);
+    const now = context.currentTime;
+    player.stop();
+    expect(context.stops).toHaveLength(1);
+    expect(context.stops[0]).toBeGreaterThan(now + 0.01);
+    expect(
+      context.gains.some((gain) =>
+        gain.events.some(
+          (event) =>
+            event.value === 0 &&
+            event.at > now &&
+            event.at <= (context.stops[0] ?? 0),
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  test("rendering the first strum does not make it late", async () => {
+    context.renderSec = 0.02;
+    const player = createStrumPlayer();
+    // Pitches no other test has rendered yet.
+    void player.play(
+      [1, 2, 3, 4, 5, 6].map((n) => note(0, n, { midi: 70 + n })),
+    );
+    await ready();
+    expect(context.starts).toHaveLength(6);
+    expect(Math.min(...context.starts)).toBeGreaterThanOrEqual(
+      context.currentTime,
+    );
+    player.stop();
+  });
+
+  test("a string hit again lets the old sound go", async () => {
+    const player = createStrumPlayer();
+    const from = context.currentTime + START_DELAY;
+    void player.play([note(0, 1), note(0.1, 1), note(0.1, 2)]);
+    await ready();
+    expect(context.stops).toHaveLength(1);
+    expect(context.stops[0]).toBeGreaterThan(from + 0.1);
+    expect(context.stops[0]).toBeLessThan(from + 0.3);
+    player.stop();
   });
 });

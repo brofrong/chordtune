@@ -9,6 +9,7 @@ import {
 } from "@chordtune/chord-sheet";
 
 import { type GuitarFrets, OPEN_STRING_MIDI } from "./guitar-synth";
+import type { BendPoint } from "./pitch-curve";
 import { scheduleTab } from "./tab-schedule";
 import { voicingFor } from "./voicing";
 
@@ -18,9 +19,31 @@ export type ScheduledNote = {
   midi: number;
   /** 1 = high E … 6 = low E. */
   string: number;
+  /** How hard the string is hit; harder is also brighter. */
   gain: number;
+  /** Damped by the hand: short, and a mere knock when `dead`. */
   muted: boolean;
+  dead?: true;
+  /** Reached by a hammer-on, pull-off or slide: sounds without a pick. */
+  legato?: true;
+  /** The way of the pitch, in seconds from the attack. */
+  bend?: BendPoint[];
+  vibrato?: true;
 };
+
+/** The same notes played `speed` times as fast. */
+export function notesAtSpeed(
+  notes: readonly ScheduledNote[],
+  speed: number,
+): ScheduledNote[] {
+  return notes.map((note) => ({
+    ...note,
+    time: note.time / speed,
+    ...(note.bend && {
+      bend: note.bend.map((point) => ({ ...point, time: point.time / speed })),
+    }),
+  }));
+}
 
 export type ScheduleOptions = {
   bpm: number;
@@ -261,7 +284,7 @@ function playStep(
         strings.map((_, index) => index),
         1,
         true,
-      );
+      ).map((note) => ({ ...note, dead: true as const }));
     default:
       return [];
   }

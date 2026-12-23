@@ -1,5 +1,6 @@
 "use client";
 
+import { notesAtSpeed } from "@chordtune/audio";
 import { createStrumPlayer, getAudioContext } from "@chordtune/audio/browser";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -18,9 +19,12 @@ export function notesBetween(
   end: number,
   speed: number,
 ) {
-  return score.audio
-    .filter((note) => note.time >= start - 1e-8 && note.time < end - 1e-8)
-    .map((note) => ({ ...note, time: Math.max(0, note.time - start) / speed }));
+  return notesAtSpeed(
+    score.audio
+      .filter((note) => note.time >= start - 1e-8 && note.time < end - 1e-8)
+      .map((note) => ({ ...note, time: Math.max(0, note.time - start) })),
+    speed,
+  );
 }
 
 /**

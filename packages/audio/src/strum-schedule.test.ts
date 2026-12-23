@@ -11,7 +11,9 @@ import {
 
 import {
   eventSeconds,
+  notesAtSpeed,
   scheduleChord,
+  type ScheduledNote,
   scheduleNotes,
   strumShape,
 } from "./strum-schedule";
@@ -70,7 +72,7 @@ describe("scheduleNotes", () => {
     });
     const hit = notes.filter((note) => note.time >= 1 && note.time < 1.5);
     expect(hit.map((note) => note.string)).toEqual([6, 5, 4, 3, 2, 1]);
-    expect(hit.every((note) => note.muted)).toBe(true);
+    expect(hit.every((note) => note.muted && note.dead)).toBe(true);
 
     const four = scheduleNotes([event("C", 0, 1)], [preset("four")], {
       bpm: 60,
@@ -178,6 +180,32 @@ describe("tabs and tempo", () => {
       capo: 3,
     });
     expect(capo.map((n) => n.midi)).toEqual(plain.map((n) => n.midi + 3));
+  });
+});
+
+describe("notesAtSpeed", () => {
+  test("moves the bends along with the notes", () => {
+    const note: ScheduledNote = {
+      time: 2,
+      midi: 60,
+      string: 1,
+      gain: 1,
+      muted: false,
+      bend: [
+        { time: 0, semitones: 0 },
+        { time: 0.3, semitones: 2 },
+      ],
+    };
+    expect(notesAtSpeed([note], 0.5)).toEqual([
+      {
+        ...note,
+        time: 4,
+        bend: [
+          { time: 0, semitones: 0 },
+          { time: 0.6, semitones: 2 },
+        ],
+      },
+    ]);
   });
 });
 

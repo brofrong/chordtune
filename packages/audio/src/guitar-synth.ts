@@ -1,4 +1,5 @@
 import { midiToHz } from "./pitch";
+import { mulberry32 } from "./random";
 
 export const SAMPLE_RATE = 44100;
 export const DEFAULT_DURATION_SEC = 1.6;
@@ -182,30 +183,9 @@ export function synthesizeNote(
   return out;
 }
 
-export type PluckOptions = {
-  sampleRate?: number;
-  durationSec?: number;
-  seed?: number;
-};
-
-/** One plucked guitar string for the strum player, peak-normalised so a full strum stays below 1. */
-export function synthesizePluck(
-  frequency: number,
-  options: PluckOptions = {},
-): Float32Array<ArrayBuffer> {
-  const sampleRate = options.sampleRate ?? SAMPLE_RATE;
-  const length = Math.floor(
-    sampleRate * (options.durationSec ?? DEFAULT_DURATION_SEC),
-  );
-  const rng = mulberry32(options.seed ?? Math.round(frequency * 100));
-  const samples = pluckedString(frequency, length, sampleRate, rng);
-  applyEnvelope(samples, sampleRate);
-  normalizePeak(samples, 0.3);
-  return samples;
-}
-
 /**
- * Plucked string with harmonics 1–4 only.
+ * Plucked string with harmonics 1–4 only, for the detector's tests; what the player sounds like
+ * is in string-synth.ts.
  * The 5th/7th overtones of a real guitar land on the major 3rd and minor 7th
  * and make the chroma detector prefer maj7/7 over the intended triad.
  */
@@ -302,17 +282,6 @@ function addPinkNoise(
     b6 = white * 0.115926;
     samples[i] += pink * amount;
   }
-}
-
-function mulberry32(seed: number): () => number {
-  let t = seed >>> 0;
-  return () => {
-    t += 0x6d2b79f5;
-    let x = t;
-    x = Math.imul(x ^ (x >>> 15), x | 1);
-    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
-    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 function hashSeed(seed: number, label: string, variant: string): number {
