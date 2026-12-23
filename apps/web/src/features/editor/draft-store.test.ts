@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 
 import {
   dropEditorDraft,
@@ -59,4 +59,17 @@ test("a note pasted later wins over the draft, an earlier one does not", async (
   expect((await readEditorDraft(NEW_SONG))?.title).toBe("Pasted");
   await dropEditorDraft(NEW_SONG);
   expect(await readEditorDraft(NEW_SONG)).toBeNull();
+});
+
+test("a database closed behind the page is opened again", async () => {
+  await writeEditorDraft("id-1", draft({ title: "One" }));
+  const closed = spyOn(
+    IDBDatabase.prototype,
+    "transaction",
+  ).mockImplementationOnce(() => {
+    throw new DOMException("closing", "InvalidStateError");
+  });
+  await writeEditorDraft("id-1", draft({ title: "Two" }));
+  closed.mockRestore();
+  expect((await readEditorDraft("id-1"))?.title).toBe("Two");
 });

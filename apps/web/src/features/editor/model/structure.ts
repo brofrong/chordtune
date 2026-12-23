@@ -8,6 +8,7 @@ import {
   type SongRecording,
   splitLine,
   type TabBlock,
+  tabQuarters,
 } from "@chordtune/chord-sheet";
 
 import type { EditPart } from "../parts/part";
@@ -959,7 +960,7 @@ export function movedPos(before: string, after: string, pos: number): number {
   return start > head ? start : at;
 }
 
-/** Replaces a tab written in the song itself. */
+/** Replaces a tab written in the song itself. A bar more or less in it moves what comes after. */
 export function setTab(
   song: Song,
   section: number,
@@ -967,20 +968,19 @@ export function setTab(
   source: string[],
   block: TabBlock,
 ): Song {
-  return {
-    ...song,
-    doc: {
-      ...song.doc,
-      sections: song.doc.sections.map((current, s) =>
-        s === section
-          ? {
-              ...current,
-              lines: current.lines.map((other, l) =>
-                l === line ? { type: "alphatex", source, block } : other,
-              ),
-            }
-          : current,
-      ),
-    },
-  };
+  return restructure(song, (tree) => {
+    const lines = tree[section]?.lines;
+    const old = lines?.[line];
+    if (!lines || old?.type !== "other") {
+      return false;
+    }
+    lines[line] = {
+      type: "other",
+      line: { type: "alphatex", source, block },
+      origins:
+        tabQuarters(block) > 0
+          ? block.bars.map((_, bar) => old.origins[bar] ?? null)
+          : [],
+    };
+  });
 }

@@ -521,7 +521,6 @@ export function WordsEditor({
       moved: false,
       to: null,
     };
-    event.currentTarget.setPointerCapture(event.pointerId);
   };
 
   const target = (began: Drag, x: number, y: number): Letter | null => {
@@ -552,7 +551,11 @@ export function WordsEditor({
     ) {
       return;
     }
-    began.moved = true;
+    if (!began.moved) {
+      began.moved = true;
+      // Not before: the click of a captured pointer goes to the sheet instead of the chord.
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
     // A finger covers the letter: what it points at is a little higher.
     const lift = event.pointerType === "touch" ? 22 : 0;
     began.to = target(began, event.clientX, event.clientY - lift);

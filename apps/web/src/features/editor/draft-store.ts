@@ -1,7 +1,7 @@
 import type { SongPart, SongRecording } from "@chordtune/chord-sheet";
 import { type DBSchema, deleteDB, type IDBPDatabase, openDB } from "idb";
 
-import { type Draft, loadDraft, saveDraft } from "./use-draft";
+import { clearDraft, type Draft, loadDraft, saveDraft } from "./use-draft";
 
 const DB_NAME = "chordtune-editor";
 export const NEW_SONG = "new";
@@ -33,6 +33,19 @@ function db() {
   return connection;
 }
 
+/** iOS closes the database of a page that was in the background: open it once more then. */
+async function use<T>(
+  work: (open: IDBPDatabase<DraftSchema>) => Promise<T>,
+): Promise<T> {
+  try {
+    return await work(await db());
+  } catch {
+    connection?.then((open) => open.close()).catch(() => {});
+    connection = null;
+    return work(await db());
+  }
+}
+
 /** Drops everything; for tests. */
 export async function resetDrafts() {
   const open = connection;
@@ -49,9 +62,9 @@ export async function readEditorDraft(
   key: string,
 ): Promise<EditorDraft | null> {
   // Private windows may have no database.
-  const stored = await db()
-    .then((open) => open.get("drafts", key))
-    .catch(() => undefined);
+  const stored = await use((open) => open.get("drafts", key)).catch(
+    () => undefined,
+  );
   if (key !== NEW_SONG) {
     return stored ?? null;
   }
@@ -70,21 +83,17 @@ export async function readEditorDraft(
 }
 
 export async function writeEditorDraft(key: string, draft: EditorDraft) {
-  await db()
-    .then((open) => open.put("drafts", draft, key))
-    .catch(() => {
-      // Without a database at least the words survive.
-      if (key === NEW_SONG) {
-        saveDraft(draft, draft.savedAt);
-      }
-    });
+  await use((open) => open.put("drafts", draft, key)).catch(() => {
+    // Without a database at least the words survive.
+    if (key === NEW_SONG) {
+      saveDraft(draft, draft.savedAt);
+    }
+  });
 }
 
 export async function dropEditorDraft(key: string) {
-  await db()
-    .then((open) => open.delete("drafts", key))
-    .catch(() => {});
+  await use((open) => open.delete("drafts", key)).catch(() => {});
   if (key === NEW_SONG) {
-    localStorage.removeItem("chordtune.draft.new");
+    clearDraft();
   }
 }

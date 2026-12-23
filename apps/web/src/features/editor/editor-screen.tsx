@@ -170,6 +170,11 @@ export function EditorScreen({
 
   const change = (next: EditorState, merge?: string) =>
     setHistory((now) => commit(now, next, merge ?? null));
+  /** For edits that may come in pairs, as a picked artist does: each takes the one before it. */
+  const changeNow = (
+    edit: (present: EditorState) => EditorState,
+    merge: string,
+  ) => setHistory((now) => commit(now, edit(now.present), merge));
   const changeSong = (next: Song, merge?: string) =>
     change({ ...state, song: next }, merge);
   const update = (patch: Partial<SongFields>) => {
@@ -180,11 +185,11 @@ export function EditorScreen({
     if (retuned && Object.keys(fields.voicings).length > 0) {
       toast(t("voicingsReset"));
     }
-    change(
-      {
-        ...state,
-        fields: { ...fields, ...patch, ...(retuned && { voicings: {} }) },
-      },
+    changeNow(
+      (now) => ({
+        ...now,
+        fields: { ...now.fields, ...patch, ...(retuned && { voicings: {} }) },
+      }),
       `field:${Object.keys(patch).join()}`,
     );
   };
@@ -810,7 +815,7 @@ export function EditorScreen({
         adds={editId === null || foreign}
         onArtistMatch={setArtistId}
         onDeezerPick={(deezerPick) =>
-          change({ ...state, deezerPick }, "deezer")
+          changeNow((now) => ({ ...now, deezerPick }), "field:artist")
         }
       >
         <RhythmChips

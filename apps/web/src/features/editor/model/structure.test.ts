@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { parse, serialize, timeline } from "@chordtune/chord-sheet";
+import {
+  parse,
+  parseAlphaTex,
+  serialize,
+  timeline,
+} from "@chordtune/chord-sheet";
 
 import { editPart, partSource } from "../parts/part";
 import { songMap } from "./song-map";
@@ -25,6 +30,7 @@ import {
   removeMark,
   replaceChord,
   setRepeat,
+  setTab,
   setWords,
   type Song,
   splitBar,
@@ -313,6 +319,20 @@ describe("words", () => {
     expect(movedPos("one two six", "one twelve six", 8)).toBe(11);
     expect(movedPos("abc", "abcd", 1)).toBe(1);
   });
+});
+
+test("a tab in the text that gets longer or shorter moves the bars after it", () => {
+  const made = song(
+    "|${Am}a |\n{start_of_alphatex}\n3.3.1 | 5.3.1\n{end_of_alphatex}\n|${G}b |",
+  );
+  expect(bars(made)).toBe("0 1 2 3");
+  const put = (...source: string[]) =>
+    check(setTab(made, 0, 1, source, parseAlphaTex(source).block));
+  expect(bars(put("3.3.1 | 5.3.1 | 7.3.1"))).toBe("0 1 2 - 3");
+  expect(starts(put("3.3.1 | 5.3.1 | 7.3.1"))).toEqual([0, 2, 4, 5, 6, 8]);
+  expect(bars(put("3.3.1"))).toBe("0 1 3");
+  expect(bars(put("7.3.1 | 5.3.1"))).toBe("0 1 2 3");
+  expect(bars(put(""))).toBe("0 3");
 });
 
 test("untouched lines and sections stay the same objects", () => {
