@@ -68,7 +68,7 @@ self.addEventListener("fetch", (event) => {
       event.respondWith(page(request, url));
     }
   } else if (pathname.startsWith("/_next/static/")) {
-    event.respondWith(cacheFirst(request, SHELL));
+    event.respondWith(cacheFirst(request, SHELL).then(answerTo(request)));
   } else if (BAND.files.includes(pathname)) {
     event.respondWith(cacheFirst(request, BAND_CACHE));
   } else if (EXTRAS.includes(pathname)) {
@@ -84,6 +84,16 @@ function localeOf(pathname) {
 }
 
 const noNetwork = () => Response.error();
+
+/**
+ * A web worker reads its settings from the fragment of its own address, and that is the address of
+ * the response when it has one, without the fragment. One made here has none, so the worker gets
+ * the address it was started with.
+ */
+const answerTo = (request) => (response) =>
+  request.destination === "worker" || request.destination === "sharedworker"
+    ? new Response(response.body, response)
+    : response;
 
 /** A copy from any of our caches, the current build's first. */
 async function match(request) {

@@ -51,7 +51,11 @@ const site = {
       return new Response("song", { status: site.mode === "up" ? 200 : 404 });
     }
     const body = site.files[path];
-    return new Response(body ?? "", { status: body === undefined ? 404 : 200 });
+    const response = new Response(body ?? "", {
+      status: body === undefined ? 404 : 200,
+    });
+    Object.defineProperty(response, "url", { value: ORIGIN + path });
+    return response;
   },
 };
 
@@ -93,13 +97,14 @@ function start(build: string) {
     install: () => wait("install"),
     activate: () => wait("activate"),
     /** What the worker answers, or null when it leaves the request to the browser. */
-    get: async (path: string, { mode = "navigate" } = {}) => {
+    get: async (path: string, { mode = "navigate", destination = "" } = {}) => {
       let answer: Promise<Response> | null = null;
       handlers.fetch?.({
         request: {
           url: ORIGIN + path,
           method: "GET",
           mode,
+          destination,
         },
         respondWith: (promise: Promise<Response>) => (answer = promise),
       });
@@ -185,6 +190,16 @@ test("a song that fails to load is looked for on the device", async () => {
   site.mode = "no-songs";
   const answer = await worker.get("/ru/songs/kino/zvezda");
   expect(answer?.status).toBe(302);
+});
+
+test("a web worker keeps its own address, where its settings are", async () => {
+  const worker = await installed();
+  site.files["/_next/static/chunks/new.js"] = "2";
+  const load = (destination: string) =>
+    worker.get("/_next/static/chunks/new.js", { mode: "cors", destination });
+  const answer = await load("worker");
+  expect(answer?.url).toBe("");
+  expect(await answer?.text()).toBe("2");
 });
 
 test("the API is left alone", async () => {
