@@ -28,6 +28,7 @@
     "@capgo/capacitor-updater": "^8.54.7",
     "@chordtune/audio": "workspace:*",
     "@chordtune/chord-sheet": "workspace:*",
+    "@coderline/alphatab": "^1.9.0",
     "@tanstack/react-query": "^5.108.9",
     "@trpc/client": "11.37.2",
     "@trpc/tanstack-react-query": "11.37.2",
