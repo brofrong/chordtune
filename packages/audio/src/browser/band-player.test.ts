@@ -68,8 +68,13 @@ class FakeContext {
     const source: Source = { start: NaN, dropped: false, node };
     return node;
   };
-  addEventListener() {}
-  removeEventListener() {}
+  onStateChange: (() => void) | null = null;
+  addEventListener(_type: string, listener: () => void) {
+    this.onStateChange = listener;
+  }
+  removeEventListener() {
+    this.onStateChange = null;
+  }
   async resume() {}
 }
 
@@ -125,6 +130,7 @@ beforeEach(async () => {
   jest.useFakeTimers();
   context.sources = [];
   context.outputLatency = 0;
+  context.state = "running";
   Object.assign(globalThis, {
     document: {
       hidden: false,
@@ -222,5 +228,35 @@ describe("band player", () => {
     advance(2.2);
     expect(heard()[0] - at).toBeCloseTo(2, 0);
     expect(player.position().countIn).toBe(0);
+  });
+
+  test("a seek while the sounds are on their way is where it starts", async () => {
+    const started = player.play(1);
+    expect(player.position().bar).toBe(1);
+    player.seek(3);
+    await started;
+    expect(player.position().bar).toBeCloseTo(3, 1);
+    advance(0.5);
+    expect(player.position().bar).toBeGreaterThan(3);
+  });
+
+  test("a seek during the count-in ends it", async () => {
+    player.setCountIn(1);
+    await player.play(2);
+    player.seek(1);
+    expect(player.position().countIn).toBe(0);
+  });
+
+  test("says when the system took the sound away, until it plays again", async () => {
+    await player.play();
+    advance(1);
+    context.state = "interrupted";
+    context.onStateChange?.();
+    expect(player.state).toMatchObject({ playing: false, interrupted: true });
+    context.state = "running";
+    await player.play();
+    expect(player.state).toMatchObject({ playing: true, interrupted: false });
+    player.pause();
+    expect(player.state.interrupted).toBe(false);
   });
 });

@@ -59,6 +59,8 @@ export type BandTrack = {
 /** A new object after every change, so it can be compared by reference. */
 export type BandState = {
   playing: boolean;
+  /** It stopped by itself: the system took the sound away or the stems did not load. */
+  interrupted: boolean;
   /** Sounds or stems are on their way. */
   loading: boolean;
   /** Where playback was at the last change of state; `position()` is for every frame. */
@@ -124,6 +126,7 @@ type Loaded = Omit<Arrangement, "tracks"> & {
 
 const IDLE: BandState = {
   playing: false,
+  interrupted: false,
   loading: false,
   bar: 0,
   durationBars: 0,
@@ -458,7 +461,7 @@ export function createBandPlayer(openAudio = getAudioContext): BandPlayer {
     }
     if (transport.loop && sec >= transport.loop.to - 0.01) {
       if (transport.sec < transport.loop.to) {
-        void startStems(transport.loop.from);
+        restartStems(transport.loop.from);
         return;
       }
     }
@@ -481,6 +484,15 @@ export function createBandPlayer(openAudio = getAudioContext): BandPlayer {
     }
   };
 
+  const restartStems = (sec: number) => {
+    const mine = request;
+    startStems(sec).catch(() => {
+      if (mine === request) {
+        breakOff();
+      }
+    });
+  };
+
   const finish = () => {
     stopClock();
     deck?.pause();
@@ -500,14 +512,23 @@ export function createBandPlayer(openAudio = getAudioContext): BandPlayer {
   /** Lets the sound out and then takes the band off the speakers. */
   const rest = () => {
     clearTimeout(quiet);
-    quiet = setTimeout(() => mixer?.setConnected(false), TAIL_SEC * 1000);
+    quiet = setTimeout(() => {
+      // A cymbal still ringing would go on from here at the next start.
+      silence(context?.currentTime ?? 0, FADE_SEC);
+      quiet = setTimeout(() => mixer?.setConnected(false), FADE_SEC * 2 * 1000);
+    }, TAIL_SEC * 1000);
   };
 
   /** iOS takes the sound away for a call or in the background: be paused, not stuck. */
   const interrupted = () => {
     if (context && context.state !== "running" && state.playing) {
-      pause();
+      breakOff();
     }
+  };
+
+  const breakOff = () => {
+    pause();
+    emit({ interrupted: true });
   };
 
   const pause = () => {
@@ -539,11 +560,12 @@ export function createBandPlayer(openAudio = getAudioContext): BandPlayer {
       return;
     }
     request++;
+    countedIn = 0;
     const at = context.currentTime + SEEK_DELAY_SEC;
     const sec = time.secAtBar(bar);
     silence(context.currentTime, FADE_SEC);
     if (state.source === "stems") {
-      void startStems(sec);
+      restartStems(sec);
     } else {
       prepareStart(sec);
       run(Math.max(at, context.currentTime + 0.005), sec);
@@ -643,6 +665,10 @@ export function createBandPlayer(openAudio = getAudioContext): BandPlayer {
     async play(fromBar) {
       // First of all, while the tap still counts as one.
       const audio = openAudio();
+      if (!state.playing) {
+        // A seek while the sounds are on their way moves it.
+        emit({ bar: clampBar(fromBar ?? state.bar), interrupted: false });
+      }
       const mine = ++request;
       const ready = await audio;
       await loading;
@@ -659,15 +685,15 @@ export function createBandPlayer(openAudio = getAudioContext): BandPlayer {
         }
         return;
       }
-      let bar = clampBar(fromBar ?? state.bar);
-      if (bar >= state.durationBars - 1e-3) {
-        bar = state.loop?.from ?? 0;
-      }
       clearTimeout(quiet);
       build(ready);
       await applyTracks();
       if (mine !== request || !mixer) {
         return;
+      }
+      let { bar } = state;
+      if (bar >= state.durationBars - 1e-3) {
+        bar = state.loop?.from ?? 0;
       }
       const sec = time.secAtBar(bar);
       if (state.source === "band") {
@@ -699,6 +725,11 @@ export function createBandPlayer(openAudio = getAudioContext): BandPlayer {
       }
       emit({ playing: true, bar });
       run(at, sec);
+      // Before the stems are there: a seek meanwhile takes over from here.
+      document.addEventListener("visibilitychange", tick);
+      ready.addEventListener("statechange", interrupted);
+      clearInterval(timer);
+      timer = setInterval(tick, TICK_MS);
       if (state.source === "stems") {
         const wait = (at - ready.currentTime) * 1000;
         if (state.countIn > 0) {
@@ -725,10 +756,6 @@ export function createBandPlayer(openAudio = getAudioContext): BandPlayer {
           }
         }
       }
-      document.addEventListener("visibilitychange", tick);
-      ready.addEventListener("statechange", interrupted);
-      clearInterval(timer);
-      timer = setInterval(tick, TICK_MS);
       tick();
     },
 

@@ -7,6 +7,7 @@ import {
 import {
   type BandPlayer,
   createBandPlayer,
+  getAudioContext,
   type TrackSettings,
 } from "@chordtune/audio/browser";
 import type { SongPart } from "@chordtune/chord-sheet";
@@ -83,6 +84,8 @@ export class SongPlayer {
   private turn = 0;
   /** Where the video goes; the element that shows it sets it. */
   private videoBox: HTMLElement | null = null;
+  /** The video on its way, so a second tap does not open another. */
+  private opening: Promise<Video | null> | null = null;
 
   readonly subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -196,8 +199,13 @@ export class SongPlayer {
     if (playing && source !== "video") {
       this.pause();
     }
+    const { turn } = this;
     void this.fill(this.band).then(() => {
-      if (playing && (source === "band" || source === "stems")) {
+      if (
+        turn === this.turn &&
+        playing &&
+        (source === "band" || source === "stems")
+      ) {
         void this.play();
       }
     });
@@ -238,6 +246,9 @@ export class SongPlayer {
         const { source, playing } = this.state;
         if ((source === "band" || source === "stems") && playing) {
           this.set({ loading: band.state.loading });
+          if (band.state.interrupted) {
+            this.pause();
+          }
         }
       });
       await this.fill(band);
@@ -260,18 +271,27 @@ export class SongPlayer {
     if (source === "video") {
       this.set({ loading: true });
       const video = await this.openRecording();
-      if (turn !== this.turn || !video) {
+      if (turn !== this.turn) {
+        return;
+      }
+      if (!video) {
+        this.set({ loading: false });
         return;
       }
       video.setSpeed(this.state.speed);
-      video.seek(secAtBar(this.starts(), start));
+      video.seek(secAtBar(this.starts(), this.place));
       video.play();
       return;
     }
+    // Now, while the tap still counts as one: on iOS it does not outlive the wait for the sounds.
+    void getAudioContext();
+    this.set({ loading: true });
     const band = await this.openBand();
     if (turn !== this.turn || !band) {
       return;
     }
+    // A seek may have come meanwhile.
+    start = this.place;
     band.setSource(source === "stems" ? "stems" : "band");
     this.set({ playing: true });
     this.run();
@@ -299,28 +319,45 @@ export class SongPlayer {
     if (!box) {
       this.video?.dispose();
       this.video = null;
+      this.opening = null;
     }
     this.videoBox = box;
   }
 
   private async openRecording(): Promise<Video | null> {
+    const box = this.videoBox;
     const id = this.song?.recording?.youtubeId;
-    if (!this.video && this.videoBox && id) {
-      this.video = await openVideo(this.videoBox, id, (state) => {
-        if (this.state.source !== "video") {
-          return;
-        }
-        const started = state.playing && !this.state.playing;
-        this.set(state.loading ? { loading: true } : { ...state });
-        if (started) {
-          this.run();
-        }
-      }).catch(() => {
-        this.set({ loading: false, source: "band" });
-        return null;
-      });
+    if (this.video || !box || !id) {
+      return this.video;
     }
-    return this.video;
+    this.opening ??= openVideo(box, id, (state) => {
+      if (this.state.source !== "video") {
+        return;
+      }
+      const started = state.playing && !this.state.playing;
+      this.set(state.loading ? { loading: true } : { ...state });
+      if (started) {
+        this.run();
+      }
+    }).then(
+      (video) => {
+        if (this.videoBox !== box) {
+          video.dispose();
+          return null;
+        }
+        this.video = video;
+        this.opening = null;
+        return video;
+      },
+      () => {
+        if (this.videoBox === box) {
+          this.opening = null;
+          this.set({ loading: false, source: "band" });
+        }
+        return null;
+      },
+    );
+    return this.opening;
   }
 
   pause() {
@@ -337,7 +374,8 @@ export class SongPlayer {
     if (this.state.playing || this.state.loading) {
       this.pause();
     } else {
-      void this.play();
+      // A refused microphone leaves the band as the source; there is nothing else to do.
+      this.play().catch(() => {});
     }
   }
 

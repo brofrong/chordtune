@@ -14,18 +14,27 @@ export function useWakeLock(active: boolean) {
     }
     let lock: WakeLockSentinel | null = null;
     let cancelled = false;
-    navigator.wakeLock
-      .request("screen")
-      .then((sentinel) => {
-        if (cancelled) {
-          void sentinel.release();
-        } else {
-          lock = sentinel;
-        }
-      })
-      .catch(() => {});
+    // The browser drops the lock of a page that goes out of sight, so it is asked for on return.
+    const request = () => {
+      if (document.visibilityState !== "visible") {
+        return;
+      }
+      navigator.wakeLock
+        .request("screen")
+        .then((sentinel) => {
+          if (cancelled) {
+            void sentinel.release();
+          } else {
+            lock = sentinel;
+          }
+        })
+        .catch(() => {});
+    };
+    request();
+    document.addEventListener("visibilitychange", request);
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", request);
       void lock?.release();
     };
   }, [active]);
