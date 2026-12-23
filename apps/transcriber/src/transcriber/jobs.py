@@ -178,11 +178,23 @@ class Queue:
 
     def _loop(self) -> None:
         while not self.stopping:
-            found = self._next()
+            try:
+                found = self._next()
+                if found:
+                    self._execute(*found)
+            except Exception:  # a full disk, most likely: one job is lost, the queue goes on
+                log.exception("The queue stumbled")
+                self._drop_current()
+                found = None
             if not found:
                 self.wake.wait(timeout=5)
-                continue
-            self._execute(*found)
+
+    def _drop_current(self) -> None:
+        with self.lock:
+            self.current = None
+            for job in self.jobs.values():
+                if job["status"] == "running":  # there is never more than one
+                    job.update(status="failed", error="Не удалось разобрать запись")
 
     def _execute(self, job: dict, cancel: threading.Event) -> None:
         folder = self.data / job["id"]

@@ -10,6 +10,12 @@ import numpy as np
 import soundfile as sf
 
 RATE = 44100
+# Containers that hold their own sound. Playlists (hls, dash, concat) are left out: one inside an
+# upload would make ffmpeg read other files of this server.
+FORMATS = (
+    "aac,ac3,aiff,amr,ape,asf,au,avi,caf,dsf,eac3,flac,flv,m4a,matroska,mov,mp3,mp4,mpeg,"
+    "mpegts,ogg,oma,rm,tak,tta,voc,w64,wav,webm,wv"
+)
 
 
 class AudioError(ValueError):
@@ -22,7 +28,7 @@ def _run(args: list[str]) -> subprocess.CompletedProcess:
 
 def _input(path: Path) -> list[str]:
     # Only local files: a crafted playlist inside an upload must not make ffmpeg open URLs.
-    return ["-protocol_whitelist", "file", "-i", f"file:{path}"]
+    return ["-protocol_whitelist", "file", "-format_whitelist", FORMATS, "-i", f"file:{path}"]
 
 
 def probe(path: Path) -> dict:

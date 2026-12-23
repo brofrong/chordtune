@@ -1,11 +1,12 @@
 import json
+import subprocess
 import threading
 import time
 
 import pytest
 from fastapi.testclient import TestClient
 
-from transcriber import config, download, server
+from transcriber import audio, config, download, server
 from transcriber.jobs import Cancelled, JobFailed, Queue
 
 from .test_midi import make
@@ -174,6 +175,40 @@ def test_failures_are_reported(serve, song):
     two = c.post("/jobs", files={"file": ("a.mid", song)}).json()["id"]
     assert wait(c, one, "failed")["error"] == "Видео недоступно"
     assert "secret" not in wait(c, two, "failed")["error"]
+
+
+def test_a_playlist_cannot_read_other_files(tmp_path):
+    other = tmp_path / "other.ts"
+    make_tone = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=440:d=2", "-c:a", "aac"]
+    subprocess.run([*make_tone, str(other)], check=True)
+    assert audio.probe(other)["duration"] > 1
+    # The extension makes a new ffmpeg read it as one; the older ones look at the contents alone.
+    crafted = tmp_path / "input.m3u8"
+    crafted.write_text(
+        f"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nfile://{other}\n#EXT-X-ENDLIST\n"
+    )
+    with pytest.raises(audio.AudioError):
+        audio.probe(crafted)
+    with pytest.raises(audio.AudioError):
+        audio.decode(crafted, tmp_path / "out.wav")
+
+
+def test_the_queue_outlives_a_full_disk(serve, song, monkeypatch):
+    c = serve()
+    save, full = Queue._save, threading.Event()
+
+    def no_space(self, job):
+        if job["status"] == "running" and not full.is_set():
+            full.set()
+            raise OSError(28, "No space left on device")
+        save(self, job)
+
+    monkeypatch.setattr(Queue, "_save", no_space)
+    one = c.post("/jobs", files={"file": ("a.mid", song)}).json()["id"]
+    assert full.wait(5)
+    two = c.post("/jobs", files={"file": ("a.mid", song)}).json()["id"]
+    wait(c, two, "done")
+    assert c.get(f"/jobs/{one}").json()["status"] in ("done", "failed")
 
 
 def test_one_at_a_time_in_order_and_cancel(serve, song):
