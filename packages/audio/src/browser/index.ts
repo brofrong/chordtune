@@ -5,6 +5,25 @@ export {
   type StartFollowingOptions,
 } from "./follow-session";
 export {
+  hasFeedbackRisk,
+  listLiveInputs,
+  type LiveDevice,
+  liveDeviceKind,
+  type LiveDeviceKind,
+  type LiveInput,
+  LiveInputError,
+  type LiveInputErrorCode,
+  type LiveLatency,
+  openLiveInput,
+  type OpenLiveInputOptions,
+} from "./fx-live";
+export {
+  canProcessLive,
+  createRigNode,
+  type RigNode,
+  type RigNodeOptions,
+} from "./fx-node";
+export {
   type StartTunerOptions,
   startTunerSession,
   TunerError,

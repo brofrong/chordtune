@@ -450,7 +450,7 @@ class SpringTank {
         dull[0] += this.damp * (bounce[i] - dull[0]);
         dull[1] += this.damp * (dull[0] - dull[1]);
         line.write(dull[1]);
-        const y = dull[1] * 0.9;
+        const y = dull[1] * 0.5;
         if (s === 0) {
           left[i] = y;
           right[i] = y * 0.4;

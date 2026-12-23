@@ -132,8 +132,8 @@ export class WahEffect extends Effect<"wah"> {
     wet: number,
   ) {
     const { state, slopeRamp, dampingRamp, wetRamp } = this;
-    let loud = 1.2 * Math.sqrt(damping);
-    const loudStep = (1.2 * Math.sqrt(this.damping) - loud) / length;
+    let loud = 2.6 * Math.sqrt(damping);
+    const loudStep = (2.6 * Math.sqrt(this.damping) - loud) / length;
     let band = state[at];
     let low = state[at + 1];
     for (let i = 0; i < length; i++) {

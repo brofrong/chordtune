@@ -7,6 +7,11 @@ import { DcBlocker, oversamplingFor, Stage, type StageSpec } from "./stage";
 import { type StackParts, STACKS, ToneStack } from "./tone-stack";
 
 type AmpVoice = {
+  /**
+   * The small capacitor over the gain pot lets the top around it: a shelf from this frequency
+   * that is strongest with the gain down.
+   */
+  bright: readonly [hz: number, db: number];
   stages: readonly StageSpec[];
   /** Which stage the gain knob feeds, and its gain at 0 and 10. */
   driven: number;
@@ -26,6 +31,7 @@ type AmpVoice = {
 const VOICES: Record<FxParams<"amp">["voice"], AmpVoice> = {
   // Fender Twin: the tone network right after the first tube, lots of headroom.
   american: {
+    bright: [1500, 3],
     stages: [
       { highpass: 30, lowpass: 14000, gain: 1.6, bias: 0.12, floor: 0.85 },
       { highpass: 45, lowpass: 12000, gain: 1, bias: 0.15, floor: 0.8 },
@@ -41,6 +47,7 @@ const VOICES: Record<FxParams<"amp">["voice"], AmpVoice> = {
   },
   // Roland JC-120: transistors, clean until it clips hard.
   jazz: {
+    bright: [2000, 0],
     stages: [
       { highpass: 25, lowpass: 16000, gain: 1, hard: true },
       { highpass: 25, lowpass: 14000, gain: 1, hard: true },
@@ -56,6 +63,7 @@ const VOICES: Record<FxParams<"amp">["voice"], AmpVoice> = {
   },
   // Vox AC30: no negative feedback, breaks up early and gives in under a chord.
   chime: {
+    bright: [1000, 5],
     stages: [
       { highpass: 60, lowpass: 14000, gain: 2.2, bias: 0.15, floor: 0.8 },
       { highpass: 80, lowpass: 12000, gain: 1, bias: 0.2, floor: 0.75 },
@@ -71,6 +79,7 @@ const VOICES: Record<FxParams<"amp">["voice"], AmpVoice> = {
   },
   // Marshall JCM800: three stages in a row, the network after them.
   british: {
+    bright: [800, 9],
     stages: [
       { highpass: 90, lowpass: 12000, gain: 3.5, bias: 0.12, floor: 0.85 },
       { highpass: 130, lowpass: 9000, gain: 1, bias: 0.25, floor: 0.7 },
@@ -87,6 +96,7 @@ const VOICES: Record<FxParams<"amp">["voice"], AmpVoice> = {
   },
   // Mesa Rectifier: four stages with the lows held back in front so palm mutes stay tight.
   highgain: {
+    bright: [900, 4],
     stages: [
       { highpass: 140, lowpass: 11000, gain: 4, bias: 0.12, floor: 0.85 },
       { highpass: 160, lowpass: 7500, gain: 1, bias: 0.2, floor: 0.75 },
@@ -104,6 +114,7 @@ const VOICES: Record<FxParams<"amp">["voice"], AmpVoice> = {
   },
   // Ampeg SVT: big clean lows, the push comes from the power tubes.
   bass: {
+    bright: [2000, 0],
     stages: [
       { highpass: 18, lowpass: 9000, gain: 1.8, bias: 0.15, floor: 0.8 },
       { highpass: 22, lowpass: 8000, gain: 1, bias: 0.2, floor: 0.75 },
@@ -140,7 +151,11 @@ class ActiveStack {
   set(bass: number, middle: number, treble: number) {
     this.low.lowShelf(this.bassAmp ? 90 : 160, (bass - 0.5) * 24);
     this.middle.peak(this.bassAmp ? 700 : 550, 0.7, (middle - 0.5) * 22);
-    this.high.highShelf(this.bassAmp ? 2500 : 2800, (treble - 0.5) * 24);
+    // Solid-state cleans are known for their glass: noon is already bright.
+    this.high.highShelf(
+      this.bassAmp ? 2500 : 1800,
+      (treble - 0.5) * 24 + (this.bassAmp ? 0 : 5),
+    );
   }
 
   run(samples: Float64Array, length: number) {
@@ -160,6 +175,7 @@ class AmpChannel {
   readonly oversampler: Oversampler;
   readonly stages: Stage[];
   readonly stack: ToneStack | ActiveStack;
+  readonly bright: Biquad;
   readonly presence: Biquad;
   readonly dc: DcBlocker;
   load = 0;
@@ -175,6 +191,7 @@ class AmpChannel {
       voice.stack === "active"
         ? new ActiveStack(rate, isBass)
         : new ToneStack(voice.stack, rate);
+    this.bright = new Biquad(sampleRate);
     this.presence = new Biquad(sampleRate);
     this.dc = new DcBlocker(sampleRate);
   }
@@ -183,6 +200,7 @@ class AmpChannel {
     this.oversampler.reset();
     for (const stage of this.stages) stage.reset();
     this.stack.reset();
+    this.bright.reset();
     this.presence.reset();
     this.dc.reset();
     this.load = 0;
@@ -227,7 +245,9 @@ export class AmpEffect extends Effect<"amp"> {
     // The master is for saturation; of the loudness it brings only a third stays.
     this.level =
       (this.voice.level * push ** 0.33) / softClip(this.power * 0.8) || 0;
+    const [brightHz, brightDb] = this.voice.bright;
     for (const channel of this.channels) {
+      channel.bright.highShelf(brightHz, brightDb * (1 - gain.value / 14));
       channel.stack.set(bass.value / 10, middle.value / 10, treble.value / 10);
       channel.presence.highShelf(3000, (presence.value - 5) * 1.6);
     }
@@ -256,6 +276,7 @@ export class AmpEffect extends Effect<"amp"> {
     level: number,
   ) {
     const { voice } = this;
+    channel.bright.run(samples, length);
     const n = channel.oversampler.up(samples, length);
     const { buffer } = channel.oversampler;
     for (let s = 0; s < channel.stages.length; s++) {

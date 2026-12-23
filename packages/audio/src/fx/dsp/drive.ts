@@ -35,7 +35,7 @@ const VOICES: { [T in DriveType]: Record<FxParams<T>["voice"], DriveVoice> } = {
         b.highpass(60);
         c.peak(750, 0.6, 2);
       },
-      level: 0.36,
+      level: 0.145,
     },
     // Blues Driver: two open stages that follow the picking hand.
     blues: {
@@ -50,7 +50,7 @@ const VOICES: { [T in DriveType]: Record<FxParams<T>["voice"], DriveVoice> } = {
         b.lowShelf(140, 2);
         c.lowpass(9000);
       },
-      level: 0.32,
+      level: 0.2,
     },
   },
   distortion: {
@@ -67,7 +67,7 @@ const VOICES: { [T in DriveType]: Record<FxParams<T>["voice"], DriveVoice> } = {
         b.lowShelf(260, (0.5 - tone) * 18);
         c.highShelf(1300, (tone - 0.5) * 20 + 1);
       },
-      level: 0.26,
+      level: 0.146,
     },
     // ProCo Rat: one stage with enormous gain that loses its top, then a lowpass.
     rodent: {
@@ -79,7 +79,7 @@ const VOICES: { [T in DriveType]: Record<FxParams<T>["voice"], DriveVoice> } = {
         b.highpass(50);
         c.peak(1100, 0.7, 2);
       },
-      level: 0.24,
+      level: 0.096,
     },
     // Boss Metal Zone: a mid peak into two stages, then lows and highs with nothing between.
     metal: {
@@ -95,7 +95,7 @@ const VOICES: { [T in DriveType]: Record<FxParams<T>["voice"], DriveVoice> } = {
         b.peak(600, 0.7, -9);
         c.highShelf(2400, (tone - 0.5) * 20 + 2);
       },
-      level: 0.24,
+      level: 0.114,
     },
   },
   fuzz: {
@@ -113,7 +113,7 @@ const VOICES: { [T in DriveType]: Record<FxParams<T>["voice"], DriveVoice> } = {
         b.lowShelf(400, (0.5 - tone) * 18);
         c.highShelf(1200, (tone - 0.5) * 22 + 2);
       },
-      level: 0.24,
+      level: 0.12,
     },
     // Fuzz Face: two transistors, the first starved, so the halves of the wave barely match.
     face: {
@@ -128,7 +128,7 @@ const VOICES: { [T in DriveType]: Record<FxParams<T>["voice"], DriveVoice> } = {
         b.lowShelf(180, 2);
         c.peak(700, 0.7, 1);
       },
-      level: 0.24,
+      level: 0.1,
     },
   },
 };
