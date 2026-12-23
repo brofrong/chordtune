@@ -26,6 +26,31 @@ const PICKUP = 1.6;
 /** Characters that mean something in the song's text. */
 const MARKUP_RE = /[|${}[\]@"]/g;
 
+const LATIN = "aceopxykABCEHKMOPTXY";
+const CYRILLIC = "асеорхукАВСЕНКМОРТХУ";
+const LOOKALIKE_RE = new RegExp(`[${LATIN}]`, "g");
+const CYRILLIC_RE = /[а-яё]/i;
+
+/**
+ * Old Russian texts are typed with Latin letters that look the same («пеpемен»): no search finds
+ * them. In a line with such a word they become Cyrillic, also in a word of nothing else («y»).
+ */
+function unmixed(texts: readonly string[]): string[] {
+  // A letter with no Cyrillic twin («VIPка») says that the word is Latin on purpose.
+  const isTwins = (text: string) =>
+    text.search(LOOKALIKE_RE) >= 0 &&
+    !/[a-z]/i.test(text.replace(LOOKALIKE_RE, ""));
+  const typedSo = texts.some((text) => isTwins(text) && CYRILLIC_RE.test(text));
+  return texts.map((text) =>
+    typedSo && isTwins(text)
+      ? text.replace(
+          LOOKALIKE_RE,
+          (letter) => CYRILLIC[LATIN.indexOf(letter)] ?? letter,
+        )
+      : text,
+  );
+}
+
 type Word = { text: string; start: number; end: number; phrase: boolean };
 
 function wordsOf(draft: Pick<ScoreDraft, "lyrics">): Word[] {
@@ -40,10 +65,14 @@ function wordsOf(draft: Pick<ScoreDraft, "lyrics">): Word[] {
         end: line.start + (i + 1) * step,
       }));
     }
+    const texts = unmixed(words.map((word) => word.text));
     return words
-      .map((word) => ({
+      .map((word, i) => ({
         ...word,
-        text: word.text.replace(MARKUP_RE, "").replace(/\s+/g, " ").trim(),
+        text: (texts[i] ?? word.text)
+          .replace(MARKUP_RE, "")
+          .replace(/\s+/g, " ")
+          .trim(),
       }))
       .filter((word) => word.text !== "")
       .map((word, i) => ({ ...word, phrase: i === 0 }));

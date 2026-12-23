@@ -267,6 +267,32 @@ describe("the text", () => {
     ).toMatch(/сорок.*\|\n\[Куплет\]\n\|\$\{Am\}ты/);
   });
 
+  test("Latin letters that pass for Cyrillic ones become Cyrillic, English stays", () => {
+    const { content } = songFromDraft(
+      draft({
+        bars: 2,
+        chords: [[0, 8, "Am"]],
+        lyrics: [
+          [
+            [0, 1, "Пеpемен"],
+            [1, 1, "y"],
+            [2, 1, "нас"],
+            [2.5, 0.5, "Hа"],
+            [3, 1, "VIPка"],
+          ],
+          [
+            [4, 1, "Rock"],
+            [5, 1, "a"],
+            [6, 1, "cop"],
+          ],
+        ],
+      }),
+    );
+    const words = content.replace(/\$\{[^}]*\}|\|/g, "");
+    expect(words).toContain("Перемен у нас На VIPка");
+    expect(words).toContain("Rock a cop");
+  });
+
   test("a chord is held over a bar with words and repeated in a bar without", () => {
     const { content } = songFromDraft(
       draft({
