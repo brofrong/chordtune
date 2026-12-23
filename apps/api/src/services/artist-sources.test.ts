@@ -269,3 +269,49 @@ describe("searchWikidata", () => {
     ]);
   });
 });
+
+describe("getFacts", () => {
+  const claim = (value: unknown) => ({ mainsnak: { datavalue: { value } } });
+
+  test("our genres for Wikidata's ones, and the Deezer artist", async () => {
+    const { api, calls } = sources((url) =>
+      url.searchParams.get("props") === "claims"
+        ? {
+            entities: {
+              Q476792: {
+                claims: {
+                  P136: [claim({ id: "Q1" }), claim({ id: "Q2" })],
+                  P2722: [claim("1293")],
+                },
+              },
+            },
+          }
+        : {
+            entities: {
+              Q1: { labels: { en: { value: "horror punk" } } },
+              Q2: { labels: { ru: { value: "фолк-рок" } } },
+            },
+          },
+    );
+    expect(await api.getFacts("Q476792")).toEqual({
+      genres: ["rock", "punk", "folk"],
+      deezerId: 1293,
+    });
+    expect(calls[1]?.url.searchParams.get("ids")).toBe("Q1|Q2");
+  });
+
+  test("an entity without either", async () => {
+    const { api, calls } = sources(() => ({
+      entities: { Q1: { claims: {} } },
+    }));
+    expect(await api.getFacts("Q1")).toEqual({ genres: [], deezerId: null });
+    expect(calls).toHaveLength(1);
+  });
+});
+
+test("getDeezerGenres reads the albums", async () => {
+  const { api } = sources(() => ({
+    data: [{ genre_id: 466 }, { genre_id: 466 }, { title: "no genre" }],
+  }));
+  expect(await api.getDeezerGenres(1)).toEqual(["folk"]);
+});

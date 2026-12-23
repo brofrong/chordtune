@@ -1,6 +1,7 @@
 import { isChord } from "@chordtune/chord-sheet";
 import { z } from "zod";
 
+import { artistsPage, collectionList } from "../../services/browse";
 import {
   type CatalogFilters,
   chartPage,
@@ -9,17 +10,20 @@ import {
   itemsById,
   PAGE_SIZE,
   songsWithChords,
-  topArtists,
 } from "../../services/catalog";
+import { COLLECTIONS } from "../../services/collections";
 import { publicProcedure, router } from "../init";
 import { fromSearch } from "./shared";
 
 /** How many hits of a text search can be paged and filtered through. */
 const MAX_HITS = 100;
 const MAX_KNOWN_CHORDS = 100;
+const TOP_ARTISTS = 12;
 
 const filters = z
   .object({
+    artistId: z.string().max(100),
+    collection: z.enum(COLLECTIONS),
     easy: z.boolean(),
     noBarre: z.boolean(),
     tabs: z.boolean(),
@@ -75,7 +79,9 @@ export const songsRouter = router({
           chords,
         };
       }
-      const hits = await fromSearch(() => ctx.search.search(input.q, MAX_HITS));
+      const hits = await fromSearch(() =>
+        ctx.search.search(input.q, MAX_HITS, input.filters.artistId),
+      );
       const lines = new Map(hits.map((hit) => [hit.id, hit.line]));
       const found = await itemsById(
         ctx.db,
@@ -91,5 +97,14 @@ export const songsRouter = router({
       };
     }),
 
-  topArtists: publicProcedure.query(({ ctx }) => topArtists(ctx.db)),
+  topArtists: publicProcedure.query(async ({ ctx }) => {
+    const { items } = await artistsPage(ctx.db, {
+      sort: "popular",
+      locale: "ru",
+      limit: TOP_ARTISTS,
+    });
+    return items;
+  }),
+
+  collections: publicProcedure.query(({ ctx }) => collectionList(ctx.db)),
 });

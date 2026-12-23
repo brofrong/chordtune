@@ -9,6 +9,7 @@ import { noopSearch } from "../search";
 import { createTestDb, createUser } from "../test/db";
 import {
   artistPage,
+  backfillArtists,
   deezerCandidates,
   enrichArtist,
   pickDeezerMatch,
@@ -57,7 +58,7 @@ describe("enrichArtist", () => {
       getWiki: async () => WIKI,
     };
     const row = await insertArtist({ deezerId: 4505880 });
-    await enrichArtist(db, sources, row.id);
+    await enrichArtist(db, noopSearch, sources, row.id);
     const [after] = await db.select().from(artist);
     expect(asked).toEqual([{ deezerId: 4505880, name: "Кино" }]);
     expect(after).toMatchObject({ wikidataId: "Q650555", wiki: WIKI });
@@ -66,7 +67,7 @@ describe("enrichArtist", () => {
 
   test("nothing found still counts as asked", async () => {
     const row = await insertArtist();
-    await enrichArtist(db, noArtistSources, row.id);
+    await enrichArtist(db, noopSearch, noArtistSources, row.id);
     const [after] = await db.select().from(artist);
     expect(after).toMatchObject({ wikidataId: null, wiki: null });
     expect(after?.enrichedAt).toBeInstanceOf(Date);
@@ -80,7 +81,7 @@ describe("enrichArtist", () => {
         throw new Error("Wikidata is down");
       },
     };
-    await enrichArtist(db, sources, row.id);
+    await enrichArtist(db, noopSearch, sources, row.id);
     const [after] = await db.select().from(artist);
     expect(after?.enrichedAt).toBeNull();
   });
@@ -106,7 +107,7 @@ describe("enrichArtist", () => {
       },
       getWiki: async () => WIKI,
     };
-    await enrichArtist(db, sources, row.id);
+    await enrichArtist(db, noopSearch, sources, row.id);
     const [after] = await db.select().from(artist);
     expect(after).toMatchObject({ wikidataId: "Q999", wiki: relinkedWiki });
   });
@@ -139,6 +140,116 @@ async function addSong(
     .where(eq(arrangement.id, saved.id));
   return saved.id;
 }
+
+describe("genres and the picture", () => {
+  const found = {
+    deezerId: 1293,
+    name: "Кино",
+    pictureUrl: "https://x/1000.jpg",
+    pictureSmallUrl: "https://x/250.jpg",
+  };
+  const sources: ArtistSources = {
+    ...noArtistSources,
+    findWikidata: async () => "Q1",
+    getWiki: async () => WIKI,
+    getFacts: async () => ({ genres: ["punk"], deezerId: 1293 }),
+    getDeezerArtist: async () => found,
+  };
+  const kino = async () => {
+    const [row] = await db.select().from(artist);
+    if (!row) throw new Error("no artist");
+    return row;
+  };
+
+  test("come from Wikidata; rock sung in Russian is Russian rock", async () => {
+    const author = await createUser(db, "author");
+    const id = await addSong(author, "Звезда", { views: 0, likes: 0 });
+    await db
+      .update(arrangement)
+      .set({ content: "${Am}Белый снег, серый лёд" })
+      .where(eq(arrangement.id, id));
+    await enrichArtist(db, noopSearch, sources, (await kino()).id);
+    expect(await kino()).toMatchObject({
+      ...found,
+      genres: ["russian-rock", "punk"],
+    });
+  });
+
+  test("a picture an author chose stays", async () => {
+    const row = await insertArtist({ deezerId: 7, pictureUrl: "https://x/my" });
+    await enrichArtist(db, noopSearch, sources, row.id);
+    expect(await kino()).toMatchObject({
+      deezerId: 7,
+      pictureUrl: "https://x/my",
+    });
+  });
+
+  test("without Wikidata: a well-known namesake on Deezer and its albums", async () => {
+    const row = await insertArtist();
+    const candidate = { ...found, fans: 5000 };
+    const deezerOnly: ArtistSources = {
+      ...noArtistSources,
+      searchDeezer: async () => [candidate],
+      getDeezerArtist: async () => found,
+      getDeezerGenres: async () => ["folk"],
+    };
+    await enrichArtist(db, noopSearch, deezerOnly, row.id);
+    expect(await kino()).toMatchObject({ deezerId: 1293, genres: ["folk"] });
+  });
+
+  test("a namesake nobody listens to is not taken", async () => {
+    const row = await insertArtist();
+    await enrichArtist(
+      db,
+      noopSearch,
+      {
+        ...sources,
+        findWikidata: async () => null,
+        searchDeezer: async () => [{ ...found, fans: 3 }],
+      },
+      row.id,
+    );
+    expect(await kino()).toMatchObject({ deezerId: null, genres: [] });
+  });
+
+  test("an artist from before genres gets them alone", async () => {
+    await insertArtist({ wikidataId: "Q9", enrichedAt: new Date(), wiki: {} });
+    await backfillArtists(db, noopSearch, sources, 0);
+    expect(await kino()).toMatchObject({
+      wikidataId: "Q9",
+      wiki: {},
+      deezerId: null,
+      genres: ["punk"],
+    });
+  });
+
+  test("the backfill gives up on a source that is down", async () => {
+    for (const slug of ["a", "b", "c", "d", "e"]) {
+      await insertArtist({ name: slug, slug });
+    }
+    let asked = 0;
+    const down: ArtistSources = {
+      ...noArtistSources,
+      findWikidata: async () => {
+        asked++;
+        throw new Error("429");
+      },
+    };
+    await backfillArtists(db, noopSearch, down, 0);
+    expect(asked).toBe(3);
+  });
+
+  test("an admin's genres stay until a link changes", async () => {
+    const row = await insertArtist({ wikidataId: "Q1", genres: ["pop"] });
+    const same = { id: row.id, deezerId: null, wikidataId: "Q1" };
+    await relinkArtist(db, noopSearch, sources, { ...same, genres: ["bard"] });
+    expect((await kino()).genres).toEqual(["bard"]);
+    await relinkArtist(db, noopSearch, sources, same);
+    expect((await kino()).genres).toEqual(["bard"]);
+    await relinkArtist(db, noopSearch, sources, { ...same, wikidataId: "Q2" });
+    expect((await kino()).genres).toEqual(["punk"]);
+  });
+});
 
 describe("artistPage", () => {
   test("orders songs by the views of all their published arrangements, then by likes", async () => {

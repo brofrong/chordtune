@@ -1,5 +1,6 @@
+import { lyrics, parse } from "@chordtune/chord-sheet";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 
 import type { Database } from "../db";
 import { arrangement, artist, song } from "../db/schema";
@@ -14,34 +15,159 @@ import {
   type WikiSummary,
 } from "./artist-sources";
 import { type ArrangementListItem, itemsById } from "./catalog";
+import { type Genre, isRussian, withRussianRock } from "./genres";
 
-/**
- * Finds the artist's Wikidata entity and stores its Wikipedia summaries. Runs after the save that
- * created the artist; a failure is logged and leaves `enrichedAt` empty so a later run retries.
- */
-export async function enrichArtist(
+/** Songs read to tell the artist's language. */
+const LANGUAGE_SONGS = 3;
+/** Fewer fans, and an artist of the same name is as likely someone else. */
+const MIN_FANS = 1000;
+
+async function singsRussian(db: Database, artistId: string) {
+  const rows = await db
+    .select({ content: arrangement.content })
+    .from(arrangement)
+    .innerJoin(song, eq(song.id, arrangement.songId))
+    .where(eq(song.artistId, artistId))
+    .limit(LANGUAGE_SONGS);
+  return isRussian(rows.map((row) => lyrics(parse(row.content).doc)).join(" "));
+}
+
+/** Genres from Wikidata, else from the albums on Deezer; null when Deezer did not answer. */
+async function findGenres(
   db: Database,
   sources: ArtistSources,
   artistId: string,
+  named: Genre[],
+  deezerId: number | null,
+): Promise<Genre[] | null> {
+  let genres = named;
+  if (genres.length === 0 && deezerId !== null) {
+    try {
+      genres = await sources.getDeezerGenres(deezerId);
+    } catch (error) {
+      console.error(`Deezer genres of ${deezerId} failed`, error);
+      return null;
+    }
+  }
+  return withRussianRock(genres, await singsRussian(db, artistId));
+}
+
+/** The artist on Deezer: the one Wikidata names, else a well-known one of exactly this name. */
+async function findDeezer(
+  db: Database,
+  sources: ArtistSources,
+  name: string,
+  known: number | null,
 ) {
+  try {
+    const match = known
+      ? null
+      : pickDeezerMatch(name, await sources.searchDeezer(name));
+    const deezerId =
+      known ?? (match && match.fans >= MIN_FANS ? match.deezerId : null);
+    if (
+      deezerId === null ||
+      (await db.$count(artist, eq(artist.deezerId, deezerId))) > 0
+    ) {
+      return null;
+    }
+    return await sources.getDeezerArtist(deezerId);
+  } catch (error) {
+    console.error(`Deezer failed for ${name}`, error);
+    return null;
+  }
+}
+
+/**
+ * Fills in what the sources know about the artist: Wikipedia summaries, a Deezer picture when
+ * nobody chose one, and genres. Runs after the save that created the artist; a failure is logged
+ * and leaves `enrichedAt` or `genres` empty, so the next start retries.
+ */
+export async function enrichArtist(
+  db: Database,
+  search: SearchIndex,
+  sources: ArtistSources,
+  artistId: string,
+): Promise<boolean> {
   try {
     const row = await db.query.artist.findFirst({ where: { id: artistId } });
     if (!row) {
-      return;
+      return true;
     }
-    const wikidataId = await sources.findWikidata({
-      deezerId: row.deezerId,
-      name: row.name,
-    });
-    const wiki = wikidataId ? await sources.getWiki(wikidataId) : null;
-    // An admin relink may land while the lookup above is in flight; `enrichedAt` is no longer
-    // null then, so this stale result does not overwrite it.
-    await db
+    // Artists from before genres were linked already, maybe by hand.
+    const isNew = row.enrichedAt === null;
+    const wikidataId = isNew
+      ? await sources.findWikidata({ deezerId: row.deezerId, name: row.name })
+      : row.wikidataId;
+    const wiki =
+      isNew && wikidataId ? await sources.getWiki(wikidataId) : row.wiki;
+    const facts = wikidataId
+      ? await sources.getFacts(wikidataId)
+      : { genres: [], deezerId: null };
+    const deezer =
+      isNew && row.deezerId === null
+        ? await findDeezer(db, sources, row.name, facts.deezerId)
+        : null;
+    const genres = await findGenres(
+      db,
+      sources,
+      artistId,
+      facts.genres,
+      deezer?.deezerId ?? row.deezerId,
+    );
+    // An admin may change the artist while the lookups are in flight; these are no longer null
+    // then, so the stale result does not overwrite the choice.
+    const [saved] = await db
       .update(artist)
-      .set({ wikidataId, wiki, enrichedAt: new Date() })
-      .where(and(eq(artist.id, artistId), isNull(artist.enrichedAt)));
+      .set({
+        genres,
+        ...(isNew && { wikidataId, wiki, enrichedAt: new Date() }),
+        ...(deezer && {
+          deezerId: deezer.deezerId,
+          pictureUrl: deezer.pictureUrl,
+          pictureSmallUrl: deezer.pictureSmallUrl,
+        }),
+      })
+      .where(
+        and(
+          eq(artist.id, artistId),
+          isNull(isNew ? artist.enrichedAt : artist.genres),
+        ),
+      )
+      .returning({ id: artist.id });
+    if (saved && deezer) {
+      await syncArtist(db, search, artistId);
+    }
+    return genres !== null;
   } catch (error) {
     console.error(`Enriching artist ${artistId} failed`, error);
+    return false;
+  }
+}
+
+/** Wikimedia asks for a gentle pace. */
+const PAUSE_MS = 2000;
+const MAX_FAILURES = 3;
+
+/** Asks about the artists nobody asked about yet. Runs beside the server on every start. */
+export async function backfillArtists(
+  db: Database,
+  search: SearchIndex,
+  sources: ArtistSources,
+  pauseMs = PAUSE_MS,
+) {
+  const rows = await db
+    .select({ id: artist.id })
+    .from(artist)
+    .where(or(isNull(artist.genres), isNull(artist.enrichedAt)));
+  let failures = 0;
+  for (const { id } of rows) {
+    failures = (await enrichArtist(db, search, sources, id)) ? 0 : failures + 1;
+    // The source is down or tired of us; the next start goes on from here.
+    if (failures === MAX_FAILURES) {
+      return;
+    }
+    await Bun.sleep(pauseMs);
   }
 }
 
@@ -102,6 +228,7 @@ export async function artistPage(db: Database, slug: string, locale: WikiLang) {
     pictureUrl: row.pictureUrl,
     pictureSmallUrl: row.pictureSmallUrl,
     wiki: pickWiki(row.wiki, locale),
+    genres: row.genres ?? [],
     songCount: songs.length,
     top,
   };
@@ -140,7 +267,14 @@ export async function relinkArtist(
     id,
     deezerId,
     wikidataId,
-  }: { id: string; deezerId: number | null; wikidataId: string | null },
+    genres,
+  }: {
+    id: string;
+    deezerId: number | null;
+    wikidataId: string | null;
+    /** The admin's own choice; else new links bring new genres. */
+    genres?: Genre[];
+  },
 ) {
   const row = await db.query.artist.findFirst({ where: { id } });
   if (!row) {
@@ -167,6 +301,12 @@ export async function relinkArtist(
     });
   }
   const wiki = wikidataId ? await sources.getWiki(wikidataId) : null;
+  if (!genres && (wikidataId !== row.wikidataId || deezerId !== row.deezerId)) {
+    const facts = wikidataId ? await sources.getFacts(wikidataId) : null;
+    genres =
+      (await findGenres(db, sources, id, facts?.genres ?? [], deezerId)) ??
+      undefined;
+  }
   // The name and slug stay, so links to the artist keep working.
   await db
     .update(artist)
@@ -176,6 +316,7 @@ export async function relinkArtist(
       pictureSmallUrl: deezer?.pictureSmallUrl ?? null,
       wikidataId,
       wiki,
+      genres: genres ?? row.genres,
       enrichedAt: new Date(),
     })
     .where(eq(artist.id, id));

@@ -18,7 +18,11 @@ const { app } = await import("./app");
 
 const { search } = await import("./search/client");
 const { upgradeSearch } = await import("./search/documents");
-void upgradeSearch(db, search);
+const { backfillArtists } = await import("./services/artist-profile");
+const { artistSources } = await import("./services/artist-sources-client");
+void upgradeSearch(db, search).then(() =>
+  backfillArtists(db, search, artistSources),
+);
 
 const { MAX_UPLOAD_BYTES } = await import("./services/transcriptions");
 const { transcriptions } = await import("./services/transcriptions-client");

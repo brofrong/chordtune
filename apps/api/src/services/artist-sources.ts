@@ -1,3 +1,5 @@
+import { type Genre, genresByName, genresOfAlbums } from "./genres";
+
 export const WIKI_LANGS = ["ru", "en"] as const;
 export type WikiLang = (typeof WIKI_LANGS)[number];
 export type WikiSummary = {
@@ -35,6 +37,12 @@ export type ArtistSources = {
   }): Promise<string | null>;
   searchWikidata(q: string): Promise<WikidataCandidate[]>;
   getWiki(wikidataId: string): Promise<Wiki>;
+  /** The genres of the entity and its Deezer artist. */
+  getFacts(
+    wikidataId: string,
+  ): Promise<{ genres: Genre[]; deezerId: number | null }>;
+  /** Rougher than Wikidata's, but known for almost everyone. */
+  getDeezerGenres(deezerId: number): Promise<Genre[]>;
 };
 
 /** For tests and scripts that create artists without looking anything up. */
@@ -44,12 +52,16 @@ export const noArtistSources: ArtistSources = {
   findWikidata: async () => null,
   searchWikidata: async () => [],
   getWiki: async () => ({}),
+  getFacts: async () => ({ genres: [], deezerId: null }),
+  getDeezerGenres: async () => [],
 };
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 const DEEZER_NO_DATA = 800;
 const CACHE_LIMIT = 500;
+/** What Wikidata gives in one request. */
+const MAX_ENTITIES = 50;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -147,6 +159,30 @@ function parseEntities(json: unknown): Record<string, Entity> {
       ];
     }),
   );
+}
+
+/** Values of an entity's property: ids of other entities or plain strings. */
+function claimValues(json: unknown, id: string, property: string): string[] {
+  const entities = isRecord(json) ? json.entities : null;
+  const entity = isRecord(entities) ? entities[id] : null;
+  const claims = isRecord(entity) ? entity.claims : null;
+  return list(isRecord(claims) ? claims[property] : null).flatMap((claim) => {
+    const snak = isRecord(claim) ? claim.mainsnak : null;
+    const data = isRecord(snak) ? snak.datavalue : null;
+    const value = isRecord(data) ? data.value : null;
+    return text(isRecord(value) ? value.id : value) ?? [];
+  });
+}
+
+/** The name of every entity in English, or in Russian when it has no English one. */
+function parseLabels(json: unknown): string[] {
+  const entities =
+    isRecord(json) && isRecord(json.entities) ? json.entities : {};
+  return Object.values(entities).flatMap((entity) => {
+    const labels = isRecord(entity) ? entity.labels : null;
+    const label = isRecord(labels) ? (labels.en ?? labels.ru) : null;
+    return (isRecord(label) ? text(label.value) : null) ?? [];
+  });
 }
 
 export function parseSummary(json: unknown): WikiSummary | null {
@@ -294,6 +330,45 @@ export function createArtistSources({
         if (summary) wiki[lang] = summary;
       }
       return wiki;
+    },
+
+    async getFacts(wikidataId) {
+      const entity = await wikidata({
+        action: "wbgetentities",
+        ids: wikidataId,
+        props: "claims",
+      });
+      const genreIds = claimValues(entity, wikidataId, "P136");
+      const deezerId = Number(claimValues(entity, wikidataId, "P2722")[0]);
+      const names =
+        genreIds.length === 0
+          ? []
+          : parseLabels(
+              await wikidata({
+                action: "wbgetentities",
+                ids: genreIds.slice(0, MAX_ENTITIES).join("|"),
+                props: "labels",
+                languages: "en|ru",
+              }),
+            );
+      return {
+        genres: genresByName(names),
+        deezerId:
+          Number.isSafeInteger(deezerId) && deezerId > 0 ? deezerId : null,
+      };
+    },
+
+    async getDeezerGenres(deezerId) {
+      const albums = deezerData(
+        await get(`https://api.deezer.com/artist/${deezerId}/albums?limit=50`),
+      );
+      return genresOfAlbums(
+        list(albums.data).flatMap((album) =>
+          isRecord(album) && typeof album.genre_id === "number"
+            ? album.genre_id
+            : [],
+        ),
+      );
     },
   };
 }

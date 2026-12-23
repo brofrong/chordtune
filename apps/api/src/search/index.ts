@@ -58,7 +58,7 @@ export type SearchIndex = {
   deleteArrangement(id: string): Promise<void>;
   searchArtists(q: string, limit?: number): Promise<ArtistDoc[]>;
   searchSongs(artistId: string, q: string, limit?: number): Promise<SongHit[]>;
-  search(q: string, limit?: number): Promise<SearchHit[]>;
+  search(q: string, limit?: number, artistId?: string): Promise<SearchHit[]>;
   replaceAll(
     artists: ArtistDoc[],
     arrangements: ArrangementDoc[],
@@ -67,6 +67,7 @@ export type SearchIndex = {
 
 const ARTISTS = "artists";
 const ARRANGEMENTS = "arrangements";
+const MIN_SOUND = 3;
 
 async function done(task: EnqueuedTaskPromise) {
   const result = await task.waitTask();
@@ -124,12 +125,18 @@ export function matchedLine(lyrics: string, matches: Matches | undefined) {
 /** The query as typed, transliterated and by ear, as federated queries on one index. */
 function queries(indexUid: string, q: string, filter?: string) {
   const variants = uniqueBy([q, otherScript(q)], (variant) => variant);
+  const typed = variants.map((variant) => ({ indexUid, q: variant, filter }));
+  const sound = soundKey(q).trim();
+  // An empty query finds everything, and a letter or two sound like half of the songs.
+  if (sound.length < MIN_SOUND) {
+    return typed;
+  }
   return [
-    ...variants.map((variant) => ({ indexUid, q: variant, filter })),
+    ...typed,
     // The roughest guess, so it counts less than a real match.
     {
       indexUid,
-      q: soundKey(q),
+      q: sound,
       filter,
       attributesToSearchOn: ["sound"],
       matchingStrategy: "all" as const,
@@ -137,6 +144,8 @@ function queries(indexUid: string, q: string, filter?: string) {
     },
   ];
 }
+
+const ofArtist = (id: string) => `artistId = ${JSON.stringify(id)}`;
 
 export function createMeiliSearch(host: string, apiKey?: string): SearchIndex {
   const client = new Meilisearch({ host, apiKey });
@@ -218,26 +227,23 @@ export function createMeiliSearch(host: string, apiKey?: string): SearchIndex {
         ArrangementDoc
       >({
         federation: { limit: 50 },
-        queries: queries(
-          ARRANGEMENTS,
-          q,
-          `artistId = ${JSON.stringify(artistId)}`,
-        ),
+        queries: queries(ARRANGEMENTS, q, ofArtist(artistId)),
       });
       return uniqueBy(hits, (hit) => hit.songId)
         .slice(0, limit)
         .map(({ songId, songSlug, title }) => ({ songId, songSlug, title }));
     },
 
-    async search(q, limit = 20) {
+    async search(q, limit = 20, artistId) {
       await ensureSettings();
+      const filter = artistId && ofArtist(artistId);
       const find = async (text: string) => {
         const { hits } = await client.multiSearch<
           FederatedMultiSearchParams,
           ArrangementDoc
         >({
           federation: { limit },
-          queries: queries(ARRANGEMENTS, text).map((query) => ({
+          queries: queries(ARRANGEMENTS, text, filter).map((query) => ({
             ...query,
             attributesToRetrieve: ["id", "songId", "lyrics"],
             showMatchesPosition: true,

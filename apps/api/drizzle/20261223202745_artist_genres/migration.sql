@@ -1,0 +1,1 @@
+ALTER TABLE "artist" ADD COLUMN "genres" text[];

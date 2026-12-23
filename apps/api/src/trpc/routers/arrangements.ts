@@ -25,13 +25,13 @@ function scheduleSearchSync(ctx: Pick<Context, "db" | "search">, id: string) {
   searchSync(id, () => void syncArrangement(ctx.db, ctx.search, id));
 }
 
-/** A new artist gets its Wikipedia summary in the background; the author does not wait for it. */
+/** A new artist gets its profile in the background; the author does not wait for it. */
 function afterSave(
-  ctx: Pick<Context, "db" | "artistSources">,
+  ctx: Pick<Context, "db" | "search" | "artistSources">,
   saved: Awaited<ReturnType<typeof saveArrangement>>,
 ) {
   if (!saved.artistEnriched) {
-    void enrichArtist(ctx.db, ctx.artistSources, saved.artistId);
+    void enrichArtist(ctx.db, ctx.search, ctx.artistSources, saved.artistId);
   }
   return {
     id: saved.id,

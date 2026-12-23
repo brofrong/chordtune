@@ -10,6 +10,13 @@ import {
 } from "../../services/artist-profile";
 import { WIKI_LANGS } from "../../services/artist-sources";
 import {
+  ARTIST_SORTS,
+  artistGenres,
+  artistsById,
+  artistsPage,
+} from "../../services/browse";
+import { GENRES } from "../../services/genres";
+import {
   adminProcedure,
   protectedProcedure,
   publicProcedure,
@@ -17,7 +24,36 @@ import {
 } from "../init";
 import { fromSearch } from "./shared";
 
+const MAX_HITS = 50;
+
 export const artistsRouter = router({
+  /** Artists with songs here, a page at a time; a query finds them by name and by ear. */
+  list: publicProcedure
+    .input(
+      z.object({
+        q: z.string().trim().max(100).default(""),
+        sort: z.enum(ARTIST_SORTS),
+        genre: z.enum(GENRES).optional(),
+        locale: z.enum(WIKI_LANGS),
+        cursor: z.number().int().min(0).max(100_000).nullish(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      if (input.q) {
+        const hits = await fromSearch(() =>
+          ctx.search.searchArtists(input.q, MAX_HITS),
+        );
+        const ids = hits.map((hit) => hit.id);
+        return {
+          items: await artistsById(ctx.db, ids, input.genre),
+          next: null,
+        };
+      }
+      return artistsPage(ctx.db, { ...input, offset: input.cursor ?? 0 });
+    }),
+
+  genres: publicProcedure.query(({ ctx }) => artistGenres(ctx.db)),
+
   search: publicProcedure
     .input(z.object({ q: z.string().max(100) }))
     .query(async ({ ctx, input }) => {
@@ -91,6 +127,8 @@ export const artistsRouter = router({
           .string()
           .regex(/^Q\d+$/)
           .nullable(),
+        /** The admin's own choice; without it they are asked for when a link changes. */
+        genres: z.array(z.enum(GENRES)).max(GENRES.length).optional(),
       }),
     )
     .mutation(({ ctx, input }) =>

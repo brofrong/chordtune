@@ -16,7 +16,6 @@ import {
   itemsById,
   recentlyPlayed,
   songsWithChords,
-  topArtists,
 } from "./catalog";
 import { saveArrangement } from "./save-arrangement";
 import { addPlays, recordView, setSave } from "./social";
@@ -248,11 +247,13 @@ test("itemsById keeps the order of the hits and applies filters", async () => {
   ).toEqual(["Новая", "Хит"]);
 });
 
-test("topArtists counts published songs", async () => {
-  expect(await topArtists(db)).toMatchObject([
-    { name: "Кино", songCount: 2 },
-    { name: "LUMEN", songCount: 2 },
-  ]);
+test("the songs of one artist, by title", async () => {
+  const kino = await db.query.artist.findFirst({ where: { slug: "kino" } });
+  expect(
+    await titles(
+      chartPage(db, { chart: "title", filters: { artistId: kino?.id } }),
+    ),
+  ).toEqual(["Баррэ", "Хит"]);
 });
 
 test("recentlyPlayed: mine, the last one first", async () => {

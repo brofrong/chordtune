@@ -27,6 +27,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import type { Wiki } from "../services/artist-sources";
+import type { Genre } from "../services/genres";
 import type { SongLevel } from "../services/song-summary";
 import {
   account,
@@ -59,6 +60,8 @@ export const artist = pgTable(
     wikidataId: text("wikidata_id"),
     /** Wikipedia summaries by language, fetched when the artist is created or relinked. */
     wiki: jsonb("wiki").$type<Wiki>(),
+    /** From Wikidata or Deezer, or an admin's choice; `null` until they are asked. */
+    genres: text("genres").$type<Genre>().array(),
     /** When Wikipedia was last asked; `null` if never. */
     enrichedAt: timestamp("enriched_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),

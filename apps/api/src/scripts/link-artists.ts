@@ -47,7 +47,7 @@ for (const row of rows) {
     }
   }
   if (row.enrichedAt === null || linked !== (row.deezerId !== null)) {
-    await enrichArtist(db, artistSources, row.id);
+    await enrichArtist(db, search, artistSources, row.id);
   }
   console.log(`${linked ? "linked" : "no match"}  ${row.name}`);
   await Bun.sleep(PAUSE_MS);

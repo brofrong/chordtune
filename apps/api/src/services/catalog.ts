@@ -21,6 +21,7 @@ import {
   artist,
   song,
 } from "../db/schema";
+import { type CollectionId, inCollection } from "./collections";
 import type { SongLevel } from "./song-summary";
 
 /** A song in a list. Never carries `content` or `parts`. */
@@ -69,10 +70,12 @@ export function selectItems<T extends SelectedFields = Record<never, never>>(
     .$dynamic();
 }
 
-export const CHARTS = ["week", "all", "new"] as const;
+export const CHARTS = ["week", "all", "new", "title"] as const;
 export type Chart = (typeof CHARTS)[number];
 
 export type CatalogFilters = {
+  artistId?: string;
+  collection?: CollectionId;
   /** Open chords only. */
   easy?: boolean;
   noBarre?: boolean;
@@ -181,6 +184,8 @@ function playableWith(chords: string[] | undefined): SQL | undefined {
 
 function filterConditions(filters: CatalogFilters): (SQL | undefined)[] {
   return [
+    filters.artistId ? eq(song.artistId, filters.artistId) : undefined,
+    filters.collection ? inCollection(filters.collection) : undefined,
     filters.easy ? eq(arrangement.easy, true) : undefined,
     filters.noBarre ? eq(arrangement.barre, false) : undefined,
     filters.tabs
@@ -198,7 +203,7 @@ const newer = alias(arrangement, "newer");
 /**
  * Published, and the one the song's page opens: a song with several arrangements is listed once.
  */
-function listed(db: Database) {
+export function listed(db: Database) {
   return and(
     eq(arrangement.status, "published"),
     sql`not exists ${db
@@ -253,9 +258,14 @@ export async function chartPage(
   const byAll = [desc(arrangement.viewCount), ...byNew];
 
   if (chart !== "week") {
+    const order = {
+      new: byNew,
+      all: byAll,
+      title: [sql`translate(lower(${song.title}), 'ё', 'е')`, arrangement.id],
+    }[chart];
     const rows = await selectItems(db)
       .where(where)
-      .orderBy(...(chart === "new" ? byNew : byAll))
+      .orderBy(...order)
       .limit(limit + 1)
       .offset(offset);
     return paged(rows, offset, limit);
@@ -339,32 +349,6 @@ export async function itemsById(
   );
   const byId = new Map(rows.map((row) => [row.id, row]));
   return ids.flatMap((id) => byId.get(id) ?? []);
-}
-
-/** Artists whose songs are viewed most, then those with more songs. */
-export function topArtists(db: Database, limit = 12) {
-  const songCount = sql<number>`count(distinct ${song.id})::int`;
-  return db
-    .select({
-      id: artist.id,
-      name: artist.name,
-      slug: artist.slug,
-      pictureSmallUrl: artist.pictureSmallUrl,
-      songCount,
-    })
-    .from(artist)
-    .innerJoin(song, eq(song.artistId, artist.id))
-    .innerJoin(
-      arrangement,
-      and(eq(arrangement.songId, song.id), eq(arrangement.status, "published")),
-    )
-    .groupBy(artist.id)
-    .orderBy(
-      desc(sql`sum(${arrangement.viewCount})`),
-      desc(songCount),
-      artist.name,
-    )
-    .limit(limit);
 }
 
 /** What the user played last, for a device that has not seen it yet. */
