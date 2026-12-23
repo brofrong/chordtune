@@ -16,6 +16,8 @@ export type FollowerOptions = {
   tuning?: readonly number[];
   /** Tempo to start from; the follower learns the player's own within a few chords. */
   bpm?: number;
+  /** 0…1, 0.5 by default: higher hears quieter playing and softer strokes. */
+  sensitivity?: number;
 };
 
 export type Follower = {
@@ -31,6 +33,7 @@ export function createFollower({
   capo,
   tuning,
   bpm,
+  sensitivity,
 }: FollowerOptions): Follower {
   return mode === "notes"
     ? new Tracker({
@@ -44,5 +47,6 @@ export function createFollower({
         ear: new ChordEar(capo, tuning),
         costs: CHORD_COSTS,
         bpm,
+        sensitivity,
       });
 }

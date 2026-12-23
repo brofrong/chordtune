@@ -1,5 +1,10 @@
 export { getAudioContext } from "./audio-context";
 export {
+  type FollowSession,
+  startFollowing,
+  type StartFollowingOptions,
+} from "./follow-session";
+export {
   type StartTunerOptions,
   startTunerSession,
   TunerError,

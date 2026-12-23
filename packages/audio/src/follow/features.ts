@@ -18,12 +18,20 @@ const PEAK_RANGE = 0.02;
 const TUNING_TAU_SEC = 6;
 /** Strings hold their partials; a voice glides and wobbles within this many frames. */
 const STEADY_LAG = 3;
-const STEADY_SEMITONES = 0.15;
+const STEADY_SEMITONES = 0.12;
+const STEADY_FROM_MIDI = 48;
+/** Higher up the peaks of noise lie too close together to tell whether one moved. */
+const STEADY_TO_MIDI = 84;
 const MAX_PEAKS = 80;
 const MIN_LEVEL = 0.0006;
 const GATE_OVER_FLOOR = 2.5;
 const FLOOR_RISE_PER_SEC = 0.05;
 const MAX_FLOOR = 0.003;
+/** Hiss has peaks everywhere and none of them stays: half a second of it sets the floor. */
+const NOISE_PEAKS = 60;
+const NOISE_STEADY = 0.4;
+const NOISE_SEC = 0.5;
+const MAX_NOISE_FLOOR = 0.012;
 const FLUX_MIN_HZ = 150;
 const FLUX_MAX_HZ = 5000;
 /** Loudness of the playing is levelled to this before onsets are looked for. */
@@ -92,6 +100,9 @@ export class FeatureExtractor {
   );
   private frame = 0;
   private strength = 0;
+  private peaks = 0;
+  private noiseSec = 0;
+  private quietest = 0;
 
   constructor(
     readonly sampleRate: number,
@@ -154,7 +165,7 @@ export class FeatureExtractor {
       level < this.floor
         ? Math.max(level, 1e-5)
         : Math.min(
-            MAX_FLOOR,
+            Math.max(MAX_FLOOR, this.floor),
             this.floor * (1 + FLOOR_RISE_PER_SEC * this.frameSeconds),
           );
 
@@ -176,6 +187,7 @@ export class FeatureExtractor {
       }
       this.longFft.magnitudes(longIn, this.longOut);
       steady = this.fold(pitches);
+      this.learnNoise(level, steady);
     }
     return {
       time: this.samples / this.rate,
@@ -187,6 +199,23 @@ export class FeatureExtractor {
       steady,
       tuning: this.tuning,
     };
+  }
+
+  private learnNoise(level: number, steady: number) {
+    if (this.peaks < NOISE_PEAKS || steady > NOISE_STEADY) {
+      this.noiseSec = 0;
+      return;
+    }
+    this.quietest =
+      this.noiseSec === 0 ? level : Math.min(this.quietest, level);
+    this.noiseSec += this.frameSeconds;
+    if (this.noiseSec > NOISE_SEC) {
+      this.floor = Math.max(
+        this.floor,
+        Math.min(MAX_NOISE_FLOOR, this.quietest),
+      );
+      this.noiseSec = 0;
+    }
   }
 
   private get tuning(): number {
@@ -264,7 +293,7 @@ export class FeatureExtractor {
       ) {
         before += 1;
       }
-      if (midi > 48) {
+      if (midi > STEADY_FROM_MIDI && midi < STEADY_TO_MIDI) {
         const moved =
           then[before] < 0 ? 9 : (then[before] - midi) / STEADY_SEMITONES;
         held += strength * Math.exp(-moved * moved);
@@ -286,6 +315,7 @@ export class FeatureExtractor {
       }
     }
     now[count] = -1;
+    this.peaks = count;
     return total > 0 ? held / total : 0;
   }
 }

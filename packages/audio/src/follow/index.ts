@@ -9,6 +9,7 @@ export {
   type Follower,
   type FollowerOptions,
 } from "./follower";
+export { createListener, type Listener } from "./listener";
 export type {
   FollowEvent,
   FollowMode,

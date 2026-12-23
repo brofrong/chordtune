@@ -45,6 +45,8 @@ export type Costs = {
 const DISTANCE_COST = 0.12;
 /** People pause before they go back. */
 const AFTER_PAUSE = 0.55;
+/** Before anything was recognised a jump is as unlikely as in the middle of a line. */
+const COLD_START = 1;
 const BEAM = 6;
 const PER_SEGMENT = 3;
 const NO_SOUND_MISMATCH = 0.3;
@@ -56,12 +58,12 @@ const TEMPO_GAIN = 0.35;
 /** A length further off than this is a pause or a slip, not a tempo. */
 const TEMPO_RANGE = 1.7;
 
-const START_SEC = 0.12;
+const START_SEC = 0.3;
 const SILENT_SEC = 0.6;
 const FIT_TAU = 1.5;
 const STEADY_TAU_SEC = 0.2;
 /** Below this the sound is speech or handling noise. */
-const STEADY_ENOUGH = 0.3;
+const STEADY_ENOUGH = 0.24;
 
 type EntryKind = "line" | "section" | "anywhere";
 
@@ -99,6 +101,7 @@ export type TrackerOptions = {
   ear: Ear;
   costs: Costs;
   bpm?: number;
+  sensitivity?: number;
 };
 
 /**
@@ -112,7 +115,7 @@ export class Tracker {
   private readonly lines: number[];
   private readonly ear: Ear;
   private readonly costs: Costs;
-  private readonly onsets = new OnsetDetector();
+  private readonly onsets: OnsetDetector;
   private readonly startBeatSec: number;
 
   private hypotheses: Hypothesis[] = [];
@@ -126,7 +129,8 @@ export class Tracker {
   private confidence = 0;
   private steady = 0;
 
-  constructor({ events, ear, costs, bpm }: TrackerOptions) {
+  constructor({ events, ear, costs, bpm, sensitivity }: TrackerOptions) {
+    this.onsets = new OnsetDetector(sensitivity);
     this.events = events;
     this.ear = ear;
     this.costs = costs;
@@ -301,7 +305,7 @@ export class Tracker {
     }
     const from = best.segment;
     const line = this.lineOf(best);
-    const discount = afterPause || !this.started ? AFTER_PAUSE : 1;
+    const discount = !this.started ? COLD_START : afterPause ? AFTER_PAUSE : 1;
     for (const entry of this.entries) {
       if (entry.segment === from + 1) {
         continue;
