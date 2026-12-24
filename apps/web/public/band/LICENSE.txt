@@ -1,4 +1,11 @@
-The .bin files in this folder are recordings of instruments cut from the SoundFont
+guitar.*.bin is cut from Meta Steel Guitar 1.0.1 by Meta Platforms, Inc.
+(https://github.com/facebookincubator/Meta-open-sound), electric.*.bin from Black And Green Guitars
+by Karoryfer Lecolds, recorded by Brian Wood
+(https://github.com/sfzinstruments/karoryfer.black-and-green-guitars). Both are in the public
+domain under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). They are shortened,
+resampled and encoded by packages/audio/src/band/pack/build-guitars.ts.
+
+The other .bin files in this folder are recordings of instruments cut from the SoundFont
 MuseScore_General.sf2 0.2 (https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/),
 shortened, resampled and encoded by packages/audio/src/band/pack/build.ts.
 

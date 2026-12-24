@@ -31,4 +31,8 @@ export const STEM_PREFIX = "stem:";
 export type BandNote = ScheduledNote & {
   /** When it is let go: written length, a new hit on the string or another chord. */
   end: number;
+  /** Counts the hits on one pitch, so that no recording is heard twice in a row. */
+  take?: number;
+  /** How far off the finger is, cents. */
+  cents?: number;
 };

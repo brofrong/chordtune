@@ -6,16 +6,17 @@
  *
  * The SoundFont is 206 MB: https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/
  */
-import { mkdirSync, readdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
-
-import { loudness } from "../../fx/dsp/measure";
-import { decodeAdpcm, encodeAdpcm } from "./adpcm";
-import { type PackZone, ROCK_KIT, writePack } from "./pack";
+import { ROCK_KIT } from "./pack";
+import {
+  fadeOut,
+  noteLoudness,
+  resample,
+  round,
+  savePacks,
+  type Sound,
+} from "./save";
 import { readSoundFont, type SoundFont, type Zone } from "./soundfont";
 
-const PUBLIC = join(import.meta.dir, "../../../../../apps/web/public/band");
-const LIST = join(import.meta.dir, "../packs.generated.ts");
 /** A SoundFont's fall is written as the time to −100 dB, ours as a time constant. */
 const HUNDRED_DB = Math.log(1e5);
 /** And a release here is four time constants. */
@@ -244,40 +245,9 @@ const SKINS = new Set([35, 36, 38, 40, 41, 43, 45, 47, 48, 50]);
 const SATURATION = 2.4;
 /** Every recording of a pitched instrument is as loud as the next, LUFS. */
 const LEVEL = -16;
-const LEVEL_SEC = 0.4;
-
-type Sound = { zone: PackZone; samples: Float32Array };
 
 function mono(zone: Zone): Float32Array {
   return Float32Array.from(zone.sample.samples, (x) => x / 32768);
-}
-
-/** Windowed-sinc resampling: slow and clean. */
-function resample(input: Float32Array, from: number, to: number) {
-  if (from <= to) {
-    return input;
-  }
-  const ratio = from / to;
-  const width = Math.ceil(24 * ratio);
-  const out = new Float32Array(Math.floor(input.length / ratio));
-  const cutoff = 0.94 / ratio;
-  for (let i = 0; i < out.length; i++) {
-    const at = i * ratio;
-    let sum = 0;
-    let weights = 0;
-    for (let j = Math.ceil(at - width); j <= at + width; j++) {
-      const x = j - at;
-      const window = 0.5 + 0.5 * Math.cos((Math.PI * x) / width);
-      const angle = Math.PI * x * cutoff;
-      const weight = window * (angle ? Math.sin(angle) / angle : 1);
-      weights += weight;
-      if (j >= 0 && j < input.length) {
-        sum += input[j] * weight;
-      }
-    }
-    out[i] = sum / weights;
-  }
-  return out;
 }
 
 /** The static filter of a preset: two poles, twice over the file. */
@@ -304,13 +274,6 @@ function onset(samples: Float32Array, threshold: number): number {
   const peak = samples.reduce((most, x) => Math.max(most, Math.abs(x)), 0);
   const first = samples.findIndex((x) => Math.abs(x) > peak * threshold);
   return Math.max(0, first - 8);
-}
-
-/** Loudness of the beginning of a note, as if it were played on its own. */
-function noteLoudness(samples: Float32Array, rate: number): number {
-  const start = new Float32Array(Math.round(LEVEL_SEC * rate));
-  start.set(samples.subarray(0, start.length));
-  return loudness([start, start], rate);
 }
 
 /**
@@ -350,16 +313,6 @@ function shortenLoop(
   }
   out[best.end] = out[start];
   return { samples: out, loop: [start, best.end] };
-}
-
-function fadeOut(samples: Float32Array, length: number) {
-  const out = samples.slice();
-  for (let i = 0; i < length; i++) {
-    // Straight in decibels, as a sound dies by itself, then to nothing.
-    const t = i / length;
-    out[out.length - length + i] *= 10 ** (-1.5 * t) * (1 - t);
-  }
-  return out;
 }
 
 function cut(zone: Zone, source: Source, seconds: number): Sound {
@@ -419,8 +372,6 @@ function cut(zone: Zone, source: Source, seconds: number): Sound {
     },
   };
 }
-
-const round = (x: number) => Math.round(x * 1e4) / 1e4;
 
 /** The recordings of a preset thinned out, each taking over the keys around it. */
 function choose(font: SoundFont, source: Source): Zone[] {
@@ -509,27 +460,10 @@ function drums(font: SoundFont): Sound[] {
   return [...kit(0, KIT), ...kit(16, HARD_KIT, ROCK_KIT)];
 }
 
-/** Noise of the encoding against the sound, dB. */
-function fidelity(samples: Float32Array, bytes: Uint8Array): number {
-  const back = decodeAdpcm(bytes, samples.length);
-  let [signal, noise] = [0, 0];
-  samples.forEach((x, i) => {
-    signal += x * x;
-    noise += (x - back[i]) ** 2;
-  });
-  return 10 * Math.log10(signal / noise);
-}
-
 if (import.meta.main) {
   const [path] = process.argv.slice(2);
   if (!path) throw new Error("usage: build.ts <MuseScore_General.sf2>");
   const font = readSoundFont(await Bun.file(path).bytes());
-  mkdirSync(PUBLIC, { recursive: true });
-  for (const name of readdirSync(PUBLIC)) {
-    if (name.endsWith(".bin")) rmSync(join(PUBLIC, name));
-  }
-  const files: string[] = [];
-  let total = 0;
   const sounds: [string, Sound[]][] = [
     ...Object.entries(SOUNDS).map(([name, source]): [string, Sound[]] => [
       name,
@@ -545,42 +479,5 @@ if (import.meta.main) {
     ]),
     ["drums", drums(font)],
   ];
-  for (const [name, notes] of sounds) {
-    let offset = 0;
-    let worst = Infinity;
-    const data = notes.map(({ zone, samples }) => {
-      const bytes = encodeAdpcm(samples);
-      worst = Math.min(worst, fidelity(samples, bytes));
-      zone.offset = offset;
-      offset += bytes.length;
-      return bytes;
-    });
-    const bytes = writePack(
-      notes.map(({ zone }) => zone),
-      data,
-    );
-    const hash = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
-    const file = `${name}.${hash.slice(0, 8)}.bin`;
-    await Bun.write(join(PUBLIC, file), bytes);
-    files.push(`  ${JSON.stringify(name)}: ${JSON.stringify(file)},`);
-    total += bytes.length;
-    console.log(
-      name.padEnd(12),
-      `${notes.length} recordings`.padEnd(15),
-      `${(bytes.length / 1024).toFixed(0)} KB`.padEnd(8),
-      `noise −${worst.toFixed(0)} dB at worst`,
-    );
-  }
-  await Bun.write(
-    LIST,
-    `// Generated by pack/build.ts, do not edit.
-export const PACK_FILES = {
-${files.join("\n")}
-} as const;
-
-export type PackName = keyof typeof PACK_FILES;
-`,
-  );
-  await Bun.$`bun fmt ${LIST}`.quiet();
-  console.log(`${(total / 1024 / 1024).toFixed(2)} MB in all`);
+  await savePacks(sounds);
 }

@@ -36,14 +36,20 @@ await keepBandSounds(parts); // with a song kept for offline
 second (three seconds in a hidden tab), so a seek or a loop only drops what is planned. Every voice
 gets its whole envelope at the start: nothing has to be let go later, so nothing can hang.
 
-| Sound                                                | From                                        |
-| ---------------------------------------------------- | ------------------------------------------- |
-| Acoustic guitar, `chords`                            | the string synth of the song page           |
-| Electric guitars                                     | `electric-string.ts`, then a rig from `fx/` |
-| Bass, drums, keys, organ, strings, winds, voice      | samples in `apps/web/public/band`           |
-| Leads, pads; anything whose samples did not load yet | `synth-instruments.ts`                      |
+| Sound                                                | From                                |
+| ---------------------------------------------------- | ----------------------------------- |
+| Acoustic guitar, `chords`                            | recordings of a steel-string guitar |
+| Electric guitars                                     | recordings of a Gretsch, then a rig |
+| Bass, drums, keys, organ, strings, winds, voice      | samples in `apps/web/public/band`   |
+| Leads, pads; anything whose samples did not load yet | `synth-instruments.ts`              |
 
 General MIDI 29 and 30 get an amp (`crunch`, `classic-rock`) when the part names none.
+
+Strings are played, not just triggered: `perform()` sends the pick down and up, crosses a chord from
+string to string, lets the pulse wander by a few milliseconds (late, never early, or a loop would
+lose its first note) and gives every hit on a pitch another recording. It works on what is heard
+only; `arrange()` and the MIDI file keep the written times. Dead strings and guitars whose samples
+did not load come from `string-synth.ts` and `electric-string.ts`.
 
 An amp engine takes a large part of a phone's audio thread, so the player measures one before it
 plays a song with several and runs only as many as fit (1 to 6). The rest, and pages without
@@ -55,13 +61,15 @@ without changing the pitch; the rest follow the first one.
 
 ## Samples
 
-18 files, 4.1 MB together; a song takes the two to five it needs. They are cut from
+20 files, 9.5 MB together, of which the two guitars are 5.4; a song takes the two to five it needs.
+The guitars are cut from Meta Steel Guitar and Black And Green Guitars (both CC0), the rest from
 MuseScore_General 0.2 (MIT, see `apps/web/public/band/LICENSE.txt`), evened out in loudness and
 packed at 4 bits with linear prediction (`pack/adpcm.ts`), which starts on the exact sample, unlike
 AAC or MP3. To build them again:
 
 ```sh
 bun packages/audio/src/band/pack/build.ts MuseScore_General.sf2
+bun packages/audio/src/band/pack/build-guitars.ts <steel wav folder> <Samples/green>
 ```
 
 A file is named by its content and kept in the cache `chordtune-band`.

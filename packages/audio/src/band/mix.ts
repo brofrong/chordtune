@@ -21,7 +21,7 @@ const mix = (trim: number, room: number, rigInputDb = 0): MixSettings => ({
 /** Measured on plain phrases at the default volume; the whole band comes to about −15 LUFS. */
 export const MIX: Record<SoundId, MixSettings> = {
   guitar: mix(1.97, 0.12),
-  electric: mix(1.62, 0.12, -5),
+  electric: mix(1.62, 0.12, -2.5),
   bass: mix(1.35, 0.02),
   "bass-pick": mix(1.33, 0.02),
   "bass-synth": mix(0.89, 0.02),

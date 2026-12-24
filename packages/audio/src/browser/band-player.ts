@@ -1,6 +1,7 @@
 import { arrange, type ArrangedTrack, type Arrangement } from "../band/arrange";
 import { type BandClock, clicks } from "../band/clock";
 import { MIX, volumeGain } from "../band/mix";
+import { perform } from "../band/perform";
 import { rigOf, type SoundId } from "../band/sounds";
 import type { Instrument } from "../band/tone";
 import { songSecAt, stretches, type Transport } from "../band/transport";
@@ -612,7 +613,7 @@ export function createBandPlayer(openAudio = getAudioContext): BandPlayer {
             solo: false,
             volume: arranged.volume,
             preset: arranged.preset,
-            notes: arranged.notes,
+            notes: perform(arranged.notes, arranged.sound),
             arranged,
             channel: null,
             until: 0,

@@ -1,18 +1,18 @@
 import { midiToHz } from "../pitch";
 import { renderString, STRING_RATE, type StringTouch } from "../string-synth";
+import type { ScheduledNote } from "../strum-schedule";
 import { ELECTRIC_RATE, renderElectricString } from "./electric-string";
 import type { SoundId } from "./sounds";
 import { drumOf, renderDrum } from "./synth-drums";
 import { renderStruck, renderWave, WAVE_RATE } from "./synth-waves";
 import { type Instrument, PLAIN, type Tone } from "./tone";
-import type { BandNote } from "./types";
 
 const TAKES = 3;
 /** Brightness of a plain hit, and how fast it grows with the force. */
 const HIT_HZ = 4900;
 const HIT_BRIGHTNESS = 1.8;
 
-export function touchOf(note: BandNote): StringTouch {
+export function touchOf(note: ScheduledNote): StringTouch {
   if (note.dead) {
     return note.dampAll ? "slap" : "dead";
   }
@@ -269,7 +269,7 @@ function struck(
   };
 }
 
-/** Sounds made on the spot: guitars, and stand-ins for samples that have not come. */
+/** Sounds made on the spot: leads, pads, and stand-ins for samples that have not come. */
 export function synthInstrument(sound: SoundId): Instrument {
   switch (sound) {
     case "guitar":

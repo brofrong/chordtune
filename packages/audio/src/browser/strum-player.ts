@@ -1,13 +1,10 @@
-import { midiToHz } from "../pitch";
+import { acousticGuitar, touchOf } from "../band/synth-instruments";
+import type { Instrument, Tone } from "../band/tone";
 import { pitchCurve } from "../pitch-curve";
-import {
-  renderString,
-  STRING_RATE,
-  STRING_RING_SEC,
-  type StringTouch,
-} from "../string-synth";
+import { STRING_RING_SEC } from "../string-synth";
 import type { ScheduledNote } from "../strum-schedule";
 import { getAudioContext } from "./audio-context";
+import { loadInstruments } from "./band-sounds";
 import { getOutput } from "./output";
 
 const LOOKAHEAD_SEC = 0.2;
@@ -24,12 +21,10 @@ const END_FADE_SEC = 0.5;
 const READY_SEC = 0.5;
 /** Later ones are rendered this far ahead, one at a time. */
 const RENDER_AHEAD_SEC = 3;
-const TAKES = 3;
 /** No hand hits twice the same. */
 const HIT_VARIATION = 0.1;
-/** Brightness of a plain hit, and how fast it grows with the force. */
-const HIT_HZ = 4900;
-const HIT_BRIGHTNESS = 1.8;
+/** The first tap waits this long for the recorded guitar, then plays the made-up one. */
+const PATIENCE_MS = 700;
 
 export type PlayOptions = {
   /** Start partway through the first pass, in the same seconds as the notes. */
@@ -49,45 +44,55 @@ export type StrumPlayer = {
 };
 
 const buffers = new Map<string, AudioBuffer>();
+let recorded: Promise<Instrument> | null = null;
 
-function touchOf(note: ScheduledNote): StringTouch {
-  if (note.dead) {
-    return note.dampAll ? "slap" : "dead";
-  }
-  if (note.muted) {
-    return "palm";
-  }
-  return note.legato ? "legato" : "pick";
+/** The recorded guitar, once for all players. Without a network the made-up one plays. */
+function recordedGuitar(): Promise<Instrument> {
+  recorded ??= loadInstruments(new Set(["guitar"])).then((found) => {
+    const guitar = found.get("guitar") ?? acousticGuitar;
+    if (guitar === acousticGuitar) {
+      // Let the next tap try again.
+      recorded = null;
+    }
+    return guitar;
+  });
+  return Promise.race([
+    recorded,
+    new Promise<Instrument>((resolve) =>
+      setTimeout(() => resolve(acousticGuitar), PATIENCE_MS),
+    ),
+  ]);
 }
 
-function stringBuffer(
-  context: AudioContext,
+function toneOf(
+  guitar: Instrument,
   note: ScheduledNote,
   take: number,
-): AudioBuffer {
-  const touch = touchOf(note);
-  const midi = touch === "slap" ? 0 : note.midi;
-  const key = `${midi}:${touch}:${take}`;
-  let buffer = buffers.get(key);
+): Tone | undefined {
+  return guitar.tones({ ...note, end: note.time, take }, take)[0];
+}
+
+function stringBuffer(context: AudioContext, { sample }: Tone): AudioBuffer {
+  let buffer = buffers.get(sample.key);
   if (!buffer) {
-    const samples = renderString(midiToHz(midi), { touch, take });
-    buffer = context.createBuffer(1, samples.length, STRING_RATE);
+    const samples = sample.read();
+    buffer = context.createBuffer(1, samples.length, sample.rate);
     buffer.copyToChannel(samples, 0);
-    buffers.set(key, buffer);
+    buffers.set(sample.key, buffer);
   }
   return buffer;
 }
 
-/** Keep the rotation for each articulation going across loop boundaries. */
+/** Keep the rotation for each pitch and articulation going across loop boundaries. */
 function takesOf(
   notes: readonly ScheduledNote[],
   hits: Map<string, number>,
 ): number[] {
   return notes.map((note) => {
-    const key = `${note.string}:${touchOf(note)}`;
+    const key = `${note.string}:${note.midi}:${touchOf(note)}`;
     const hit = hits.get(key) ?? 0;
     hits.set(key, hit + 1);
-    return hit % TAKES;
+    return hit;
   });
 }
 
@@ -95,7 +100,9 @@ function takesOf(
  * Plays scheduled string hits with look-ahead scheduling: every 50 ms the notes of the next
  * 200 ms are handed to the AudioContext, so timing does not depend on the main thread.
  */
-export function createStrumPlayer(): StrumPlayer {
+export function createStrumPlayer(
+  instrument: () => Promise<Instrument> = recordedGuitar,
+): StrumPlayer {
   let generation = 0;
   let stopCurrent: (() => void) | null = null;
 
@@ -104,6 +111,7 @@ export function createStrumPlayer(): StrumPlayer {
       const request = ++generation;
       stopCurrent?.();
       const context = await getAudioContext();
+      const guitar = await instrument();
       if (
         request !== generation ||
         !context ||
@@ -141,7 +149,10 @@ export function createStrumPlayer(): StrumPlayer {
             notes[rendered].time <= untilSec
           ) {
             const known = buffers.size;
-            stringBuffer(context, notes[rendered], takes[rendered]);
+            const tone = toneOf(guitar, notes[rendered], takes[rendered]);
+            if (tone) {
+              stringBuffer(context, tone);
+            }
             rendered++;
             most -= buffers.size - known;
           }
@@ -169,27 +180,38 @@ export function createStrumPlayer(): StrumPlayer {
           dampStrings(note, when);
           const force = note.gain * (1 + (Math.random() - 0.5) * HIT_VARIATION);
 
+          const tone = toneOf(guitar, { ...note, gain: force }, takes[index]);
+          if (!tone) {
+            return;
+          }
           const gain = context.createGain();
-          gain.gain.setValueAtTime(force, when);
+          if (tone.attack > 0) {
+            gain.gain.setValueAtTime(0, when);
+            gain.gain.linearRampToValueAtTime(tone.gain, when + tone.attack);
+          } else {
+            gain.gain.setValueAtTime(tone.gain, when);
+          }
           gain.connect(master);
-          const tone = context.createBiquadFilter();
-          tone.type = "lowpass";
-          // The short scrape of a muted string should cut through even on a soft tap.
-          tone.frequency.value = note.dead
-            ? 5100
-            : HIT_HZ * force ** HIT_BRIGHTNESS;
-          tone.connect(gain);
 
           const source = context.createBufferSource();
-          source.buffer = stringBuffer(context, note, takes[index]);
+          source.buffer = stringBuffer(context, tone);
           pitchCurve(note, STRING_RING_SEC).forEach(({ time, rate }, i) => {
+            const value = rate * tone.rate;
             if (i === 0) {
-              source.playbackRate.setValueAtTime(rate, when + time);
+              source.playbackRate.setValueAtTime(value, when + time);
             } else {
-              source.playbackRate.linearRampToValueAtTime(rate, when + time);
+              source.playbackRate.linearRampToValueAtTime(value, when + time);
             }
           });
-          source.connect(tone);
+          if (tone.cutoff === null) {
+            source.connect(gain);
+          } else {
+            const filter = context.createBiquadFilter();
+            filter.type = "lowpass";
+            filter.frequency.value = tone.cutoff;
+            filter.connect(gain);
+            source.connect(filter);
+          }
           source.onended = () => {
             if (ringing.get(note.string)?.source === source) {
               ringing.delete(note.string);

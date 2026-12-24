@@ -1,5 +1,6 @@
 import { arrange } from "../band/arrange";
 import { MIX, volumeGain } from "../band/mix";
+import { perform } from "../band/perform";
 import { rigOf } from "../band/sounds";
 import type { BandNote, BandSong } from "../band/types";
 import { createBandMixer, type MixerTrack } from "./band-mixer";
@@ -66,7 +67,7 @@ export async function renderBand(
     });
     channel.setGain(volumeGain(volume));
     await channel.setRig(rigOf(song, preset), liteRigs);
-    channels.push({ channel, notes });
+    channels.push({ channel, notes: perform(notes, sound) });
   }
   /** Notes are handed over a slice at a time, or thousands of waiting ones slow it to a crawl. */
   const hand = (slice: number) => {

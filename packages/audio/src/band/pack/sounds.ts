@@ -31,8 +31,10 @@ const rockDrum = (midi: number) => {
   return IN_ROCK_KIT.has(key) ? key + ROCK_KIT : key;
 };
 
-/** Sounds that are recordings. Guitars, leads and pads are made on the spot. */
+/** Sounds that are recordings. Leads and pads are made on the spot. */
 export const PACK_SOUNDS: Partial<Record<SoundId, PackSound>> = {
+  guitar: { pack: "guitar" },
+  electric: { pack: "electric" },
   bass: { pack: "bass" },
   "bass-pick": { pack: "bass-pick" },
   "bass-synth": { pack: "bass-synth", sustained: true },

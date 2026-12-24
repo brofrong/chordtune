@@ -1,5 +1,6 @@
 import type { SongPart } from "@chordtune/chord-sheet";
 
+import { guitarInstrument } from "../band/pack/guitar";
 import { packInstrument, readPack } from "../band/pack/pack";
 import { PACK_SOUNDS } from "../band/pack/sounds";
 import { PACK_FILES, type PackName } from "../band/packs.generated";
@@ -87,7 +88,9 @@ export async function loadInstruments(
       return [
         sound,
         bytes && recorded
-          ? packInstrument(recorded.pack, readPack(bytes), recorded)
+          ? sound === "guitar" || sound === "electric"
+            ? guitarInstrument(sound, readPack(bytes))
+            : packInstrument(recorded.pack, readPack(bytes), recorded)
           : synthInstrument(sound),
       ];
     }),

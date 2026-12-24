@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 
+import { acousticGuitar } from "../band/synth-instruments";
 import { scheduleChord, type ScheduledNote } from "../strum-schedule";
 import { createStrumPlayer } from "./strum-player";
+
+const madeUp = async () => acousticGuitar;
 
 type Event = { kind: string; value: number; at: number };
 
@@ -147,7 +150,7 @@ afterEach(() => {
 
 describe("createStrumPlayer", () => {
   test("starts partway: earlier notes are skipped, the clock begins at the place", async () => {
-    const player = createStrumPlayer();
+    const player = createStrumPlayer(madeUp);
     const ticks: number[] = [];
     const from = context.currentTime + START_DELAY;
     void player.play([note(0), note(1), note(1.1)], {
@@ -165,7 +168,7 @@ describe("createStrumPlayer", () => {
   });
 
   test("a score of rests still runs for its length and ends on it", async () => {
-    const player = createStrumPlayer();
+    const player = createStrumPlayer(madeUp);
     const ticks: number[] = [];
     let ended = false;
     const run = player
@@ -183,7 +186,7 @@ describe("createStrumPlayer", () => {
   });
 
   test("a loop entered partway comes back to its beginning", async () => {
-    const player = createStrumPlayer();
+    const player = createStrumPlayer(madeUp);
     const ticks: number[] = [];
     const zero = context.currentTime + START_DELAY - 1.5;
     void player.play([note(0), note(1)], {
@@ -202,7 +205,7 @@ describe("createStrumPlayer", () => {
   });
 
   test("stopped before the sound is ready, it never starts", async () => {
-    const player = createStrumPlayer();
+    const player = createStrumPlayer(madeUp);
     const run = player.play([note(0)]);
     player.stop();
     await run;
@@ -210,7 +213,7 @@ describe("createStrumPlayer", () => {
   });
 
   test("a harder hit is brighter, not only louder", async () => {
-    const player = createStrumPlayer();
+    const player = createStrumPlayer(madeUp);
     void player.play([
       note(0, 1, { gain: 0.6 }),
       note(0, 2, { gain: 1 }),
@@ -224,7 +227,7 @@ describe("createStrumPlayer", () => {
   });
 
   test("palm-muted and dead strings are short", async () => {
-    const player = createStrumPlayer();
+    const player = createStrumPlayer(madeUp);
     void player.play([
       note(0, 1),
       note(0, 2, { muted: true }),
@@ -238,7 +241,7 @@ describe("createStrumPlayer", () => {
   });
 
   test("a bend moves the pitch from the moment of the attack", async () => {
-    const player = createStrumPlayer();
+    const player = createStrumPlayer(madeUp);
     const from = context.currentTime + START_DELAY;
     void player.play([
       note(0, 1, {
@@ -266,7 +269,7 @@ describe("createStrumPlayer", () => {
   });
 
   test("stopping fades out instead of cutting the wave", async () => {
-    const player = createStrumPlayer();
+    const player = createStrumPlayer(madeUp);
     void player.play([note(0)]);
     await ready();
     advance(0.5);
@@ -288,7 +291,7 @@ describe("createStrumPlayer", () => {
 
   test("rendering the first strum does not make it late", async () => {
     context.renderSec = 0.02;
-    const player = createStrumPlayer();
+    const player = createStrumPlayer(madeUp);
     // Pitches no other test has rendered yet.
     void player.play(
       [1, 2, 3, 4, 5, 6].map((n) => note(0, n, { midi: 70 + n })),
@@ -302,7 +305,7 @@ describe("createStrumPlayer", () => {
   });
 
   test("a string hit again lets the old sound go", async () => {
-    const player = createStrumPlayer();
+    const player = createStrumPlayer(madeUp);
     const from = context.currentTime + START_DELAY;
     void player.play([note(0, 1), note(0.1, 1), note(0.1, 2)]);
     await ready();
@@ -313,7 +316,7 @@ describe("createStrumPlayer", () => {
   });
 
   test("a slap cuts every ringing string at once, including basses left by an upstroke", async () => {
-    const player = createStrumPlayer();
+    const player = createStrumPlayer(madeUp);
     const at = context.currentTime + START_DELAY + 0.1;
     void player.play([
       note(0, 6),
@@ -330,7 +333,7 @@ describe("createStrumPlayer", () => {
   });
 
   test("a single dead tab note leaves other strings ringing", async () => {
-    const player = createStrumPlayer();
+    const player = createStrumPlayer(madeUp);
     void player.play([
       note(0, 6),
       note(0, 1),
@@ -342,7 +345,7 @@ describe("createStrumPlayer", () => {
   });
 
   test("a loop keeps alternating the takes of a slap", async () => {
-    const player = createStrumPlayer();
+    const player = createStrumPlayer(madeUp);
     void player.play([note(0, 6, { muted: true, dead: true, dampAll: true })], {
       loopSec: 0.5,
     });
@@ -355,7 +358,7 @@ describe("createStrumPlayer", () => {
   });
 
   test("changing to Am stops a stray low E but keeps the common high E until picked", async () => {
-    const player = createStrumPlayer();
+    const player = createStrumPlayer(madeUp);
     const [first] = scheduleChord(
       {
         kind: "chord",

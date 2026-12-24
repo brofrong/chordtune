@@ -10,6 +10,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./browser": "./src/browser/index.ts",
+    "./band-sounds": "./src/browser/band-sounds.ts",
     "./voicing": {
       "types": "./voicing.d.ts",
       "default": "./src/voicing.ts"

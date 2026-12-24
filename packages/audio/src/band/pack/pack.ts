@@ -20,6 +20,9 @@ export type PackZone = {
   release: number;
   oneShot: boolean;
   choke: string | null;
+  /** Guitars: how the string was set going, and whether it was hit hard. */
+  touch?: "pick" | "legato" | "palm";
+  hard?: boolean;
 };
 
 /** Four bytes with the length of the JSON, the JSON, and the sound of all zones. */
