@@ -61,6 +61,11 @@ def stanzas(lyrics: list[LyricLine], blocks: list[int]) -> list[tuple[int, int, 
     found = refrains(lyrics)
     cut: list[list[int]] = []
     for r in runs:
+        if len(r) > 12:  # printed without a break between verse and chorus
+            edges = {x for a, b in found for x in (a, b + 1) if r[0] < x <= r[-1]}
+            points = [r[0], *sorted(edges), r[-1] + 1]
+            cut += [list(range(a, b)) for a, b in itertools.pairwise(points)]
+            continue
         whole = any(
             q is not r and _same(text(q), text(r)) and _same(text(q[:2]), text(r[:2])) for q in runs
         )

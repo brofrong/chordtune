@@ -1,7 +1,16 @@
 import numpy as np
 import pytest
 
-from transcriber.grid import Grid, build_grid, cover, quantise, smooth, track_bars, track_beats
+from transcriber.grid import (
+    Grid,
+    build_grid,
+    cover,
+    quantise,
+    smooth,
+    track_bars,
+    track_beats,
+    undo_excursions,
+)
 
 
 def activations(beats, seconds, fps=50, downs=()):
@@ -94,3 +103,9 @@ def test_quantise_snaps_to_sixteenths_and_recognises_triplets():
     third = 0.5 / 3
     s, _ = quantise(g, np.array([0, third, 2 * third]), np.array([third, 2 * third, 0.5]))
     assert s.tolist() == pytest.approx([0, 1 / 3, 2 / 3], abs=1e-3)
+
+
+def test_a_short_shift_of_the_bars_is_undone():
+    bars = [0, 4, 8, 9, 13, 17, 20, 24, 28]
+    assert undo_excursions(bars, 4) == [0, 4, 8, 12, 16, 20, 24, 28]
+    assert undo_excursions([0, 4, 6, 10, 14], 4) == [0, 4, 6, 10, 14]

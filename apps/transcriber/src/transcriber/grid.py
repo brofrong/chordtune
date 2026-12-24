@@ -236,6 +236,26 @@ def track_bars(downbeat_prob: np.ndarray, meters=(3, 4), jump_cost: float = 10.0
     return best[1], best[2]
 
 
+def undo_excursions(downs: list[int], meter: int, longest: int = 12) -> list[int]:
+    """A beat is added and a few bars later taken away again: the tracker was led astray, for
+    instance by phrases sung before the bar line. Real songs hardly ever do that."""
+    out = list(downs)
+    odd = [i for i in range(len(out) - 1) if out[i + 1] - out[i] != meter]
+    k = 0
+    while k + 1 < len(odd):
+        a, b = odd[k], odd[k + 1]
+        span = out[b + 1] - out[a]
+        if b - a <= longest and span % meter == 0:
+            fixed = list(range(out[a], out[b + 1], meter))
+            out[a : b + 1] = fixed
+            shift = len(fixed) - (b + 1 - a)
+            odd = [i + shift if i > b else i for i in odd]
+            k += 2
+        else:
+            k += 1
+    return out
+
+
 def ternary_share(onset_phases: np.ndarray) -> float:
     """How much of the off-beat onset mass sits on thirds of a beat rather than halves/quarters."""
     x = np.asarray(onset_phases) % 1.0
@@ -267,6 +287,7 @@ def build_grid(
         meter, downs = track_bars(prob, meters=(4,), jump_cost=60)
     else:
         meter2_downs = None
+    downs = undo_excursions(downs, meter)
     full, before = cover(smooth(raw), duration)
     signature = f"{meter}/4"
 

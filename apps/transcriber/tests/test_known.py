@@ -155,6 +155,28 @@ def test_chorus_printed_together_with_its_verse_is_cut_out():
     assert found == [(0, 1, False), (2, 3, True), (4, 5, False), (6, 7, True)]
 
 
+def test_refrain_inside_a_text_printed_without_breaks():
+    verse = [
+        "Утро красит нежным светом",
+        "Стены древнего кремля",
+        "Просыпается с рассветом",
+        "Вся советская земля",
+        "Холодок бежит за ворот",
+        "Шум на улицах сильней",
+    ]
+    other = [
+        "Выхожу один я на дорогу",
+        "Сквозь туман кремнистый путь блестит",
+        "Ночь тиха, пустыня внемлет богу",
+        "И звезда с звездою говорит",
+        "В небесах торжественно и чудно",
+        "Спит земля в сиянье голубом",
+    ]
+    rows = lines(*verse, *CHORUS, *other, *CHORUS, "И всё закончилось внезапно")
+    found = sections.stanzas(rows, [0] * len(rows))
+    assert [(a, b) for a, b, chorus in found if chorus] == [(6, 7), (14, 15)]
+
+
 def test_key_rests_where_the_loop_starts():
     loop = [parse(x) for x in ("Em", "C", "G", "D/F#")]
     assert estimate_key([(c, 2.0) for c in loop * 8], None, loop * 8) == "Em"
