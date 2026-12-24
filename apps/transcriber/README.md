@@ -121,8 +121,9 @@ Words before the lookup: 83% right in Группа крови, 97-98% in the oth
 
 ## Speed
 
-M1 Pro, 32 GB, other work going on: a 4-minute song takes about 5 minutes, of which separation is 0.58
-of the song's length, notes and lyrics about half of it (they run side by side). On a CUDA card everything should be faster, not measured.
+M1 Pro, 32 GB: a song takes about 1.2 times its length (1.0 to 2.1 over a night batch of 40 songs, none
+failed). About half of it is separation on the GPU; then notes on the CPU and lyrics on the GPU run
+side by side. With the stems kept (`--again --reuse`) it is about half. On a CUDA card everything should be faster, not measured.
 
 Without a GPU the separator is htdemucs_6s: 0.4 of the song's length on this Mac's CPU, against more
 than seven times the length for BS-RoFormer. On Linux in Docker with 4 cores a 12-second clip went
