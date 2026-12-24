@@ -116,9 +116,13 @@ def refrains(lyrics: list[LyricLine]) -> list[tuple[int, int]]:
             # Two lines at a time: a single short line repeats by chance.
             if abs(lyrics[i].start - lyrics[j].start) < 15:
                 continue
-            pair = " ".join(texts[i : i + 2]), " ".join(texts[j : j + 2])
-            if text_similarity(*pair) > 0.7 and text_similarity(texts[i], pair[1]) > 0.7:
-                twins[i] = True
+            # With the line after it, or before it for the last line of a refrain.
+            for back in (0, 1):
+                if min(i, j) < back:
+                    continue
+                pair = tuple(" ".join(texts[k - back : k - back + 2]) for k in (i, j))
+                if text_similarity(*pair) > 0.7 and text_similarity(texts[i], pair[1]) > 0.7:
+                    twins[i] = True
     runs: list[list[int]] = []
     for i in np.flatnonzero(twins):
         close = runs and i - runs[-1][1] <= 2
