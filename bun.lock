@@ -52,7 +52,7 @@
         "@capacitor/ios": "8.7.1",
         "@capacitor/network": "^8.0.1",
         "@capawesome/capacitor-passkeys": "0.1.3",
-        "@capgo/capacitor-updater": "^8.54.7",
+        "@capgo/capacitor-updater": "^9.1.9",
         "@chordtune/audio": "workspace:*",
         "@chordtune/chord-sheet": "workspace:*",
         "@coderline/alphatab": "^1.9.0",
@@ -222,7 +222,7 @@
 
     "@capawesome/capacitor-passkeys": ["@capawesome/capacitor-passkeys@0.1.3", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-90YF3oFv5UjH9P8wuLnEiU8AAaw1m8gz6+rZw7Dl+9kmoWB/5VzwEHZV0HDFXzEemCWJrtR1mOBz8eRVC2ZLqQ=="],
 
-    "@capgo/capacitor-updater": ["@capgo/capacitor-updater@8.54.7", "", { "peerDependencies": { "@capacitor/core": "^8.0.0" } }, "sha512-qQOKIlZCStXTef/cKbbAptXGXckFALQjZi1sHBURRMdxNKSSRPeXsmclelqcYlmcpIIieW41HoOqMg5wwtnhew=="],
+    "@capgo/capacitor-updater": ["@capgo/capacitor-updater@9.1.9", "", { "peerDependencies": { "@capacitor/core": "^9.0.0" } }, "sha512-40txlI17sk3CFZf66Wgsg1O9gIbgWOZC6zgkhepYEjkHB71039AyHoayC8sqY3SDUKNufumhzl1P8GUPWl9Bng=="],
 
     "@chordtune/api": ["@chordtune/api@workspace:apps/api"],
 
