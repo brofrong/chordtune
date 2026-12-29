@@ -14,6 +14,10 @@ ignorePatterns = [
   "apps/transcriber/schema.json",
 ]
 
+[lint]
+# Capacitor 9 links @capacitor/ios from node_modules here for Swift Package Manager.
+ignorePatterns = ["**/ios/App/CapApp-SPM/symlinks"]
+
 [lint.categories]
 correctness = "error"
 

@@ -36,7 +36,7 @@ export function passkeySupported(methods: AuthMethods | undefined) {
  */
 export async function nativePasskeysAvailable(): Promise<boolean> {
   try {
-    return (await Passkeys.isAvailable()).available;
+    return (await Passkeys.isAvailable()).isAvailable;
   } catch {
     return false;
   }
