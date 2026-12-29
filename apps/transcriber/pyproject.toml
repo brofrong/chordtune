@@ -38,7 +38,7 @@ transcribe = "transcriber.cli:main"
 serve = "transcriber.server:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.8"]
+dev = ["pytest>=8.4.2", "httpx>=0.27", "ruff>=0.8"]
 eval = ["tinysoundfont>=0.3.6"]
 
 [build-system]
