@@ -25,7 +25,7 @@ dependencies = [
   "pydantic>=2.9",
   "python-multipart>=0.0.20",
   "scipy>=1.11",
-  "setuptools<81",
+  "setuptools<85",
   "soundfile>=0.12",
   "torch>=2.4",
   "torchaudio>=2.4",
