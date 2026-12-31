@@ -12,7 +12,7 @@ dependencies = [
   "demucs-infer>=4.4.0",
   "fastapi>=0.120",
   "faster-whisper>=1.2.1",
-  "huggingface-hub>=0.30",
+  "huggingface-hub>=0.36.2",
   "librosa>=0.10.2",
   "lv-chordia==1.1.0",
   "mido>=1.3",
