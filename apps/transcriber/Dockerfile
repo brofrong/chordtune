@@ -10,7 +10,7 @@
 # The volume keeps the models (about 3 GB, fetched at the first job) and the job queue. The host
 # needs the NVIDIA driver and nvidia-container-toolkit. The PyTorch in uv.lock brings CUDA 13.
 
-FROM python:3.15-slim-bookworm
+FROM python:3.11-slim-bookworm
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ffmpeg git ca-certificates unzip curl \
   && rm -rf /var/lib/apt/lists/*
