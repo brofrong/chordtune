@@ -3,7 +3,7 @@ name = "transcriber"
 version = "0.1.0"
 description = "Local audio to score draft transcription for ChordTune"
 readme = "README.md"
-requires-python = ">=3.13.18,<3.14"
+requires-python = ">=3.13,<3.14"
 dependencies = [
   "adtof-pytorch",
   # pydub (from lv-chordia) imports audioop, which Python 3.13 dropped.
