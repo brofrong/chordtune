@@ -120,6 +120,28 @@ docker compose exec app /chordtune reindex      # rebuild search from Postgres
 docker compose exec app /chordtune link-artists # once: photos and descriptions for existing artists
 ```
 
+### Upgrading Postgres
+
+A new major version does not open the old one's files: over a Postgres 18 volume the `postgres:19`
+container stops with an error and leaves the data alone. Move the data with a dump, in the directory
+of `compose.yml`, **before** changing the image:
+
+```sh
+docker compose stop app
+docker compose exec -T postgres pg_dump -U chordtune -Fc chordtune > before-19.dump
+# now set `image: postgres:19` in compose.yml
+docker compose stop postgres
+docker compose run --rm --entrypoint sh postgres -c 'cd /var/lib/postgresql && mkdir old && mv 18 old/'
+docker compose up -d --wait postgres
+docker compose exec -T postgres pg_restore -U chordtune -d chordtune < before-19.dump
+docker compose up -d
+```
+
+To go back, stop Postgres, remove `19`, move `old/18` back and restore the old image tag. Delete
+`old` once the site has run on the new version for a while. The development database
+(`docker-compose.yml` in the root) moves the same way, or start it afresh with
+`docker compose down -v`.
+
 ### Transcriber on its own server
 
 Turning recordings into songs needs a GPU (or patience), so [`apps/transcriber`](apps/transcriber)
