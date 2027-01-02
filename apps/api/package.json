@@ -29,7 +29,7 @@
     "@trpc/server": "^11.37.2",
     "better-auth": "^1.7.32",
     "drizzle-orm": "1.0.0-rc.5-ab785fc",
-    "hono": "^5.0.6",
+    "hono": "^5.0.7",
     "meilisearch": "^0.64.2",
     "nodemailer": "^11.4.1",
     "postgres": "^4.4.0",
